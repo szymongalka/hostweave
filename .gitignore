@@ -1,0 +1,9 @@
+/dist/
+/web/dist/
+/web/node_modules/
+# konfiguracje i sekrety lokalne
+.env*
+*.key
+*.pem
+*.conf
+*.local.*

@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// hostweave łączy samodzielne hosty Incus w jedną sieć: WireGuard, GRE, eBGP i wspólne adresy.
+package main
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+	"time"
+)
+
+const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
+
+  hostweave                              interfejs tekstowy (TUI)
+  hostweave init --name N --endpoint IP  utwórz sieć na pierwszym, publicznym hoście
+  hostweave invite                       wypisz jednorazowy token dla nowego hosta (ważny godzinę)
+  hostweave join TOKEN --name N [--endpoint IP]
+                                       dołącz ten host; --endpoint tylko dla hosta publicznego
+  hostweave status [--json]              stan sieci
+  hostweave move [Z_HOSTA:]INSTANCJA HOST [--project P]
+                                       przenieś instancję z zachowaniem adresu
+  hostweave remove HOST                  usuń host z sieci
+  hostweave client                       lista klientów WireGuard
+  hostweave client add NAZWA --user U    dodaj klienta i zapisz profil dla każdego hosta publicznego
+      [--external] [--phone] [--ip ADRES] [--out KATALOG] [--qr]
+  hostweave client rekey|enable|disable|remove KLIENT
+  hostweave dns [SERWERY|off] [--search DOMENY]
+                                       DNS wpisywany do profili klientów
+  hostweave endpoint IP|none             zmień publiczny adres tego hosta
+  hostweave firewall                     zapora i otwarte porty wszystkich hostów
+  hostweave firewall on|confirm|off [HOST]
+                                       zamknij od strony internetu wszystko poza WireGuard
+  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|external|SIEĆ] [--note OPIS]
+  hostweave firewall close ID
+`
+
+type Token struct {
+	ID         int    `json:"i"`
+	Key        string `json:"k"`
+	Inviter    int    `json:"n"`
+	InviterKey string `json:"p"`
+	Endpoint   string `json:"e"`
+}
+
+func umask(m int) int { return syscall.Umask(m) }
+
+func encodeToken(t Token) string {
+	b, _ := json.Marshal(t)
+	return "hostweave1." + base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeToken(s string) (t Token, err error) {
+	bad := errors.New("nieprawidłowy token")
+	raw, ok := strings.CutPrefix(strings.TrimSpace(s), "hostweave1.")
+	b, e := base64.RawURLEncoding.DecodeString(raw)
+	if !ok || e != nil || json.Unmarshal(b, &t) != nil || t.ID < 1 || t.ID > maxHosts || t.Inviter < 1 || t.Inviter > maxHosts || t.Endpoint == "" {
+		return t, bad
+	}
+	if validPeer(t.InviterKey, t.Endpoint) != nil {
+		return t, bad
+	}
+	return t, nil
+}
+
+func validPeer(pub, endpoint string) error {
+	if b, err := base64.StdEncoding.DecodeString(pub); err != nil || len(b) != 32 {
+		return errors.New("nieprawidłowy klucz publiczny")
+	}
+	if endpoint != "" {
+		if _, err := netip.ParseAddrPort(endpoint); err != nil {
+			return errors.New("nieprawidłowy adres publiczny " + endpoint)
+		}
+	}
+	return nil
+}
+
+func normEndpoint(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	if a, err := netip.ParseAddr(s); err == nil {
+		s = netip.AddrPortFrom(a, wgPort).String()
+	}
+	ap, err := netip.ParseAddrPort(s)
+	if err != nil {
+		return "", errors.New("podaj publiczny adres IP, np. --endpoint 203.0.113.5")
+	}
+	return ap.String(), nil
+}
+
+const netUnit = `[Unit]
+Description=hostweave: interfejsy sieci (przed Incusem i BIRD)
+Wants=network-online.target
+After=network-online.target
+Before=incus.service incus-startup.service bird.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/hostweave net-up
+
+[Install]
+WantedBy=multi-user.target
+`
+
+const agentUnit = `[Unit]
+Description=hostweave: agent
+After=hostweave-net.service incus.service bird.service
+Wants=hostweave-net.service
+
+[Service]
+ExecStart=/usr/local/bin/hostweave agent
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+`
+
+func installServices() error {
+	for name, body := range map[string]string{"hostweave-net": netUnit, "hostweave": agentUnit} {
+		if err := os.WriteFile("/etc/systemd/system/"+name+".service", []byte(body), 0o644); err != nil {
+			return err
+		}
+	}
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"restart", "hostweave-net"}, {"restart", "bird"}, {"restart", "hostweave"}} {
+		if _, err := runIn(time.Minute, "", "systemctl", args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func prepare(name string) error {
+	if _, err := os.Stat(stateDir + "/local.json"); err == nil {
+		return errors.New("ten host już należy do sieci")
+	}
+	if !nameRE.MatchString(name) {
+		return errors.New("nazwa może zawierać litery bez polskich znaków, cyfry, kropkę i myślnik")
+	}
+	return preflight()
+}
+
+func cmdInit(name, endpoint string) error {
+	ep, err := normEndpoint(endpoint)
+	if err != nil {
+		return err
+	}
+	if ep == "" {
+		return errors.New("pierwszy host musi mieć publiczny adres (--endpoint)")
+	}
+	if err := prepare(name); err != nil {
+		return err
+	}
+	priv, pub, err := genKey()
+	if err != nil {
+		return err
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	st := newState()
+	st.Hosts[1] = Host{ID: 1, Name: name, PubKey: pub, Endpoint: ep, Updated: stamp(0)}
+	return finish(Local{ID: 1, PrivateKey: priv, Secret: hex.EncodeToString(secret)}, st)
+}
+
+func finish(l Local, st State) error {
+	if err := writeJSON("state.json", st); err != nil {
+		return err
+	}
+	if err := writeJSON("local.json", l); err != nil {
+		return err
+	}
+	if err := installServices(); err != nil {
+		return err
+	}
+	fmt.Printf("Gotowe. Ten host to %s (%s).\n", st.Hosts[l.ID].Name, hostIP(l.ID))
+	return nil
+}
+
+func cmdJoin(token, name, endpoint string) (err error) {
+	t, err := decodeToken(token)
+	if err != nil {
+		return err
+	}
+	ep, err := normEndpoint(endpoint)
+	if err != nil {
+		return err
+	}
+	if err := prepare(name); err != nil {
+		return err
+	}
+	if linkExists("wg0") {
+		return errors.New("interfejs wg0 już istnieje")
+	}
+	priv, pub, err := genKey()
+	if err != nil {
+		return err
+	}
+	// Rozmowa o dołączeniu idzie już przez WireGuard, na jednorazowym kluczu z tokenu.
+	defer func() {
+		if err != nil {
+			_, _ = run("ip", "link", "del", "wg0")
+		}
+	}()
+	if err = ensureWG(t.ID, t.Key); err != nil {
+		return err
+	}
+	if err = ensurePeer(t.ID, t.Inviter, t.InviterKey, t.Endpoint, wgPeer{}); err != nil {
+		return err
+	}
+	var r joinResp
+	tmp := &Agent{}
+	c := &http.Client{Timeout: 5 * time.Second}
+	for range 6 {
+		if err = tmp.call(c, underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "http") {
+			return err // odpowiedź odmowna, ponawianie nic nie da
+		}
+		time.Sleep(time.Second)
+	}
+	if err != nil {
+		return fmt.Errorf("host zapraszający %s nie odpowiada: %w", t.Endpoint, err)
+	}
+	st := newState()
+	st.merge(r.Snap.State)
+	if err = ensureWG(t.ID, priv); err != nil {
+		return err
+	}
+	return finish(Local{ID: t.ID, PrivateKey: priv, Secret: r.Secret}, st)
+}
+
+func view() (View, error) {
+	var v View
+	err := localCall("GET", "/view", nil, &v)
+	return v, err
+}
+
+func (v View) hostByName(name string) (int, error) {
+	for _, h := range v.State.active() {
+		if strings.EqualFold(h.Name, name) || name == strconv.Itoa(h.ID) {
+			return h.ID, nil
+		}
+	}
+	return 0, fmt.Errorf("nie ma hosta %s", name)
+}
+
+func (v View) pathText(id int) string {
+	if id == v.Self {
+		return "ten host"
+	}
+	via, ok := v.Status[v.Self].Paths[id]
+	switch {
+	case !ok:
+		return "brak łączności"
+	case via == id:
+		return "bezpośrednio"
+	default:
+		return "przez " + v.State.Hosts[via].Name
+	}
+}
+
+func (v View) stale(id int) bool { age, ok := v.Age[id]; return !ok || age > 30 }
+
+func newTable() *tabwriter.Writer { return tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0) }
+
+func cmdStatus(asJSON bool) error {
+	v, err := view()
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return json.NewEncoder(os.Stdout).Encode(v)
+	}
+	w := newTable()
+	fmt.Fprintln(w, "HOST\tADRES\tTRASA\tINSTANCJE\tWIDZIANY")
+	for _, h := range v.State.active() {
+		age := "nigdy"
+		if a, ok := v.Age[h.ID]; ok {
+			age = fmt.Sprintf("%d s temu", a)
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\n", h.Name, hostIP(h.ID), v.pathText(h.ID), len(v.Status[h.ID].Instances), age)
+	}
+	fmt.Fprintln(w, "\nINSTANCJA\tHOST\tSTAN\tADRES\tUWAGI")
+	for _, r := range v.rows() {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.label(), v.State.Hosts[r.host].Name, r.in.Status, r.ips(), r.note())
+	}
+	_ = w.Flush()
+	for _, h := range v.State.active() {
+		for _, e := range v.Status[h.ID].Errors {
+			fmt.Printf("! %s: %s\n", h.Name, e)
+		}
+	}
+	return nil
+}
+
+type row struct {
+	host int
+	in   Instance
+}
+
+func (r row) label() string {
+	if r.in.Project != "default" {
+		return r.in.Project + "/" + r.in.Name
+	}
+	return r.in.Name
+}
+
+func (r row) ips() string {
+	var s []string
+	for _, n := range r.in.Nics {
+		if n.IP != "" {
+			s = append(s, n.IP)
+		}
+	}
+	return strings.Join(s, ", ")
+}
+
+func (r row) note() string {
+	for _, n := range r.in.Nics {
+		if n.Current != "" && n.IP != n.Current {
+			return "nowy adres po restarcie instancji"
+		}
+	}
+	if len(r.in.Nics) == 0 {
+		return "poza wspólną siecią"
+	}
+	return ""
+}
+
+func (v View) rows() []row {
+	var out []row
+	for _, h := range v.State.active() {
+		for _, in := range v.Status[h.ID].Instances {
+			out = append(out, row{h.ID, in})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b row) int { return strings.Compare(a.label(), b.label()) })
+	return out
+}
+
+func cmdMove(name, host, project string) error {
+	v, err := view()
+	if err != nil {
+		return err
+	}
+	to, err := v.hostByName(host)
+	if err != nil {
+		return err
+	}
+	from := 0
+	if h, n, ok := strings.Cut(name, ":"); ok {
+		if from, err = v.hostByName(h); err != nil {
+			return err
+		}
+		name = n
+	}
+	var found []row
+	for _, r := range v.rows() {
+		if r.in.Name == name && r.in.Project == project && (from == 0 || r.host == from) {
+			found = append(found, r)
+		}
+	}
+	if len(found) == 0 {
+		return fmt.Errorf("nie ma instancji %s w projekcie %s", name, project)
+	}
+	if len(found) > 1 {
+		return fmt.Errorf("instancja %s jest na kilku hostach; podaj HOST:%s", name, name)
+	}
+	var job Job
+	if err := localCall("POST", "/move", moveReq{name, project, found[0].host, to}, &job); err != nil {
+		return err
+	}
+	last, misses := "", 0
+	for {
+		time.Sleep(700 * time.Millisecond)
+		v, err := view()
+		if err != nil {
+			if misses++; misses > 20 {
+				return err
+			}
+			continue
+		}
+		for _, j := range v.Status[found[0].host].Jobs {
+			if j.ID != job.ID {
+				continue
+			}
+			if j.Text != last {
+				fmt.Println(j.Text)
+				last = j.Text
+			}
+			if j.Error {
+				return errors.New("przenoszenie nie powiodło się")
+			}
+			if j.Done {
+				return waitVisible(to, name, project)
+			}
+		}
+	}
+}
+
+// waitVisible czeka, aż host docelowy ogłosi instancję, żeby kolejne polecenie już ją widziało.
+func waitVisible(host int, name, project string) error {
+	for range 30 {
+		if v, err := view(); err == nil {
+			for _, in := range v.Status[host].Instances {
+				if in.Name == name && in.Project == project {
+					return nil
+				}
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return nil // przeniesienie się udało; status dotrze później
+}
+
+// parse pozwala podawać opcje także po argumentach.
+func parse(fs *flag.FlagSet, args []string) []string {
+	var pos []string
+	for {
+		_ = fs.Parse(args)
+		if fs.NArg() == 0 {
+			return pos
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
+func main() {
+	log.SetFlags(0)
+	cmd := "tui"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	host, _ := os.Hostname()
+	name := fs.String("name", host, "nazwa hosta")
+	endpoint := fs.String("endpoint", "", "publiczny adres IP")
+	project := fs.String("project", "default", "projekt Incusa")
+	asJSON := fs.Bool("json", false, "wynik w JSON")
+	user := fs.String("user", "", "właściciel urządzenia")
+	ip := fs.String("ip", "", "stały adres klienta")
+	out := fs.String("out", "", "katalog na profile")
+	onHost := fs.String("host", "", "host reguły albo all")
+	from := fs.String("from", "internet", "skąd wolno się łączyć")
+	note := fs.String("note", "", "opis reguły")
+	search := fs.String("search", "", "domeny wyszukiwania")
+	external := fs.Bool("external", false, "klient zewnętrzny")
+	phone := fs.Bool("phone", false, "telefon: rzadsze podtrzymywanie połączenia")
+	asQR := fs.Bool("qr", false, "pokaż kody QR zamiast zapisywać pliki")
+	var args []string
+	if len(os.Args) > 2 {
+		args = parse(fs, os.Args[2:])
+	}
+	need := func(n int) {
+		if len(args) != n {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+	}
+	var err error
+	switch cmd {
+	case "tui":
+		err = runTUI()
+	case "init":
+		need(0)
+		err = cmdInit(*name, *endpoint)
+	case "join":
+		if len(args) == 1 && args[0] == "-" { // token ze stdin nie trafia do historii powłoki
+			b, _ := io.ReadAll(os.Stdin)
+			args[0] = string(b)
+		}
+		need(1)
+		err = cmdJoin(args[0], *name, *endpoint)
+	case "invite":
+		var r inviteResp
+		if err = localCall("POST", "/invite", nil, &r); err == nil {
+			fmt.Println(r.Token)
+		}
+	case "status":
+		err = cmdStatus(*asJSON)
+	case "move":
+		need(2)
+		err = cmdMove(args[0], args[1], *project)
+	case "remove":
+		need(1)
+		var v View
+		if v, err = view(); err == nil {
+			var id int
+			if id, err = v.hostByName(args[0]); err == nil {
+				var ok bool
+				err = localCall("POST", "/remove", id, &ok)
+			}
+		}
+	case "client":
+		err = cmdClient(args, *user, *ip, *out, *external, *phone, *asQR)
+	case "dns":
+		err = cmdDNS(args, *search)
+	case "endpoint":
+		need(1)
+		var ok bool
+		err = localCall("POST", "/endpoint", args[0], &ok)
+	case "firewall":
+		err = cmdFirewall(args, *onHost, *from, *note)
+	case "agent", "net-up":
+		var a *Agent
+		if a, err = loadAgent(); err == nil {
+			if cmd == "agent" {
+				err = a.run()
+			} else {
+				err = ensureNetwork(a.local, a.state, nil)
+			}
+		}
+	default:
+		fmt.Print(usage)
+		if cmd != "help" && cmd != "--help" && cmd != "-h" {
+			os.Exit(2)
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Błąd:", err)
+		os.Exit(1)
+	}
+}

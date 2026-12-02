@@ -1,0 +1,171 @@
+@charset "UTF-8";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+@import "vanilla-framework/scss/build";
+
+$line: 1px solid $colors--theme--border-low-contrast;
+
+@font-face {
+  font-display: swap;
+  font-family: "Ubuntu Sans";
+  font-stretch: 75% 100%;
+  font-weight: 100 800;
+  src: url("@canonical/ds-assets/fonts/ubuntu-sans/UbuntuSans[wdth,wght].woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-display: swap;
+  font-family: "Ubuntu Sans Mono";
+  font-weight: 100 800;
+  src: url("@canonical/ds-assets/fonts/ubuntu-sans/UbuntuSansMono[wght].woff2") format("woff2-variations");
+}
+
+body { overflow: hidden; }
+
+.ico {
+  display: inline-block;
+  height: 1rem;
+  line-height: 0;
+  vertical-align: calc(0.5px + 0.5 * #{$cap-height} - 0.5rem);
+  width: 1rem;
+
+  svg { height: 100%; width: 100%; }
+}
+
+[class*="p-button"].has-icon .ico {
+  margin: 0 $sph--small;
+
+  &:first-child { margin-left: -$sph--small; }
+  &:last-child { margin-right: -$sph--small; }
+}
+
+.brand-mark svg { height: 100%; width: 100%; }
+
+.mono { font-family: unquote($font-monospace); }
+
+// Nawigacja
+.l-navigation {
+  background: $colors--dark-theme--background-default !important;
+  color: $color-mid-light !important;
+
+  .p-panel__content { padding-bottom: 0; }
+}
+
+.p-panel__logo {
+  align-items: center;
+  display: flex !important;
+  gap: 0.75rem;
+  margin-top: 0;
+
+  .brand-mark { display: flex; height: 36px; margin-top: 6px; width: 36px; }
+
+  .logo-text {
+    color: $colors--dark-theme--text-default;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.sidenav-scroll { height: 100%; overflow: hidden auto; }
+.sidenav-list { height: auto; margin-bottom: 0; }
+.sidenav-list::after { display: none; }
+.sidenav-bottom { bottom: 0; position: absolute; width: 15rem; }
+.p-side-navigation__link { cursor: pointer; }
+
+// Strony
+.l-main .row { max-width: none; }
+
+.page-header {
+  display: flex;
+  padding: $spv--x-small $sph--x-large calc($spv--small - 1px) $sph--x-large;
+
+  .left { display: flex; flex: 2; flex-wrap: wrap; gap: 0 2rem; }
+  .search { max-width: 35vw; width: 100%; }
+  .p-search-box, button { margin-bottom: 0; }
+  > button { align-self: flex-start; }
+
+  @media (max-width: $breakpoint-small) { .search { max-width: none; } }
+}
+
+.page-body { padding: $spv--small $sph--x-large $spv--x-large; }
+
+table {
+  tbody tr:hover { background-color: $colors--theme--background-hover; }
+  tr.clickable { cursor: pointer; }
+  tr.is-selected { background-color: $colors--theme--background-hover; }
+}
+
+.state { align-items: center; display: inline-flex; gap: $sph--small; }
+
+.dot {
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  height: 0.6rem;
+  width: 0.6rem;
+
+  &.ok { background: $color-positive; }
+  &.warn { background: $color-caution; }
+  &.bad { background: $color-negative; }
+  &.off { border: 2px solid $color-mid-light; }
+}
+
+.cards {
+  display: grid;
+  gap: $sph--large;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+
+  .p-card { margin-bottom: 0; min-width: 0; }
+  .stack { display: flex; flex-direction: column; gap: $sph--large; min-width: 0; }
+
+  @media (max-width: $breakpoint-large) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spv--large 3rem;
+
+  dt { color: $colors--theme--text-muted; margin: 0; }
+  dd { font-size: 1.5rem; margin: 0; }
+}
+
+.detail {
+  th, td { padding: $spv--x-small $sph--x-small $spv--x-small 0 !important; }
+  th { width: 9rem; }
+  td { overflow-wrap: anywhere; white-space: normal; }
+}
+
+.panel-actions { display: flex; flex-wrap: wrap; gap: $sph--small; margin-bottom: $spv--large; }
+.panel-actions button { margin: 0; }
+
+.qr { background: #fff; display: block; height: 15rem; margin: $spv--medium 0; padding: 0.5rem; width: 15rem; }
+
+.setting { border-bottom: $line; padding: $spv--large 0; }
+.setting:last-child { border: 0; }
+
+// Logowanie
+.login {
+  align-items: center;
+  background: $colors--theme--background-default;
+  display: flex;
+  height: 100vh;
+  justify-content: center;
+  width: 100vw;
+
+  .box { padding: $sph--large; text-align: center; width: 24rem; }
+  .brand-mark { display: inline-flex; height: 64px; margin-bottom: $spv--large; width: 64px; }
+  button { display: block; width: 100%; }
+}
+
+.status-bar {
+  align-items: center;
+  background: $colors--theme--background-default;
+  color: $colors--theme--text-muted;
+  display: flex;
+  gap: 2rem;
+  height: 2.5rem;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 0.5rem 1rem;
+  white-space: nowrap;
+}

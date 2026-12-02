@@ -30,11 +30,38 @@ Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
   Agent w kilka sekund przypina im adres unikalny w całej sieci. Adres możesz też wpisać sam.
 - Jeśli wpisany adres jest zajęty, nowsza instancja dostaje inny. Działająca zacznie go używać po restarcie.
 - Webui działa pod `https://100.64.0.N:8443`, o ile Incus nie miał wcześniej innego adresu.
-- `hostweave lock` zamyka od strony internetu wszystko poza UDP 51820 i 51821.
-  Bez `hostweave lock confirm` cofa się samo po 2 minutach.
 - Agent nie pośredniczy w ruchu. Gdy nie działa, sieć działa dalej.
 - Wszystkie hosty muszą być zaufane: każdy może ogłosić dowolny adres, a po pierwszym
   przenoszeniu host źródłowy ma pełny dostęp do Incusa na docelowym.
+
+## Klienci WireGuard
+
+    hostweave client add laptop --user anna
+    hostweave client add telefon --user anna --phone --qr
+
+Klient ma jeden stały adres i osobny profil dla każdego hosta publicznego (UDP 51821).
+Włączaj jeden profil naraz; trasa przechodzi na host, z którym klient połączył się ostatnio.
+Klucz prywatny jest tylko w profilu. Po jego utracie wykonaj `hostweave client rekey anna/laptop`.
+
+- wewnętrzny (100.96.0.0/12): dostęp do hostów i instancji
+- zewnętrzny (`--external`, 100.112.0.0/12): dostęp do instancji; do hostów tylko przez otwarte porty
+
+`hostweave dns SERWERY --search DOMENY` ustawia DNS w nowych profilach i w sieci `net0`.
+
+## Zapora hostów
+
+    hostweave firewall
+    hostweave firewall on waw
+    hostweave firewall confirm waw
+    hostweave firewall open 443 --host all --from internet
+    hostweave firewall close ID
+
+- Włączona zapora zamyka od strony internetu wszystko poza WireGuardem i ICMP. Nowy host ma ją wyłączoną,
+  żeby instalacja nie odcięła SSH. Bez `confirm` cofa się sama po 2 minutach.
+- Reguły tylko otwierają porty, więc ich kolejność nie ma znaczenia. Działają na jednym hoście albo na wszystkich.
+- `--from`: `internet`, `external` (klienci zewnętrzni) albo sieć, np. `203.0.113.0/24`.
+- Host za NAT z włączoną zaporą nadal przyjmuje SSH z sieci prywatnej.
+- Ruchem między instancjami steruj przez ACL w Incusie. Inne zapory na hoście działają niezależnie.
 
 ## Pliki
 

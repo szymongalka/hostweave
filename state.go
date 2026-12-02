@@ -75,8 +75,9 @@ type Snapshot struct {
 	Status map[int]Status
 }
 
+var stateDir = "/var/lib/hostweave"
+
 const (
-	stateDir       = "/var/lib/hostweave"
 	wgPort         = 51820
 	clientPort     = 51821
 	apiPort        = 7946

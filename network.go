@@ -257,10 +257,11 @@ func firewallRules(l Local, nic string, private bool, rules []Rule) string {
 %[4]s    iifname %[1]q drop
 `, nic, wgPort, clientPort, lan)
 	}
-	wan := ""
-	nat := ""
+	wan, nat, direct := "", "", ""
 	if nic != "" {
 		wan = fmt.Sprintf("    iifname %q oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %q drop\n", nic, clientDev, externalNet, nic)
+		// Sieć wewnętrzna przychodzi wyłącznie przez WireGuard, nigdy wprost od sąsiada z segmentu WAN.
+		direct = fmt.Sprintf("    iifname %q ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop\n", nic)
 		nat = fmt.Sprintf("    oifname %q ip saddr { 100.64.0.0/10, 172.16.0.0/16 } ip daddr != { 100.64.0.0/10, 172.16.0.0/16 } masquerade\n", nic)
 	}
 	return `table inet hostweave
@@ -270,7 +271,7 @@ table inet hostweave {
     type filter hook prerouting priority raw; policy accept;
     iifname "net0" ip saddr != { 0.0.0.0, 100.72.0.0-100.95.255.255 } drop
     iifname "pub0" ip saddr != { 0.0.0.0, 172.16.0.0/16 } drop
-  }
+` + direct + `  }
   chain input {
     type filter hook input priority -10; policy accept;
     iifname { "lo", "wg0" } accept

@@ -84,4 +84,8 @@ func TestFirewallRules(t *testing.T) {
 			t.Errorf("reguła %q w złym miejscu:\n%s", want, in)
 		}
 	}
+	pre := s[:strings.Index(s, "chain input")]
+	if !strings.Contains(firewallRules(Local{}, "eth0", false, nil), `iifname "eth0" ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop`) || !strings.Contains(pre, "ip daddr") {
+		t.Error("adresy wewnętrzne dostępne wprost z segmentu WAN")
+	}
 }

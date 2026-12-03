@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Przykładowe dane makiety. Docelowo to samo zwróci agent.
-export type Host = { id: number; name: string; kind: "publiczny" | "za NAT" | "za CGNAT"; endpoint?: string; online: boolean; paths: Record<number, string>; version: string };
+export type Host = { id: number; name: string; kind: "publiczny" | "za NAT" | "za CGNAT"; endpoint?: string; online: boolean; paths: Record<number, string>; version: string; locked: boolean; trialUntil?: number };
 export type Instance = { name: string; type: "Kontener" | "VM"; host: number; ip: string; network: "net0" | "pub0"; status: "Działa" | "Zatrzymana" | "Przenoszenie"; project: string };
-export type Client = { name: string; ip: string; group: "internal" | "external"; keepalive: number; publicKey: string; via?: number; seen: string; enabled: boolean };
+export type Client = { user: string; name: string; ip: string; group: "wewnętrzny" | "zewnętrzny"; keepalive: number; publicKey: string; via?: number; seen: string; enabled: boolean };
+// Host 0 oznacza wszystkie; from to "internet", "external" albo CIDR.
+export type Rule = { host: number; proto: "tcp" | "udp"; ports: string; from: string; note: string };
+export type Dns = { servers: string[]; search: string[] };
 export type Entry = { time: string; who: string; text: string; ok: boolean };
 
 export const hosts0: Host[] = [
-  { id: 1, name: "waw-1", kind: "publiczny", endpoint: "198.51.100.11:51820", online: true, paths: { 2: "bezpośrednio", 3: "bezpośrednio", 4: "bezpośrednio" }, version: "7.8" },
-  { id: 2, name: "fra-1", kind: "publiczny", endpoint: "203.0.113.20:51820", online: true, paths: { 1: "bezpośrednio", 3: "bezpośrednio", 4: "bezpośrednio" }, version: "7.8" },
-  { id: 3, name: "dom", kind: "za NAT", online: true, paths: { 1: "bezpośrednio", 2: "bezpośrednio", 4: "przez waw-1" }, version: "7.8" },
-  { id: 4, name: "biuro", kind: "za CGNAT", online: true, paths: { 1: "bezpośrednio", 2: "bezpośrednio", 3: "przez waw-1" }, version: "7.8" },
+  { id: 1, name: "waw-1", kind: "publiczny", endpoint: "198.51.100.11:51820", online: true, paths: { 2: "bezpośrednio", 3: "bezpośrednio", 4: "bezpośrednio" }, version: "7.8", locked: true },
+  { id: 2, name: "fra-1", kind: "publiczny", endpoint: "203.0.113.20:51820", online: true, paths: { 1: "bezpośrednio", 3: "bezpośrednio", 4: "bezpośrednio" }, version: "7.8", locked: true },
+  { id: 3, name: "dom", kind: "za NAT", online: true, paths: { 1: "bezpośrednio", 2: "bezpośrednio", 4: "przez waw-1" }, version: "7.8", locked: false },
+  { id: 4, name: "biuro", kind: "za CGNAT", online: true, paths: { 1: "bezpośrednio", 2: "bezpośrednio", 3: "przez waw-1" }, version: "7.8", locked: false },
 ];
 
 export const instances0: Instance[] = [
@@ -23,22 +26,85 @@ export const instances0: Instance[] = [
 ];
 
 export const clients0: Client[] = [
-  { name: "laptop", ip: "100.96.0.10", group: "internal", keepalive: 5, publicKey: "przykładowy-klucz-laptop", via: 1, seen: "4 s temu", enabled: true },
-  { name: "telefon", ip: "100.96.0.11", group: "internal", keepalive: 25, publicKey: "przykładowy-klucz-telefon", via: 2, seen: "19 s temu", enabled: true },
-  { name: "ksiegowosc", ip: "100.112.0.10", group: "external", keepalive: 25, publicKey: "przykładowy-klucz-ksiegowosc", seen: "3 dni temu", enabled: true },
+  { user: "jan", name: "laptop", ip: "100.96.0.10", group: "wewnętrzny", keepalive: 5, publicKey: "przykładowy-klucz-laptop", via: 1, seen: "4 s temu", enabled: true },
+  { user: "jan", name: "telefon", ip: "100.96.0.11", group: "wewnętrzny", keepalive: 25, publicKey: "przykładowy-klucz-telefon", via: 2, seen: "19 s temu", enabled: true },
+  { user: "anna", name: "ksiegowosc", ip: "100.112.0.10", group: "zewnętrzny", keepalive: 25, publicKey: "przykładowy-klucz-ksiegowosc", seen: "3 dni temu", enabled: true },
 ];
+
+export const rules0: Rule[] = [
+  { host: 0, proto: "tcp", ports: "22", from: "203.0.113.0/24", note: "SSH z biura" },
+  { host: 1, proto: "tcp", ports: "443", from: "internet", note: "Strona WWW" },
+  { host: 2, proto: "tcp", ports: "8000-8100", from: "external", note: "Usługi dla klientów" },
+];
+
+export const dns0: Dns = { servers: [], search: ["internal.example.com", "app.example.com"] };
 
 export const log0: Entry[] = [
   { time: "2026-12-26 14:02", who: "certyfikat: macbook", text: "Przeniesiono instancję git z waw-1 na fra-1", ok: true },
-  { time: "2026-12-26 13:40", who: "OIDC", text: "Dodano klienta telefon (100.96.0.11)", ok: true },
+  { time: "2026-12-26 13:40", who: "OIDC", text: "Dodano klienta jan/telefon (100.96.0.11)", ok: true },
   { time: "2026-12-26 13:12", who: "OIDC", text: "Odrzucono logowanie: konto spoza listy", ok: false },
   { time: "2026-12-25 20:15", who: "TUI: root na waw-1", text: "Dołączono host biuro", ok: true },
 ];
 
 export const hostIP = (id: number) => `100.64.0.${id}`;
 
+export const clientLabel = (c: Client) => `${c.user}/${c.name}`;
+export const labelRE = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
+export const domainRE = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/;
+export const isIPv4 = (s: string) => /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(?!$)|$)){4}$/.test(s);
+export const splitList = (s: string) => s.split(/[,\s]+/).filter(Boolean);
+
+export const trialLock = 2 * 60 * 1000;
+
+// Porty, na których polega sama sieć.
+const reservedPorts = { tcp: [179, 1790, 7946], udp: [3784, 3785, 4784] };
+
+const portRange = (s: string) => {
+  const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(s.trim());
+  return m ? [+m[1], +(m[2] ?? m[1])] : [0, 0];
+};
+
+export function normPorts(s: string) {
+  const [lo, hi] = portRange(s);
+  return lo === hi ? String(lo) : `${lo}-${hi}`;
+}
+
+export function portsError(s: string, proto: Rule["proto"]) {
+  const [lo, hi] = portRange(s);
+  if (lo < 1 || hi > 65535 || lo > hi) return "Podaj port od 1 do 65535 albo zakres, np. 8000-8100.";
+  const reserved = reservedPorts[proto].find((p) => p >= lo && p <= hi);
+  return reserved && `Port ${reserved}/${proto} obsługuje samą sieć i pozostaje zamknięty.`;
+}
+
+// Zwraca sieć z wyzerowaną częścią hosta; pojedynczy adres dostaje pełną maskę.
+export function normCIDR(s: string) {
+  const [addr, len, rest] = s.trim().split("/");
+  const v6 = addr.includes(":");
+  const [size, width] = v6 ? [128, 16] : [32, 8];
+  const bits = len === undefined ? size : /^(0|[1-9]\d{0,2})$/.test(len) ? +len : -1;
+  if (rest !== undefined || bits < 0 || bits > size) return undefined;
+  const mask = (part: number, i: number) => part & ~((1 << (width - Math.min(width, Math.max(0, bits - i * width)))) - 1);
+  if (!v6) return isIPv4(addr) ? `${addr.split(".").map((p, i) => mask(+p, i)).join(".")}/${bits}` : undefined;
+  if (!/^[\da-f:.]+$/i.test(addr) || !URL.canParse(`http://[${addr}]`)) return undefined;
+  const canonical = (a: string) => new URL(`http://[${a}]`).hostname.slice(1, -1);
+  const [left, right] = canonical(addr).split("::").map((h) => (h ? h.split(":") : []));
+  const groups = right ? [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right] : left;
+  return `${canonical(groups.map((g, i) => mask(parseInt(g, 16), i).toString(16)).join(":"))}/${bits}`;
+}
+
+export function cidrError(s: string) {
+  const net = normCIDR(s);
+  if (!net) return "Podaj sieć, np. 203.0.113.0/24.";
+  return net.endsWith("/0") ? "To cały internet. Wybierz „Internet” w polu „Dostęp z”." : undefined;
+}
+
+export const noteError = (s: string) => ([...s.trim()].length > 60 || /[\x00-\x1f\x7f]/.test(s) ? "Opis może mieć do 60 znaków w jednym wierszu." : undefined);
+
+export const sameRule = (a: Rule, b: Rule) => a.host === b.host && a.proto === b.proto && a.ports === b.ports && a.from === b.from;
+export const sortRules = (l: Rule[]) => [...l].sort((a, b) => a.host - b.host || portRange(a.ports)[0] - portRange(b.ports)[0] || (a.proto + a.from).localeCompare(b.proto + b.from));
+
 export function freeIP(group: Client["group"], clients: Client[]) {
-  const prefix = group === "internal" ? "100.96.0." : "100.112.0.";
+  const prefix = group === "wewnętrzny" ? "100.96.0." : "100.112.0.";
   for (let i = 10; ; i++) if (!clients.some((c) => c.ip === prefix + i)) return prefix + i;
 }
 
@@ -50,11 +116,17 @@ export async function newKeys() {
   return { privateKey: b64(jwk.d!), publicKey: b64(jwk.x!) };
 }
 
-export const clientConfig = (c: Client, h: Host, privateKey: string) => `[Interface]
+// Nazwa interfejsu w Linuksie może mieć najwyżej 15 znaków.
+export function profileName(c: Client, h: Host) {
+  const host = h.name.length > 8 ? `h${h.id}` : h.name.toLowerCase();
+  return `${c.name.slice(0, 14 - host.length)}-${host}.conf`;
+}
+
+export const clientConfig = (c: Client, h: Host, dns: Dns, privateKey: string) => `[Interface]
 PrivateKey = ${privateKey}
 Address = ${c.ip}/32
 MTU = 1280
-
+${dns.servers.length ? `DNS = ${[...dns.servers, ...dns.search].join(", ")}\n` : ""}
 [Peer]
 # ${h.name} (przykładowy klucz serwera)
 PublicKey = ${btoa(`przykladowy-klucz-hosta-${h.id}`.padEnd(32, "x").slice(0, 32))}

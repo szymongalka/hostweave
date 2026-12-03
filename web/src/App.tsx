@@ -4,6 +4,7 @@ import { Application, AppStatus, Button, SideNavigationItem, SkipLink } from "@c
 import { useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { brand, Mark } from "./brand";
+import { Firewall } from "./firewall";
 import { Icon } from "./Icon";
 import { Clients, Dashboard, Hosts, Instances, Log, Settings } from "./pages";
 import { useStore } from "./store";
@@ -13,6 +14,7 @@ const pages = [
   ["instancje", "Instancje", "pods"],
   ["klienci", "Klienci", "user-group"],
   ["hosty", "Hosty", "machines"],
+  ["firewall", "Firewall", "security"],
   ["dziennik", "Dziennik", "history"],
   ["ustawienia", "Ustawienia", "settings"],
 ];
@@ -107,7 +109,7 @@ const Navigation = () => {
 };
 
 export const App = () => {
-  const { login, hosts, locked } = useStore();
+  const { login, hosts } = useStore();
   if (!login) return <Login />;
   return (
     <Application id="l-application">
@@ -118,6 +120,7 @@ export const App = () => {
         <Route path="/instancje" element={<Instances />} />
         <Route path="/klienci" element={<Clients />} />
         <Route path="/hosty" element={<Hosts />} />
+        <Route path="/firewall" element={<Firewall />} />
         <Route path="/dziennik" element={<Log />} />
         <Route path="/ustawienia" element={<Settings />} />
         <Route path="*" element={<Navigate to="/pulpit" replace />} />
@@ -125,7 +128,7 @@ export const App = () => {
       <AppStatus className="status-bar">
         <span>Makieta, przykładowe dane · Licencja AGPL-3.0</span>
         <span>
-          Hosty online: {hosts.filter((h) => h.online).length}/{hosts.length} · Blokada: {locked ? "włączona" : "wyłączona"} · Logowanie: {login}
+          Hosty online: {hosts.filter((h) => h.online).length}/{hosts.length} · Zapora włączona: {hosts.filter((h) => h.locked).length}/{hosts.length} · Logowanie: {login}
         </span>
       </AppStatus>
     </Application>

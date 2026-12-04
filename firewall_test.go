@@ -39,6 +39,14 @@ func TestValidRule(t *testing.T) {
 	}
 }
 
+func TestPortsMustBeCanonical(t *testing.T) {
+	for _, p := range []string{"+443", "0443", "80-080", "80-80"} {
+		if validRule(Rule{Proto: "tcp", Ports: p, From: "internet"}) == nil {
+			t.Errorf("przyjęto port %q", p)
+		}
+	}
+}
+
 func TestRules(t *testing.T) {
 	a := testAgent(t)
 	all, err := a.rule(ruleReq{"add", Rule{Proto: "tcp", Ports: "443", From: "internet"}})

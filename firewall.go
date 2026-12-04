@@ -52,6 +52,13 @@ func (r Rule) ports() (lo, hi int, err error) {
 	return lo, hi, nil
 }
 
+func portText(lo, hi int) string {
+	if lo == hi {
+		return strconv.Itoa(lo)
+	}
+	return fmt.Sprintf("%d-%d", lo, hi)
+}
+
 func validRule(r Rule) error {
 	if r.Host < 0 || r.Host > maxHosts {
 		return errors.New("nieprawidłowy host")
@@ -62,6 +69,9 @@ func validRule(r Rule) error {
 	lo, hi, err := r.ports()
 	if err != nil {
 		return err
+	}
+	if r.Ports != portText(lo, hi) {
+		return fmt.Errorf("nieprawidłowy zapis portu %q", r.Ports)
 	}
 	for _, p := range reservedPorts[r.Proto] {
 		if p >= lo && p <= hi {
@@ -86,8 +96,8 @@ func normRule(r Rule) Rule {
 	} else if p, err := netip.ParsePrefix(r.From); err == nil {
 		r.From = p.Masked().String()
 	}
-	if a, b, ok := strings.Cut(r.Ports, "-"); ok && a == b {
-		r.Ports = a
+	if lo, hi, err := r.ports(); err == nil {
+		r.Ports = portText(lo, hi)
 	}
 	return r
 }

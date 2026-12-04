@@ -33,7 +33,8 @@ type Agent struct {
 	jobs    []Job
 	errs    map[string]string
 	saved   string
-	lockTil time.Time // próbna blokada: po tym czasie sama się cofa
+	started time.Time
+	applied int64 // wdrożona wersja konfiguracji dostępu
 	netMu   sync.Mutex
 	kick    chan struct{}
 	clients map[string]ClientStat
@@ -59,7 +60,7 @@ type moveReq struct {
 }
 
 func loadAgent() (*Agent, error) {
-	a := &Agent{state: newState(), status: map[int]Status{}, seen: map[int]time.Time{}, errs: map[string]string{}, clients: map[string]ClientStat{}, kick: make(chan struct{}, 1)}
+	a := &Agent{state: newState(), status: map[int]Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]ClientStat{}, kick: make(chan struct{}, 1)}
 	if err := readJSON("local.json", &a.local); err != nil {
 		return nil, fmt.Errorf("ten host nie należy jeszcze do sieci (hostweave init lub join): %w", err)
 	}
@@ -118,21 +119,17 @@ func (a *Agent) absorb(s Snapshot) {
 	a.save()
 }
 
-func (a *Agent) effectiveLocal() Local {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	l := a.local
-	if time.Now().Before(a.lockTil) {
-		l.Locked = true
-	}
-	return l
-}
-
 func (a *Agent) network() {
 	a.netMu.Lock()
 	defer a.netMu.Unlock()
+	ver := a.settle()
 	s := a.snapshot()
-	a.setErr("sieć", ensureNetwork(a.effectiveLocal(), s.State, s.Status))
+	a.setErr("sieć", ensureNetwork(a.local, s.State, s.Status))
+	if firewallDone(ver) {
+		a.mu.Lock()
+		a.applied = ver
+		a.mu.Unlock()
+	}
 }
 
 // addresses pilnuje, by każda karta miała przypięty adres unikalny w całej sieci.
@@ -241,10 +238,7 @@ func (a *Agent) publish(insts []Instance) {
 	}
 	a.jobs = slices.DeleteFunc(a.jobs, func(j Job) bool { return j.Done && time.Now().Unix()-j.Started > 3600 })
 	st.Jobs = slices.Clone(a.jobs)
-	st.Locked = a.local.Locked
-	if time.Now().Before(a.lockTil) {
-		st.LockTil = a.lockTil.Unix()
-	}
+	st.Policy = a.applied
 	st.Clients = maps.Clone(a.clients)
 	for _, k := range slices.Sorted(maps.Keys(a.errs)) {
 		st.Errors = append(st.Errors, a.errs[k])
@@ -393,6 +387,7 @@ func (a *Agent) removeHost(id int) error {
 			a.state.Leases[ip] = l
 		}
 	}
+	a.state.Access.dropHost(id)
 	delete(a.status, id)
 	a.save()
 	a.poke()
@@ -535,31 +530,6 @@ func (a *Agent) trustToken(from int) (string, error) {
 	return f[len(f)-1], nil
 }
 
-// --- zapora od strony internetu
-
-func (a *Agent) lock(action string) error {
-	a.mu.Lock()
-	defer a.poke()
-	defer a.mu.Unlock()
-	switch action {
-	case "try":
-		a.lockTil = time.Now().Add(trialLock)
-		time.AfterFunc(trialLock+time.Second, a.poke)
-		return nil
-	case "confirm":
-		if time.Now().After(a.lockTil) {
-			return errors.New("próba zapory już wygasła, zacznij od nowa")
-		}
-		a.local.Locked = true
-	case "off":
-		a.local.Locked = false
-	default:
-		return errors.New("nieznana akcja")
-	}
-	a.lockTil = time.Time{}
-	return writeJSON("local.json", a.local)
-}
-
 // --- API
 
 func reply(w http.ResponseWriter, v any, err error) {
@@ -629,11 +599,6 @@ func (a *Agent) serve() error {
 			reply(w, j, err)
 		}
 	}))
-	mesh.HandleFunc("POST /lock", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[lockReq](w, r); ok {
-			reply(w, true, a.lock(q.Action))
-		}
-	}))
 	mesh.HandleFunc("POST /trust", a.peer(func(id int, w http.ResponseWriter, _ *http.Request) {
 		t, err := a.trustToken(id)
 		reply(w, t, err)
@@ -695,18 +660,12 @@ func (a *Agent) serve() error {
 			reply(w, true, a.setEndpoint(s))
 		}
 	})
-	loc.HandleFunc("POST /lock", func(w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[lockReq](w, r); ok {
-			reply(w, true, a.lockHost(q))
-		}
-	})
-	loc.HandleFunc("POST /rule", func(w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[ruleReq](w, r); ok {
-			v, err := a.rule(q)
+	loc.HandleFunc("POST /policy", func(w http.ResponseWriter, r *http.Request) {
+		if q, ok := decode[policyReq](w, r); ok {
+			v, err := a.policy(q)
 			reply(w, v, err)
 		}
 	})
-
 	_ = os.Remove(socketPath)
 	old := umask(0o177) // gniazdo od początku tylko dla roota
 	ul, err := net.Listen("unix", socketPath)

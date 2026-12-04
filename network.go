@@ -25,7 +25,6 @@ type Local struct {
 	ID         int
 	PrivateKey string
 	Secret     string // wspólny sekret agentów
-	Locked     bool   // z internetu dostępny tylko WireGuard
 }
 
 const birdConf = "/etc/bird/bird.conf"
@@ -239,13 +238,14 @@ func uplink() (nic string, private bool) {
 	return r[0].Dev, a.IsPrivate()
 }
 
-func firewallRules(l Local, nic string, private bool, rules []Rule) string {
+// firewallRules jest czystą funkcją stanu, więc ten sam stan zawsze daje te same reguły.
+func firewallRules(id int, st State, p Policy, nic string, private bool) string {
 	open := ""
-	for _, r := range rules {
+	for _, r := range p.rulesFor(id) {
 		open += r.nft(nic)
 	}
 	lock := ""
-	if l.Locked && nic != "" {
+	if p.locked(id) && nic != "" {
 		lan := ""
 		if private { // host za NAT: awaryjne SSH z sieci lokalnej
 			lan = fmt.Sprintf("    iifname %q ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 22 accept\n", nic)
@@ -259,7 +259,7 @@ func firewallRules(l Local, nic string, private bool, rules []Rule) string {
 	}
 	wan, nat, direct := "", "", ""
 	if nic != "" {
-		wan = fmt.Sprintf("    iifname %q oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %q drop\n", nic, clientDev, externalNet, nic)
+		wan = fmt.Sprintf("    iifname %q oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %q drop\n", nic, clientDev, targets["clients"], nic)
 		// Sieć wewnętrzna przychodzi wyłącznie przez WireGuard, nigdy wprost od sąsiada z segmentu WAN.
 		direct = fmt.Sprintf("    iifname %q ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop\n", nic)
 		nat = fmt.Sprintf("    oifname %q ip saddr { 100.64.0.0/10, 172.16.0.0/16 } ip daddr != { 100.64.0.0/10, 172.16.0.0/16 } masquerade\n", nic)
@@ -267,6 +267,8 @@ func firewallRules(l Local, nic string, private bool, rules []Rule) string {
 	return `table inet hostweave
 delete table inet hostweave
 table inet hostweave {
+  chain clients {
+` + clientRules(st, p) + `  }
   chain antispoof {
     type filter hook prerouting priority raw; policy accept;
     iifname "net0" ip saddr != { 0.0.0.0, 100.72.0.0-100.95.255.255 } drop
@@ -279,10 +281,9 @@ table inet hostweave {
     iifname "gre-*" ip saddr { 100.64.0.0/24, 169.254.1.0/24 } accept
     tcp dport { 179, 1790, ` + strconv.Itoa(apiPort) + ` } drop
     udp dport { 3784, 3785, 4784 } drop
-` + open + `    ip saddr ` + externalNet + ` ct state established,related accept
-    ip saddr ` + externalNet + ` icmp type echo-request accept
-    ip saddr ` + externalNet + ` drop
-    iifname "pub0" ct state established,related accept
+    iifname "` + clientDev + `" ip daddr != 100.64.0.0/13 drop
+    iifname "` + clientDev + `" jump clients
+` + open + `    iifname "pub0" ct state established,related accept
     iifname "pub0" udp dport { 53, 67 } accept
     iifname "pub0" ip daddr 172.16.0.1 tcp dport 53 accept
     iifname "pub0" ip daddr 172.16.0.1 icmp type echo-request accept
@@ -291,6 +292,7 @@ table inet hostweave {
   chain forward {
     type filter hook forward priority -10; policy accept;
     tcp flags syn tcp option maxseg size set rt mtu
+    iifname "` + clientDev + `" jump clients
     ct state established,related accept
     iifname "pub0" ip daddr 172.16.0.0/16 accept
     iifname "pub0" ip daddr { 100.64.0.0/10, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } drop
@@ -303,20 +305,28 @@ table inet hostweave {
 `
 }
 
-var lastRules string
+var (
+	lastRules  string
+	lastPolicy int64
+)
+
+// firewallDone mówi, czy ta wersja konfiguracji dostępu faktycznie działa w jądrze.
+func firewallDone(ver int64) bool { return lastPolicy == ver }
 
 func ensureFirewall(l Local, st State) error {
 	nic, private := uplink()
-	rules := firewallRules(l, nic, private, st.rulesFor(l.ID))
+	p, ver := st.Access.at(time.Now())
+	rules := firewallRules(l.ID, st, p, nic, private)
 	if rules == lastRules {
 		if _, err := run("nft", "list", "chain", "inet", "hostweave", "input"); err == nil {
+			lastPolicy = ver
 			return nil
 		}
 	}
 	if _, err := runIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
 		return err
 	}
-	lastRules = rules
+	lastRules, lastPolicy = rules, ver
 	return nil
 }
 

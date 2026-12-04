@@ -38,7 +38,7 @@ type State struct {
 	Hosts    map[int]Host
 	Leases   map[string]Lease
 	Clients  map[string]Client
-	Rules    map[string]Rule
+	Access   Access
 	Settings Settings
 }
 
@@ -50,8 +50,7 @@ type Status struct {
 	Instances []Instance
 	Jobs      []Job
 	Clients   map[string]ClientStat // klucz: adres klienta
-	Locked    bool
-	LockTil   int64 // do kiedy trwa próba zapory
+	Policy    int64                 // wersja konfiguracji dostępu wdrożona na tym hoście
 	Errors    []string
 }
 
@@ -108,7 +107,7 @@ func tunnelIP(id int) string   { return fmt.Sprintf("169.254.1.%d", id) }
 func asn(id int) int           { return 4200000000 + id }
 
 func newState() State {
-	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, Rules: map[string]Rule{}}
+	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}}
 }
 
 func stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
@@ -188,31 +187,20 @@ func (s *State) merge(o State) {
 		}
 		s.Clients[ip] = c
 	}
-	for id, r := range o.Rules {
-		if r.ID != id || validRule(r) != nil {
-			continue
-		}
-		if cur, ok := s.Rules[id]; ok {
-			r = mergeRule(cur, r)
-		}
-		s.Rules[id] = r
+	if validAccess(o.Access) == nil {
+		s.Access = mergeAccess(s.Access, o.Access)
 	}
 	s.Settings = mergeSettings(s.Settings, o.Settings)
 }
 
 func (s State) clone() State {
-	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.Rules), s.Settings}
+	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), s.Access, s.Settings}
 }
 
 func (s *State) prune(now time.Time) {
 	for ip, l := range s.Leases {
 		if l.Deleted && now.Sub(time.Unix(0, l.Updated)) > tombstoneTTL {
 			delete(s.Leases, ip)
-		}
-	}
-	for id, r := range s.Rules {
-		if r.Deleted && now.Sub(time.Unix(0, r.Updated)) > tombstoneTTL {
-			delete(s.Rules, id)
 		}
 	}
 	for ip, c := range s.Clients {

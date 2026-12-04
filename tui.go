@@ -28,12 +28,14 @@ var (
 	sWarn   = lipgloss.NewStyle().Foreground(warn)
 	sBad    = lipgloss.NewStyle().Foreground(bad)
 	sCursor = lipgloss.NewStyle().Bold(true).Reverse(true)
+	sTrial  = lipgloss.NewStyle().Bold(true).Reverse(true).Foreground(warn)
 	sBox    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent).Padding(0, 1)
 )
 
 const (
 	tabInstances = iota
 	tabClients
+	tabAccess
 	tabHosts
 	tabFirewall
 	tabCount
@@ -77,11 +79,14 @@ type model struct {
 	tab     int
 	cur     [tabCount]int
 	w, h    int
-	mode    string // "", "move", "ask", "token", "client", "rule", "profile"
+	mode    string // "", "move", "ask", "token", "client", "rule", "group", "groups", "profile"
 	busy    bool   // czekamy na odpowiedź agenta
 	pick    int
 	hosts   []Host // hosty do wyboru w otwartym oknie; stałe, żeby odświeżenie nie zmieniło celu
 	subject row
+	user    string   // użytkownik, którego grupy są edytowane
+	groups  []string // grupy do wyboru, stałe jak hosts
+	marked  []string
 	ask     question
 	form    form
 	profile profile
@@ -100,6 +105,29 @@ func do(text, path string, in any) tea.Cmd {
 		var out any
 		return doneMsg{text: text, err: localCall("POST", path, in, &out)}
 	}
+}
+
+// propose wysyła zmianę polityki, która cofnie się sama, jeśli nikt jej nie zatwierdzi.
+func propose(what string, q policyReq) tea.Cmd {
+	return do("Czeka na zatwierdzenie: "+what, "/policy", q)
+}
+
+// trialEnd mówi, jak zakończyła się próba między dwoma odświeżeniami.
+func trialEnd(old, now View) (text string, expired bool) {
+	was := old.State.Access
+	if was.Prev == nil {
+		return "", false
+	}
+	_, ver := now.State.Access.at(time.Now())
+	switch {
+	case ver == was.Updated+1: // taki numer nadaje tylko samoczynne cofnięcie
+		return "Zmiana dostępu nie została zatwierdzona na czas. Przywrócono poprzednią konfigurację.", true
+	case now.State.Access.Prev != nil:
+		return "", false
+	case now.State.Access.Cur.equal(was.Cur):
+		return "Zmiana dostępu została zatwierdzona.", false
+	}
+	return "Zmiana dostępu została cofnięta. Przywrócono poprzednią konfigurację.", false
 }
 
 func issue(text string, r clientReq, hosts []Host) tea.Cmd {
@@ -123,12 +151,19 @@ func (m model) ids(tab int) []string {
 		for _, c := range m.v.State.clientList() {
 			out = append(out, c.IP)
 		}
+	case tabAccess:
+		for _, u := range m.v.userNames() {
+			out = append(out, "użytkownik "+u)
+		}
+		for _, g := range m.v.policy().groupNames() {
+			out = append(out, "grupa "+g)
+		}
 	default:
 		for _, h := range m.v.State.active() {
 			out = append(out, fmt.Sprint(h.ID))
 		}
 		if tab == tabFirewall {
-			for _, r := range m.v.State.ruleList() {
+			for _, r := range m.v.policy().ruleList() {
 				out = append(out, "reguła "+r.ID)
 			}
 		}
@@ -153,11 +188,27 @@ func (m model) selectedHost() (Host, bool) {
 }
 
 func (m model) selectedRule() (Rule, bool) {
-	i, rules := m.cur[tabFirewall]-len(m.v.State.active()), m.v.State.ruleList()
+	i, rules := m.cur[tabFirewall]-len(m.v.State.active()), m.v.policy().ruleList()
 	if m.tab != tabFirewall || i < 0 || i >= len(rules) {
 		return Rule{}, false
 	}
 	return rules[i], true
+}
+
+func (m model) selectedUser() (string, bool) {
+	users := m.v.userNames()
+	if m.tab != tabAccess || m.cur[m.tab] >= len(users) {
+		return "", false
+	}
+	return users[m.cur[m.tab]], true
+}
+
+func (m model) selectedGroup() (string, bool) {
+	i, groups := m.cur[tabAccess]-len(m.v.userNames()), m.v.policy().groupNames()
+	if m.tab != tabAccess || i < 0 || i >= len(groups) {
+		return "", false
+	}
+	return groups[i], true
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -174,9 +225,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Kursor zostaje na tym samym elemencie, nawet gdy lista się przesunie.
 		old := m
 		m.v, m.loaded = msg.v, true
+		if text, expired := trialEnd(old.v, m.v); text != "" {
+			m.note, m.noteBad = text, expired
+		}
 		for tab := range tabCount {
 			ids := m.ids(tab)
-			if prev := old.ids(tab); m.cur[tab] < len(prev) {
+			if prev := old.ids(tab); old.loaded && m.cur[tab] < len(prev) {
 				if i := slices.Index(ids, prev[m.cur[tab]]); i >= 0 {
 					m.cur[tab] = i
 				}
@@ -185,7 +239,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case doneMsg:
 		m.busy = false
-		if msg.err != nil && (m.mode == "client" || m.mode == "rule") {
+		if msg.err != nil && m.form.fields != nil {
 			m.form.err = msg.err.Error()
 			return m, fetch
 		}
@@ -208,6 +262,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) closeDialog() {
 	m.mode, m.token, m.hosts = "", "", nil
+	m.user, m.groups, m.marked = "", nil, nil
 	m.ask, m.form, m.profile = question{}, form{}, profile{}
 }
 
@@ -235,7 +290,7 @@ func (m model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case m.busy:
 		return m, nil
-	case m.mode == "client" || m.mode == "rule":
+	case m.form.fields != nil:
 		return m.formKey(msg)
 	case m.mode != "":
 		return m.dialogKey(k)
@@ -253,12 +308,24 @@ func (m model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cur[m.tab] = max(0, m.cur[m.tab]-1)
 	case "down", "j":
 		m.cur[m.tab] = max(0, min(len(m.ids(m.tab))-1, m.cur[m.tab]+1))
+	case "p", "z":
+		if m.v.trialLeft() == 0 {
+			m.warn("Żadna zmiana nie czeka na zatwierdzenie.")
+			return m, nil
+		}
+		if k == "p" {
+			return m.send(do("Zmiana dostępu została zatwierdzona.", "/policy", policyReq{Action: "confirm"}))
+		}
+		m.confirm("Cofnąć zmianę dostępu?", "Wszystkie hosty od razu wrócą do ostatniej zatwierdzonej konfiguracji.", "cofnij",
+			do("Zmiana dostępu została cofnięta. Przywrócono poprzednią konfigurację.", "/policy", policyReq{Action: "revert"}))
 	default:
 		switch m.tab {
 		case tabInstances:
 			return m.instanceKey(k)
 		case tabClients:
 			return m.clientKey(k)
+		case tabAccess:
+			return m.accessKey(k)
 		case tabHosts:
 			return m.hostKey(k)
 		case tabFirewall:
@@ -287,6 +354,22 @@ func (m model) dialogKey(k string) (tea.Model, tea.Cmd) {
 		case "enter":
 			r := m.subject
 			return m.send(do("Rozpoczęto przenoszenie "+r.label(), "/move", moveReq{r.in.Name, r.in.Project, r.host, m.hosts[m.pick].ID}))
+		}
+	case "groups":
+		switch k {
+		case "up", "k":
+			m.pick = max(0, m.pick-1)
+		case "down", "j":
+			m.pick = min(len(m.groups)-1, m.pick+1)
+		case " ":
+			g := m.groups[m.pick]
+			if slices.Contains(m.marked, g) {
+				m.marked = slices.DeleteFunc(slices.Clone(m.marked), func(o string) bool { return o == g })
+			} else {
+				m.marked = append(slices.Clone(m.marked), g)
+			}
+		case "enter":
+			return m.send(propose("grupy użytkownika "+m.user, policyReq{Action: "user", Name: m.user, List: m.marked}))
 		}
 	}
 	return m, nil
@@ -369,6 +452,38 @@ func (m model) clientKey(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) accessKey(k string) (tea.Model, tea.Cmd) {
+	p := m.v.policy()
+	switch k {
+	case "g":
+		u, ok := m.selectedUser()
+		if !ok {
+			m.warn("Wybierz użytkownika z listy u góry.")
+			return m, nil
+		}
+		m.mode, m.pick, m.user = "groups", 0, u
+		m.groups, m.marked = p.groupNames(), slices.Clone(p.Users[u])
+	case "a":
+		m.mode, m.form = "group", groupForm("", nil)
+	case "e", "x":
+		g, ok := m.selectedGroup()
+		switch {
+		case !ok:
+			m.warn("Wybierz grupę z listy na dole.")
+		case g == adminGroup:
+			m.warn("Grupa " + adminGroup + " jest wbudowana i zawsze obejmuje całą sieć.")
+		case k == "e":
+			m.mode, m.form = "group", groupForm(g, p.Groups[g])
+		case len(p.members(g)) > 0:
+			m.warn("Najpierw odbierz grupę " + g + " użytkownikom: " + strings.Join(p.members(g), ", "))
+		default:
+			m.confirm("Usunąć grupę "+g+"?", "Żaden użytkownik jej nie ma, więc nikt nie straci dostępu.", "usuń",
+				propose("usunięcie grupy "+g, policyReq{Action: "group-remove", Name: g}))
+		}
+	}
+	return m, nil
+}
+
 func (m model) firewallKey(k string) (tea.Model, tea.Cmd) {
 	h, onHost := m.selectedHost()
 	switch k {
@@ -385,30 +500,24 @@ func (m model) firewallKey(k string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		port := r.Ports + "/" + r.Proto
-		m.confirm("Zamknąć port "+port+"?", "Host: "+m.v.ruleHost(r)+", dostęp z: "+r.from()+".", "zamknij",
-			do("Zamknięto port "+port, "/rule", ruleReq{"remove", Rule{ID: r.ID}}))
+		m.confirm("Zamknąć port "+port+"?", "Host: "+m.v.ruleHost(r)+", dostęp z: "+r.From+".", "zamknij",
+			propose("zamknięcie portu "+port, policyReq{Action: "close", Rule: Rule{ID: r.ID}}))
 	case "b":
 		if !onHost {
 			m.warn("Wybierz host z listy u góry.")
 			return m, nil
 		}
 		if m.v.stale(h.ID) {
-			m.warn("Stan zapory na " + h.Name + " jest nieznany, host nie odpowiada.")
+			m.warn("Host " + h.Name + " nie odpowiada, więc zmiany nie da się sprawdzić.")
 			return m, nil
 		}
-		if m.v.Status[h.ID].Locked || m.trialLeft(h.ID) > 0 {
+		if m.v.policy().locked(h.ID) {
 			m.confirm("Wyłączyć zaporę na "+h.Name+"?", "Usługi hosta staną się dostępne z internetu niezależnie od reguł.", "wyłącz",
-				do("Zapora wyłączona: "+h.Name, "/lock", lockReq{h.ID, "off"}))
+				propose("wyłączenie zapory na "+h.Name, policyReq{Action: "unlock", Host: h.ID}))
 			return m, nil
 		}
-		m.confirm("Włączyć zaporę na "+h.Name+"?", "Z internetu dostępne będą tylko WireGuard i porty z reguł. SSH i webui będą działać przez VPN.\nTo próba na 2 minuty: bez potwierdzenia klawiszem p zapora sama się wyłączy.", "włącz",
-			do("Rozpoczęto próbę zapory: "+h.Name, "/lock", lockReq{h.ID, "try"}))
-	case "p":
-		if !onHost || m.trialLeft(h.ID) == 0 {
-			m.warn("Wybierz host, na którym trwa próba zapory.")
-			return m, nil
-		}
-		return m.send(do("Zapora włączona na stałe: "+h.Name, "/lock", lockReq{h.ID, "confirm"}))
+		m.confirm("Włączyć zaporę na "+h.Name+"?", "Z internetu dostępne będą tylko WireGuard i porty z reguł. SSH i webui będą działać przez VPN.\nBez zatwierdzenia w ciągu 2 minut zmiana sama się cofnie.", "włącz",
+			propose("włączenie zapory na "+h.Name, policyReq{Action: "lock", Host: h.ID}))
 	}
 	return m, nil
 }
@@ -434,7 +543,7 @@ type form struct {
 const (
 	clientName = iota
 	clientUser
-	clientGroup
+	clientType
 	clientKind
 )
 
@@ -447,11 +556,21 @@ const (
 	ruleNote
 )
 
+const (
+	fromNet = iota
+	fromInternet
+)
+
+const (
+	groupName = iota
+	groupPlaces
+)
+
 func clientForm() form {
 	return form{title: "Nowy klient", fields: []field{
 		{label: "Nazwa", hint: "np. laptop", limit: 32},
 		{label: "Użytkownik", hint: "np. jan", limit: 32},
-		{label: "Grupa", opts: []string{"wewnętrzny", "zewnętrzny"}},
+		{label: "Typ", opts: []string{"wewnętrzny", "zewnętrzny"}},
 		{label: "Urządzenie", opts: []string{"komputer", "telefon"}},
 	}}
 }
@@ -465,10 +584,24 @@ func ruleForm(hosts []Host, id int) form {
 		{label: "Host", opts: names, pick: max(0, slices.IndexFunc(hosts, func(h Host) bool { return h.ID == id }))},
 		{label: "Port", hint: "np. 443 albo 8000-8100", limit: 11},
 		{label: "Protokół", opts: []string{"tcp", "udp"}},
-		{label: "Dostęp z", opts: []string{"internet", "klienci zewnętrzni", "własny adres lub sieć"}, pick: 1},
-		{label: "Sieć", hint: "np. 203.0.113.0/24", limit: 43, hidden: true},
+		{label: "Dostęp z", opts: []string{"własny adres lub sieć", "internet"}},
+		{label: "Sieć", hint: "np. 203.0.113.0/24", limit: 43},
 		{label: "Opis", hint: "opcjonalnie", limit: 60},
 	}}
+}
+
+// groupForm z pustą nazwą tworzy nową grupę, a z nazwą zmienia istniejącą.
+func groupForm(name string, places []string) form {
+	f := form{title: "Nowa grupa", fields: []field{
+		{label: "Nazwa", hint: "np. serwis", limit: 32},
+		{label: "Miejsca", hint: "np. instances, hosts:22/tcp", limit: 1000},
+	}}
+	if name != "" {
+		f.title, f.at = "Grupa "+name, groupPlaces
+		f.fields[groupName].text, f.fields[groupName].hidden = name, true
+		f.fields[groupPlaces].text = strings.Join(places, ", ")
+	}
+	return f
 }
 
 func (f *form) press(msg tea.KeyMsg) {
@@ -520,19 +653,44 @@ func (f *form) client() (clientReq, error) {
 		Action:    "add",
 		Name:      strings.TrimSpace(f.fields[clientName].text),
 		User:      strings.TrimSpace(f.fields[clientUser].text),
-		External:  f.fields[clientGroup].pick == 1,
+		External:  f.fields[clientType].pick == 1,
 		Keepalive: keepalive,
 	}
 	if f.fields[clientKind].pick == 1 {
 		r.Keepalive = phoneKeepalive
 	}
-	for i, s := range []string{r.Name, r.User} {
-		if !labelRE.MatchString(s) {
-			f.at = i
-			return r, errors.New(f.fields[i].label + ": wpisz do 32 małych liter bez polskich znaków, cyfr lub myślników; myślnik nie może być na brzegu")
+	if err := f.checkLabel(clientName); err != nil {
+		return r, err
+	}
+	return r, f.checkLabel(clientUser)
+}
+
+func (f *form) checkLabel(i int) error {
+	if labelRE.MatchString(strings.TrimSpace(f.fields[i].text)) {
+		return nil
+	}
+	f.at = i
+	return errors.New(f.fields[i].label + ": wpisz do 32 małych liter bez polskich znaków, cyfr lub myślników; myślnik nie może być na brzegu")
+}
+
+func (f *form) group(p Policy) (policyReq, error) {
+	q := policyReq{Action: "group", Name: strings.TrimSpace(f.fields[groupName].text)}
+	if !f.fields[groupName].hidden {
+		if err := f.checkLabel(groupName); err != nil {
+			return q, err
+		}
+		if slices.Contains(p.groupNames(), q.Name) {
+			f.at = groupName
+			return q, errors.New("grupa " + q.Name + " już istnieje")
 		}
 	}
-	return r, nil
+	f.at = groupPlaces
+	list, err := normTargets(splitList(f.fields[groupPlaces].text))
+	if err == nil && len(list) == 0 {
+		err = errors.New("podaj co najmniej jedno miejsce")
+	}
+	q.List = list
+	return q, err
 }
 
 func (f *form) rule(hosts []Host) (Rule, error) {
@@ -543,32 +701,22 @@ func (f *form) rule(hosts []Host) (Rule, error) {
 		From:  "internet",
 		Note:  strings.TrimSpace(f.fields[ruleNote].text),
 	}
-	switch f.fields[ruleFrom].pick {
-	case 1:
-		r.From = "external"
-	case 2:
+	own := f.fields[ruleFrom].pick == fromNet
+	if own {
 		r.From = strings.TrimSpace(f.fields[ruleCIDR].text)
 	}
-	lo, hi, err := r.ports()
-	if err != nil {
+	if _, _, err := r.ports(); err != nil {
 		f.at = rulePort
 		return r, err
 	}
-	r.Ports = fmt.Sprintf("%d-%d", lo, hi)
 	r = normRule(r)
-	if f.fields[ruleFrom].pick == 2 {
+	if own {
 		if _, err := netip.ParsePrefix(r.From); err != nil {
 			f.at = ruleCIDR
 			return r, errors.New("podaj adres albo sieć, np. 203.0.113.0/24")
 		}
 	}
 	return r, validRule(r)
-}
-
-// public mówi, czy wybrane źródło wpuszcza cały internet.
-func (f form) public() bool {
-	from := f.fields[ruleFrom].pick
-	return from == 0 || (from == 2 && strings.HasSuffix(strings.TrimSpace(f.fields[ruleCIDR].text), "/0"))
 }
 
 func (m model) formKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -578,24 +726,35 @@ func (m model) formKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEsc:
 		m.closeDialog()
 	case tea.KeyEnter:
-		if m.mode == "client" {
-			r, err := m.form.client()
-			if err != nil {
-				m.form.err = err.Error()
-				return m, nil
+		var err error
+		var cmd tea.Cmd
+		switch m.mode {
+		case "client":
+			var r clientReq
+			r, err = m.form.client()
+			text := "Dodano klienta " + r.User + "/" + r.Name + "."
+			if len(m.v.policy().Users[r.User]) == 0 {
+				text += " Nadaj użytkownikowi grupę w zakładce Dostęp."
 			}
-			return m.send(issue("Dodano klienta "+r.User+"/"+r.Name, r, m.v.State.publicHosts()))
+			cmd = issue(text, r, m.v.State.publicHosts())
+		case "rule":
+			var r Rule
+			r, err = m.form.rule(m.hosts)
+			cmd = propose("otwarcie portu "+r.Ports+"/"+r.Proto, policyReq{Action: "open", Rule: r})
+		case "group":
+			var q policyReq
+			q, err = m.form.group(m.v.policy())
+			cmd = propose("grupa "+q.Name, q)
 		}
-		r, err := m.form.rule(m.hosts)
 		if err != nil {
 			m.form.err = err.Error()
 			return m, nil
 		}
-		return m.send(do("Otwarto port "+r.Ports+"/"+r.Proto, "/rule", ruleReq{"add", r}))
+		return m.send(cmd)
 	default:
 		m.form.press(msg)
 		if m.mode == "rule" {
-			m.form.fields[ruleCIDR].hidden = m.form.fields[ruleFrom].pick != 2
+			m.form.fields[ruleCIDR].hidden = m.form.fields[ruleFrom].pick != fromNet
 		}
 	}
 	return m, nil
@@ -681,6 +840,9 @@ func (m model) profileView() string {
 	}
 	if p.closing {
 		status = append(status, sWarn.Render(cell("Nie wszystkie profile zapisano. Enter jeszcze raz zamknie ekran.", m.w-2)))
+	}
+	if left := m.v.trialLeft(); left > 0 {
+		status = append(status, sTrial.Render(cell(fmt.Sprintf("Zmiana dostępu cofnie się za %d s. Zamknij ekran, aby ją zatwierdzić.", left), m.w-2)))
 	}
 	head := []string{
 		sTitle.Render(cell("Profil "+p.client.label()+"  "+p.client.IP, m.w-2)),
@@ -777,7 +939,7 @@ func (m model) screen() string {
 	if m.mode == "profile" {
 		return m.profileView()
 	}
-	tabs := []string{"Instancje", "Klienci", "Hosty", "Firewall"}
+	tabs := []string{"Instancje", "Klienci", "Dostęp", "Hosty", "Firewall"}
 	for i, t := range tabs {
 		if i == m.tab {
 			tabs[i] = sTitle.Underline(true).Render(t)
@@ -786,24 +948,41 @@ func (m model) screen() string {
 		}
 	}
 	self := m.v.State.Hosts[m.v.Self]
-	top := sTitle.Render("Hostweave") + "  " + strings.Join(tabs, "  ") + "   " + sMuted.Render(cell(self.Name+" "+hostIP(self.ID), m.w-49))
+	top := sTitle.Render("Hostweave") + "  " + strings.Join(tabs, "  ") + "   " + sMuted.Render(cell(self.Name+" "+hostIP(self.ID), m.w-57))
 
 	box := m.dialog()
 	var foot []string
-	space := m.h - 4
+	bar := m.trialBar()
+	space := m.h - 4 - len(bar)
 	if box != "" {
 		space -= lipgloss.Height(box)
 	} else {
 		foot = m.footer()
 		space -= len(foot)
 	}
-	out := append([]string{top, ""}, m.list(space)...)
+	out := append(append([]string{top}, bar...), "")
+	out = append(out, m.list(space)...)
 	if box != "" {
 		out = append(out, box)
 	}
 	out = append(out, "")
 	out = append(out, foot...)
 	return strings.Join(append(out, sMuted.Render(" "+m.keys())), "\n")
+}
+
+func (m model) trialBar() []string {
+	left := m.v.trialLeft()
+	if left == 0 {
+		return nil
+	}
+	keys := ""
+	if m.mode == "" {
+		keys = "  p zatwierdź  z cofnij teraz"
+	}
+	return []string{
+		sTrial.Render(cell(fmt.Sprintf(" Zmiana dostępu działa próbnie, cofnie się za %d s.", left), m.w)),
+		sTrial.Render(cell(" Sprawdź dostęp w nowym połączeniu."+keys, m.w)),
+	}
 }
 
 // list rysuje tabelę bieżącej zakładki w podanej liczbie wierszy.
@@ -813,17 +992,21 @@ func (m model) list(space int) []string {
 		return m.table(m.instanceRows(), m.cur[m.tab], space, "Brak instancji. Utwórz pierwszą w webui Incusa.")
 	case tabClients:
 		return m.table(m.clientRows(), m.cur[m.tab], space, "Brak klientów. Naciśnij a, aby dodać pierwszego.")
+	case tabAccess:
+		return m.split(m.userRows(), m.groupRows(), space, "Brak użytkowników. Pojawią się po dodaniu klientów.")
 	case tabHosts:
 		return m.table(m.hostRows(), m.cur[m.tab], space, "")
 	}
-	hosts, rules := m.lockRows(), m.ruleRows()
-	n := len(hosts) - 1
-	top := min(n, max(1, (space-4)/2))
-	fixed := line(rules[1], false)
-	rules = slices.Delete(rules, 1, 2)
-	out := append(m.table(hosts, m.cur[m.tab], top+1, ""), "")
-	low := m.table(rules, m.cur[m.tab]-n, space-top-3, "")
-	return append(out, slices.Insert(low, 1, fixed)...)
+	return m.split(m.lockRows(), m.ruleRows(), space, "", m.fixedRule())
+}
+
+// split rysuje dwie tabele ze wspólnym kursorem; fixed to stałe wiersze na początku dolnej.
+func (m model) split(upper, lower [][]col, space int, empty string, fixed ...string) []string {
+	n := len(upper) - 1
+	top := max(1, min(n, (space-4)/2))
+	out := append(m.table(upper, m.cur[m.tab], top+1, empty), "")
+	low := m.table(lower, m.cur[m.tab]-n, space-top-2-len(fixed), "")
+	return append(out, slices.Insert(low, 1, fixed...)...)
 }
 
 // table rysuje nagłówek (rows[0]) i przewijane wiersze; sel spoza zakresu niczego nie zaznacza.
@@ -880,20 +1063,59 @@ func (m model) instanceRows() [][]col {
 
 func (m model) clientRows() [][]col {
 	wide := max(0, m.w-80) / 4
-	head := m.columns([]string{"KLIENT", "ADRES", "GRUPA", "STAN", "PRZEZ", "POŁĄCZENIE"}, 13+2*wide, 15, 10, 10, 7+wide)
+	head := m.columns([]string{"KLIENT", "ADRES", "TYP", "STAN", "PRZEZ", "POŁĄCZENIE"}, 14+2*wide, 15, 10, 12, 6+wide)
+	users := m.v.policy().Users
 	rows := [][]col{head}
 	for _, c := range m.v.State.clientList() {
 		st, via, seen := m.v.clientState(c)
 		ss := sMuted
-		switch st {
-		case "połączony":
+		switch {
+		case !c.Disabled && len(users[c.User]) == 0:
+			st, ss = "brak dostępu", sWarn
+		case st == "połączony":
 			ss = sGood
-		case "nieznany":
+		case st == "nieznany":
 			ss = sWarn
 		}
 		rows = append(rows, cells(head, col{text: c.label()}, col{text: c.IP}, col{text: c.group()}, col{text: st, style: ss}, col{text: via}, col{text: ago(seen), style: sMuted}))
 	}
 	return rows
+}
+
+func (m model) userRows() [][]col {
+	wide := max(0, m.w-80) / 3
+	head := m.columns([]string{"UŻYTKOWNIK", "URZĄDZENIA", "GRUPY"}, 20+wide, 10)
+	devices := map[string]int{}
+	for _, c := range m.v.State.clientList() {
+		devices[c.User]++
+	}
+	rows := [][]col{head}
+	for _, u := range m.v.userNames() {
+		groups := col{text: strings.Join(m.v.policy().Users[u], ", ")}
+		if groups.text == "" {
+			groups = col{text: "brak dostępu", style: sWarn}
+		}
+		rows = append(rows, cells(head, col{text: u}, col{text: fmt.Sprint(devices[u])}, groups))
+	}
+	return rows
+}
+
+func (m model) groupRows() [][]col {
+	wide := max(0, m.w-80) / 3
+	head := m.columns([]string{"GRUPA", "UŻYTKOWNICY", "DOSTĘP DO"}, 20+wide, 20+wide)
+	p := m.v.policy()
+	rows := [][]col{head}
+	for _, g := range p.groupNames() {
+		rows = append(rows, cells(head, col{text: g}, col{text: strings.Join(p.members(g), ", ")}, col{text: placesText(p, g)}))
+	}
+	return rows
+}
+
+func placesText(p Policy, group string) string {
+	if group == adminGroup {
+		return "all (cała sieć, wbudowana)"
+	}
+	return strings.Join(p.Groups[group], ", ")
 }
 
 func (m model) hostRows() [][]col {
@@ -921,13 +1143,13 @@ func (m model) lockRows() [][]col {
 	head := m.columns([]string{"HOST", "ZAPORA", "UWAGI"}, 16+wide, 26)
 	rows := [][]col{head}
 	for _, h := range m.v.State.active() {
-		st, ss, note := m.v.lockText(h.ID), sGood, ""
+		st, ss, note := m.v.lockText(h.ID), sWarn, ""
 		switch {
 		case m.v.stale(h.ID):
-			st, ss, note = "nieznana", sWarn, "host nie odpowiada"
-		case m.trialLeft(h.ID) > 0:
-			ss, note = sWarn, "sprawdź VPN i naciśnij p"
-		case !m.v.Status[h.ID].Locked:
+			st, note = "nieznana", "host nie odpowiada"
+		case st == "włączona":
+			ss = sGood
+		case st == "wyłączona":
 			ss, note = sBad, "porty i tak dostępne z internetu"
 			if h.Endpoint == "" {
 				note = "porty bez ochrony, host za NAT"
@@ -938,17 +1160,25 @@ func (m model) lockRows() [][]col {
 	return rows
 }
 
-func (m model) ruleRows() [][]col {
+func (m model) ruleHead() []col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"HOST", "OTWARTY PORT", "DOSTĘP Z", "OPIS"}, 16+wide, 15, 18+wide)
+	return m.columns([]string{"HOST", "OTWARTY PORT", "DOSTĘP Z", "OPIS"}, 16+wide, 15, 18+wide)
+}
+
+func (m model) fixedRule() string {
 	wg := fmt.Sprintf("%d-%d/udp", wgPort, clientPort)
-	rows := [][]col{head, cells(head, col{text: "wszystkie", style: sMuted}, col{text: wg, style: sMuted}, col{text: "internet", style: sMuted}, col{text: "WireGuard, stała", style: sMuted})}
-	for _, r := range m.v.State.ruleList() {
+	return line(cells(m.ruleHead(), col{text: "wszystkie", style: sMuted}, col{text: wg, style: sMuted}, col{text: "internet", style: sMuted}, col{text: "WireGuard, stała", style: sMuted}), false)
+}
+
+func (m model) ruleRows() [][]col {
+	head := m.ruleHead()
+	rows := [][]col{head}
+	for _, r := range m.v.policy().ruleList() {
 		from := lipgloss.NewStyle()
 		if r.From == "internet" {
 			from = sWarn
 		}
-		rows = append(rows, cells(head, col{text: m.v.ruleHost(r)}, col{text: r.Ports + "/" + r.Proto}, col{text: r.from(), style: from}, col{text: r.Note}))
+		rows = append(rows, cells(head, col{text: m.v.ruleHost(r)}, col{text: r.Ports + "/" + r.Proto}, col{text: r.From, style: from}, col{text: r.Note}))
 	}
 	return rows
 }
@@ -974,15 +1204,15 @@ func (m model) footer() []string {
 	if len(foot) > 6 {
 		foot = foot[len(foot)-6:]
 	}
-	for _, h := range m.v.State.active() {
-		if left := m.trialLeft(h.ID); left > 0 && m.tab != tabFirewall {
-			add(sWarn, fmt.Sprintf("Próba zapory na %s skończy się za %d s. Potwierdź w zakładce Firewall.", h.Name, left))
-		}
-	}
 	if m.err != nil {
 		add(sBad, m.err.Error())
 	} else if m.note != "" && m.noteBad {
-		add(sBad, m.note)
+		text := lipgloss.NewStyle().Width(m.w - 2).Render(printable(m.note))
+		first, rest, _ := strings.Cut(text, "\n")
+		add(sBad, first)
+		if rest != "" {
+			add(sBad, rest)
+		}
 	} else if m.note != "" {
 		add(sMuted, m.note)
 	}
@@ -1002,16 +1232,20 @@ func (m model) keys() string {
 		s += "m przenieś  t zaproś host"
 	case tabClients:
 		s += "a dodaj  w włącz/wyłącz  r nowy klucz  x usuń"
+	case tabAccess:
+		if _, ok := m.selectedUser(); ok {
+			s += "g grupy użytkownika  a nowa grupa"
+		} else {
+			s += "a nowa grupa  e edytuj  x usuń"
+		}
 	case tabHosts:
 		s += "x usuń host  t zaproś host"
 	case tabFirewall:
 		s += "a otwórz port"
-		if h, ok := m.selectedHost(); !ok {
-			s += "  x zamknij port"
-		} else if m.trialLeft(h.ID) > 0 {
-			s += "  p potwierdź  b wyłącz"
-		} else {
+		if _, ok := m.selectedHost(); ok {
 			s += "  b zapora"
+		} else {
+			s += "  x zamknij port"
 		}
 	}
 	return s + "  q wyjście"
@@ -1033,25 +1267,42 @@ func (m model) dialog() string {
 		return box.Render(sTitle.Render("Przenieś "+m.subject.label()+" z "+m.v.State.Hosts[m.subject.host].Name+" na:") + "\n" +
 			strings.Join(window(hosts, m.pick, max(3, m.h-16)), "\n") + "\n" +
 			sMuted.Render("Adres zostaje bez zmian. Instancja zatrzyma się na czas kopiowania.\nenter przenieś  esc anuluj"))
+	case "groups":
+		var list []string
+		for i, g := range m.groups {
+			mark, check := "  ", "[ ] "
+			if i == m.pick {
+				mark = sTitle.Render("› ")
+			}
+			if slices.Contains(m.marked, g) {
+				check = "[x] "
+			}
+			name := cell(g, 20)
+			list = append(list, mark+check+name+"  "+sMuted.Render(cell(placesText(m.v.policy(), g), w-30)))
+		}
+		return box.Render(sTitle.Render("Grupy użytkownika "+m.user) + "\n" +
+			strings.Join(window(list, m.pick, max(3, m.h-18)), "\n") + "\n" +
+			sMuted.Render("Bez żadnej grupy użytkownik nie ma dostępu do niczego.\nspacja zaznacz  enter zapisz  esc anuluj"))
 	case "ask":
 		return box.Render(sBad.Render(m.ask.title) + "\n" + m.ask.body + "\n" + sMuted.Render("t "+m.ask.yes+"  esc anuluj"))
-	case "client", "rule":
+	case "client", "rule", "group":
 		s := m.form.view(w - 2)
-		if m.mode == "rule" && m.form.public() {
+		if m.mode == "rule" && m.form.fields[ruleFrom].pick == fromInternet {
 			s += sWarn.Render("Port będzie publiczny: połączy się z nim każdy w internecie.") + "\n"
+		}
+		keys := "↑↓ pole  ←→ wybór  enter dodaj  esc anuluj"
+		if m.mode == "group" {
+			keys = "↑↓ pole  enter zapisz  esc anuluj"
+			s += sMuted.Render("Miejsca: all, hosts, instances, isolated, clients albo adres w sieci.\nPort po dwukropku: 100.80.0.5:443, hosts:22/tcp. Bez portu wszystkie.") + "\n"
 		}
 		if m.form.err != "" {
 			s += sBad.Render(printable(m.form.err)) + "\n"
 		}
-		return box.Render(s + sMuted.Render("↑↓ pole  ←→ wybór  enter dodaj  esc anuluj"))
+		return box.Render(s + sMuted.Render(keys))
 	case "token":
 		return box.Render(sTitle.Render("Na nowym hoście wykonaj (ważne godzinę, jednorazowe):") + "\nhostweave join " + m.token + "\n" + sMuted.Render("Do skopiowania wygodniejsze jest polecenie: hostweave invite\nenter zamknij"))
 	}
 	return ""
-}
-
-func (m model) trialLeft(host int) int64 {
-	return max(0, m.v.Status[host].LockTil-time.Now().Unix())
 }
 
 func runTUI() error {

@@ -43,25 +43,43 @@ Klient ma jeden stały adres i osobny profil dla każdego hosta publicznego (UDP
 Włączaj jeden profil naraz; trasa przechodzi na host, z którym klient połączył się ostatnio.
 Klucz prywatny jest tylko w profilu. Po jego utracie wykonaj `hostweave client rekey anna/laptop`.
 
-- wewnętrzny (100.96.0.0/12): dostęp do hostów i instancji
-- zewnętrzny (`--external`, 100.112.0.0/12): dostęp do instancji; do hostów tylko przez otwarte porty
+Adres wewnętrzny (100.96.0.0/12) albo zewnętrzny (`--external`, 100.112.0.0/12) porządkuje urządzenia.
+O tym, dokąd klient ma dostęp, decydują wyłącznie grupy.
 
 `hostweave dns SERWERY --search DOMENY` ustawia DNS w nowych profilach i w sieci `net0`.
+
+## Grupy dostępu
+
+    hostweave group set www 100.80.0.5:443 hosts:22
+    hostweave user set anna www
+    hostweave user set jan admin
+    hostweave confirm
+
+Grupa to lista miejsc, opcjonalnie z portem: `all`, `hosts`, `instances`, `isolated`, `clients`, adres albo sieć.
+Użytkownik dostaje grupy, a obejmują one wszystkie jego urządzenia. Bez grupy nie ma dostępu do niczego.
+Wbudowana grupa `admin` obejmuje całą sieć. Grupy mówią, dokąd urządzenie może się połączyć;
+połączeń od instancji do urządzenia nie ograniczają.
 
 ## Zapora hostów
 
     hostweave firewall
     hostweave firewall on waw
-    hostweave firewall confirm waw
-    hostweave firewall open 443 --host all --from internet
-    hostweave firewall close ID
+    hostweave firewall open 443 --host all
+    hostweave firewall close 1
+    hostweave confirm
 
 - Włączona zapora zamyka od strony internetu wszystko poza WireGuardem i ICMP. Nowy host ma ją wyłączoną,
-  żeby instalacja nie odcięła SSH. Bez `confirm` cofa się sama po 2 minutach.
-- Reguły tylko otwierają porty, więc ich kolejność nie ma znaczenia. Działają na jednym hoście albo na wszystkich.
-- `--from`: `internet`, `external` (klienci zewnętrzni) albo sieć, np. `203.0.113.0/24`.
+  żeby instalacja nie odcięła SSH.
+- Reguły tylko otwierają porty, więc ich kolejność nie ma znaczenia. `--from` zawęża je do sieci, np. `203.0.113.0/24`.
 - Host za NAT z włączoną zaporą nadal przyjmuje SSH z sieci prywatnej.
 - Ruchem między instancjami steruj przez ACL w Incusie. Inne zapory na hoście działają niezależnie.
+
+## Cofanie zmian
+
+Zmiana zapory, portów, grup lub użytkowników działa próbnie przez 2 minuty. Bez `hostweave confirm` każdy host
+sam wraca do ostatniej zatwierdzonej konfiguracji, także odcięty od reszty sieci. Kolejne zmiany w czasie próby
+cofają się razem. Zatwierdzić można dopiero wtedy, gdy wszystkie dostępne hosty wdrożyły zmianę.
+Hosty muszą mieć zsynchronizowany zegar (NTP).
 
 ## Pliki
 

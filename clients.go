@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -577,7 +578,7 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "list") {
 		w := newTable()
-		fmt.Fprintln(w, "KLIENT\tADRES\tGRUPA\tSTAN\tPRZEZ\tPOŁĄCZENIE")
+		fmt.Fprintln(w, "KLIENT\tADRES\tTYP\tSTAN\tPRZEZ\tPOŁĄCZENIE")
 		for _, c := range v.State.clientList() {
 			state, via, seen := v.clientState(c)
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.label(), c.IP, c.group(), state, via, ago(seen))
@@ -612,9 +613,24 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 		return nil
 	}
 	hosts := v.State.publicHosts()
+	if !asQR { // sprawdzamy przed wydaniem klucza, żeby go nie stracić
+		dev := Client{Name: args[1]}
+		if req.Action == "rekey" {
+			dev = v.State.Clients[req.IP]
+		}
+		for _, h := range hosts {
+			p := filepath.Join(out, profileName(dev, h))
+			if _, err := os.Stat(p); err == nil {
+				return fmt.Errorf("plik %s już istnieje; usuń go albo podaj inny katalog: --out", p)
+			}
+		}
+	}
 	c, priv, err := issueClient(req)
 	if err != nil {
 		return err
+	}
+	if len(v.policy().Users[c.User]) == 0 {
+		fmt.Printf("Użytkownik %s nie ma jeszcze dostępu do niczego. Nadaj go: hostweave user set %s GRUPA\n", c.User, c.User)
 	}
 	fmt.Printf("%s ma adres %s. Klucz prywatny jest tylko w profilach poniżej i nie da się go odzyskać.\n", c.label(), c.IP)
 	if asQR {

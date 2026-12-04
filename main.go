@@ -43,10 +43,15 @@ const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
                                        DNS wpisywany do profili klientów
   hostweave endpoint IP|none             zmień publiczny adres tego hosta
   hostweave firewall                     zapora i otwarte porty wszystkich hostów
-  hostweave firewall on|confirm|off [HOST]
-                                       zamknij od strony internetu wszystko poza WireGuard
-  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|external|SIEĆ] [--note OPIS]
-  hostweave firewall close ID
+  hostweave firewall on|off [HOST]       zamknij od strony internetu wszystko poza WireGuard
+  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|SIEĆ] [--note OPIS]
+  hostweave firewall close NR
+  hostweave group                        grupy dostępu
+  hostweave group set NAZWA MIEJSCE...   np. all, hosts:22, instances, 100.80.0.5:443
+  hostweave group remove NAZWA
+  hostweave user                         użytkownicy i ich grupy
+  hostweave user set UŻYTKOWNIK GRUPA... | none
+  hostweave confirm | revert             zatwierdź albo cofnij zmianę dostępu
 `
 
 type Token struct {
@@ -309,6 +314,9 @@ func cmdStatus(asJSON bool) error {
 			fmt.Printf("! %s: %s\n", h.Name, e)
 		}
 	}
+	if left := v.trialLeft(); left > 0 {
+		fmt.Printf("! Zmiana dostępu cofnie się za %d s. Aby ją zostawić: hostweave confirm\n", left)
+	}
 	return nil
 }
 
@@ -521,6 +529,14 @@ func main() {
 		err = localCall("POST", "/endpoint", args[0], &ok)
 	case "firewall":
 		err = cmdFirewall(args, *onHost, *from, *note)
+	case "group":
+		err = cmdGroup(args)
+	case "user":
+		err = cmdUser(args)
+	case "confirm":
+		err = change(policyReq{Action: cmd}, "Zmiana zatwierdzona.")
+	case "revert":
+		err = change(policyReq{Action: cmd}, "Przywrócono poprzednią konfigurację.")
 	case "agent", "net-up":
 		var a *Agent
 		if a, err = loadAgent(); err == nil {

@@ -123,7 +123,7 @@ func (r Rule) nft(nic string) string {
 			src = "ip6 saddr " + r.From + " "
 		}
 	}
-	return fmt.Sprintf("    iifname %q %s%s dport %s accept\n", nic, src, r.Proto, r.Ports)
+	return fmt.Sprintf("    iifname %s %s%s dport %s accept\n", nic, src, r.Proto, r.Ports)
 }
 
 // lockText opisuje zaporę hosta od strony internetu.

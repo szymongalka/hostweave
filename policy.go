@@ -29,6 +29,7 @@ type Policy struct {
 type Access struct {
 	Cur     Policy
 	Prev    *Policy
+	Since   int64 // początek pierwszej niezatwierdzonej zmiany
 	Until   int64
 	Updated int64
 }
@@ -372,7 +373,7 @@ func (a *Agent) policy(q policyReq) (policyResp, error) {
 		} else {
 			acc.Cur = *acc.Prev
 		}
-		acc.Prev, acc.Until = nil, 0
+		acc.Prev, acc.Since, acc.Until = nil, 0, 0
 	default:
 		next, id, err := q.apply(acc.Cur, a.state)
 		if err != nil {
@@ -383,13 +384,13 @@ func (a *Agent) policy(q policyReq) (policyResp, error) {
 		}
 		if acc.Prev == nil { // kolejna zmiana w czasie próby nadal cofa się do ostatniej potwierdzonej
 			prev := acc.Cur
-			acc.Prev = &prev
+			acc.Prev, acc.Since = &prev, now.UnixNano()
 		}
 		acc.Cur, acc.Until = next, now.Add(trialTime).UnixNano()
 		resp = policyResp{id, acc.Until}
 		time.AfterFunc(trialTime+100*time.Millisecond, a.poke)
 	}
-	acc.Updated = stamp(acc.Updated)
+	acc.Updated = stamp(acc.Updated + 1) // następny numer jest zarezerwowany dla cofnięcia
 	a.state.Access = acc
 	a.save()
 	a.poke()
@@ -398,7 +399,7 @@ func (a *Agent) policy(q policyReq) (policyResp, error) {
 
 // allApplied nie pozwala utrwalić zmiany, po której któryś host zamilkł albo jej nie wdrożył.
 func (a *Agent) allApplied(acc Access, now time.Time) error {
-	start := time.Unix(0, acc.Until).Add(-trialTime)
+	start := time.Unix(0, acc.Since)
 	for _, h := range a.state.active() {
 		seen := a.seen[h.ID]
 		if seen.IsZero() { // po restarcie agenta nie wiemy, kto milczał już wcześniej
@@ -417,8 +418,8 @@ func (a *Agent) allApplied(acc Access, now time.Time) error {
 	return nil
 }
 
-// settle utrwala cofnięcie i zwraca wersję, którą trzeba teraz wdrożyć.
-func (a *Agent) settle() int64 {
+// settle utrwala cofnięcie po terminie.
+func (a *Agent) settle() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if acc, ok := a.state.Access.settle(time.Now()); ok {
@@ -426,7 +427,6 @@ func (a *Agent) settle() int64 {
 		a.state.Access = acc
 		a.save()
 	}
-	return a.state.Access.Updated
 }
 
 // dropHost usuwa z polityki ślady po usuniętym hoście, także z wersji do cofnięcia.
@@ -442,7 +442,7 @@ func (a *Access) dropHost(id int) {
 		p := clean(*a.Prev)
 		a.Prev = &p
 	}
-	a.Updated = stamp(a.Updated)
+	a.Updated = stamp(a.Updated + 1)
 }
 
 // clientRules to jedyne miejsce, które decyduje o prawach klientów: host, z którym są połączeni.
@@ -496,6 +496,13 @@ func change(q policyReq, done string) error {
 	if r.Until != 0 {
 		fmt.Println("Zmiana działa próbnie przez 2 minuty. Sprawdź dostęp w nowym połączeniu i wykonaj: hostweave confirm")
 		fmt.Println("Bez potwierdzenia każdy host sam wróci do poprzedniej konfiguracji.")
+	}
+	if v, err := view(); err == nil {
+		for _, h := range v.State.active() {
+			if v.stale(h.ID) {
+				fmt.Printf("Uwaga: %s nie odpowiada i dostanie tę zmianę dopiero po powrocie.\n", h.Name)
+			}
+		}
 	}
 	return nil
 }

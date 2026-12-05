@@ -122,14 +122,12 @@ func (a *Agent) absorb(s Snapshot) {
 func (a *Agent) network() {
 	a.netMu.Lock()
 	defer a.netMu.Unlock()
-	ver := a.settle()
+	a.settle()
 	s := a.snapshot()
 	a.setErr("sieć", ensureNetwork(a.local, s.State, s.Status))
-	if firewallDone(ver) {
-		a.mu.Lock()
-		a.applied = ver
-		a.mu.Unlock()
-	}
+	a.mu.Lock()
+	a.applied = lastPolicy
+	a.mu.Unlock()
 }
 
 // addresses pilnuje, by każda karta miała przypięty adres unikalny w całej sieci.

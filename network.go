@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -151,10 +152,11 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 			errs = append(errs, err)
 		}
 	}
-	errs = append(errs, sysctl("net.ipv4.ip_forward", "1"))
+	// Zapora idzie pierwsza: ma działać i cofać próby nawet przy zepsutym WireGuardzie.
+	errs = append(errs, ensureFirewall(l.ID, st), sysctl("net.ipv4.ip_forward", "1"))
 	if !linkExists("wg0") {
 		if err := ensureWG(l.ID, l.PrivateKey); err != nil {
-			return err
+			return errors.Join(append(errs, err)...)
 		}
 	}
 	if !linkExists("mesh0") {
@@ -165,7 +167,7 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 
 	cur, err := wgPeers("wg0")
 	if err != nil {
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 	want, tunnels := map[string]bool{}, map[string]bool{}
 	for id, h := range st.Hosts {
@@ -213,7 +215,7 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 			errs = append(errs, sysctl("net.ipv4.conf."+n+".proxy_arp", "1"), sysctl("net.ipv4.neigh."+n+".proxy_delay", "0"))
 		}
 	}
-	errs = append(errs, ensureFirewall(l, st), ensureClients(l, st), ensureBird(l.ID, st))
+	errs = append(errs, ensureClients(l, st), ensureBird(l.ID, st))
 	return errors.Join(errs...)
 }
 
@@ -228,14 +230,52 @@ func observedEndpoint(id int, st State, status map[int]Status) string {
 	return best
 }
 
-func uplink() (nic string, private bool) {
-	out, err := run("ip", "-j", "-4", "route", "get", "1.1.1.1")
-	var r []struct{ Dev, Prefsrc string }
-	if err != nil || json.Unmarshal([]byte(out), &r) != nil || len(r) == 0 {
-		return "", false
+// uplinks zwraca karty wszystkich domyślnych tras IPv4 i IPv6, czyli stronę internetu.
+func uplinks() []string {
+	var nics []string
+	v4, _ := os.ReadFile("/proc/net/route")
+	for l := range strings.Lines(string(v4)) {
+		if f := strings.Fields(l); len(f) > 7 && f[1] == "00000000" && f[7] == "00000000" {
+			nics = append(nics, f[0])
+		}
 	}
-	a, _ := netip.ParseAddr(r[0].Prefsrc)
-	return r[0].Dev, a.IsPrivate()
+	v6, _ := os.ReadFile("/proc/net/ipv6_route")
+	for l := range strings.Lines(string(v6)) {
+		if f := strings.Fields(l); len(f) == 10 && f[1] == "00" && strings.Trim(f[0], "0") == "" && f[9] != "lo" {
+			nics = append(nics, f[9])
+		}
+	}
+	slices.Sort(nics)
+	return slices.Compact(nics)
+}
+
+// behindNAT mówi, czy żadna z kart nie ma publicznego adresu IPv4.
+func behindNAT(nics []string) bool {
+	for _, n := range nics {
+		ifc, err := net.InterfaceByName(n)
+		if err != nil {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsPrivate() {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// nicSet zapisuje karty jako wyrażenie nft.
+func nicSet(nics []string) string {
+	var q []string
+	for _, n := range nics {
+		q = append(q, strconv.Quote(n))
+	}
+	if len(q) < 2 {
+		return strings.Join(q, "")
+	}
+	return "{ " + strings.Join(q, ", ") + " }"
 }
 
 // firewallRules jest czystą funkcją stanu, więc ten sam stan zawsze daje te same reguły.
@@ -248,21 +288,25 @@ func firewallRules(id int, st State, p Policy, nic string, private bool) string 
 	if p.locked(id) && nic != "" {
 		lan := ""
 		if private { // host za NAT: awaryjne SSH z sieci lokalnej
-			lan = fmt.Sprintf("    iifname %q ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 22 accept\n", nic)
+			lan = fmt.Sprintf("    iifname %s ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 22 accept\n", nic)
 		}
-		lock = fmt.Sprintf(`    iifname %[1]q ct state established,related accept
-    iifname %[1]q udp dport { %[2]d, %[3]d } accept
-    iifname %[1]q udp sport 67 udp dport 68 accept
-    iifname %[1]q meta l4proto { icmp, ipv6-icmp } accept
-%[4]s    iifname %[1]q drop
+		lock = fmt.Sprintf(`    iifname %[1]s ct state established,related accept
+    iifname %[1]s udp dport { %[2]d, %[3]d } accept
+    iifname %[1]s udp sport 67 udp dport 68 accept
+    iifname %[1]s udp sport 547 udp dport 546 accept
+    iifname %[1]s meta l4proto { icmp, ipv6-icmp } accept
+%[4]s    iifname %[1]s drop
 `, nic, wgPort, clientPort, lan)
 	}
 	wan, nat, direct := "", "", ""
 	if nic != "" {
-		wan = fmt.Sprintf("    iifname %q oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %q drop\n", nic, clientDev, targets["clients"], nic)
+		wan = fmt.Sprintf("    iifname %s oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %s drop\n", nic, clientDev, targets["clients"], nic)
+		if p.locked(id) { // porty przekazane do kontenerów i VM; ruch wewnątrz mostka zostaje
+			wan += fmt.Sprintf("    iifname %[1]s oifname != %[1]s drop\n", nic)
+		}
 		// Sieć wewnętrzna przychodzi wyłącznie przez WireGuard, nigdy wprost od sąsiada z segmentu WAN.
-		direct = fmt.Sprintf("    iifname %q ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop\n", nic)
-		nat = fmt.Sprintf("    oifname %q ip saddr { 100.64.0.0/10, 172.16.0.0/16 } ip daddr != { 100.64.0.0/10, 172.16.0.0/16 } masquerade\n", nic)
+		direct = fmt.Sprintf("    iifname %s ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop\n", nic)
+		nat = fmt.Sprintf("    oifname %s ip saddr { 100.64.0.0/10, 172.16.0.0/16 } ip daddr != { 100.64.0.0/10, 172.16.0.0/16 } masquerade\n", nic)
 	}
 	return `table inet hostweave
 delete table inet hostweave
@@ -307,24 +351,28 @@ table inet hostweave {
 
 var (
 	lastRules  string
-	lastPolicy int64
+	lastPolicy int64 // wersja konfiguracji dostępu, która faktycznie działa w jądrze
+	lastNICs   []string
 )
 
-// firewallDone mówi, czy ta wersja konfiguracji dostępu faktycznie działa w jądrze.
-func firewallDone(ver int64) bool { return lastPolicy == ver }
-
-func ensureFirewall(l Local, st State) error {
-	nic, private := uplink()
+func ensureFirewall(id int, st State) error {
+	if nics := uplinks(); len(nics) > 0 {
+		lastNICs = nics // chwilowy brak trasy nie może zdjąć zapory
+	}
 	p, ver := st.Access.at(time.Now())
-	rules := firewallRules(l.ID, st, p, nic, private)
+	rules := firewallRules(id, st, p, nicSet(lastNICs), behindNAT(lastNICs))
 	if rules == lastRules {
 		if _, err := run("nft", "list", "chain", "inet", "hostweave", "input"); err == nil {
 			lastPolicy = ver
 			return nil
 		}
 	}
+	lastRules, lastPolicy = "", -1
 	if _, err := runIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
 		return err
+	}
+	if p.locked(id) && len(lastNICs) == 0 {
+		return errors.New("zapora czeka na trasę domyślną, bo nie wiadomo, która karta prowadzi do internetu")
 	}
 	lastRules, lastPolicy = rules, ver
 	return nil

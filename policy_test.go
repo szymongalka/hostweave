@@ -183,7 +183,7 @@ func TestFirewallRules(t *testing.T) {
 		Groups: map[string][]string{"www": {"100.80.0.5:443/tcp"}},
 		Users:  map[string][]string{"anna": {"www"}},
 	}
-	s := firewallRules(1, st, p, "eth0", false)
+	s := firewallRules(1, st, p, `"eth0"`, false)
 	clients := s[strings.Index(s, "chain clients"):strings.Index(s, "chain antispoof")]
 	if !strings.Contains(clients, "ip saddr { 100.96.0.5, 100.96.0.6 } ip daddr { 100.80.0.5 } tcp dport 443 accept") {
 		t.Error(clients)
@@ -208,11 +208,49 @@ func TestFirewallRules(t *testing.T) {
 	if strings.Contains(s, "2001:db8") {
 		t.Error("reguła cudzego hosta")
 	}
-	off := firewallRules(2, st, p, "eth0", false)
+	off := firewallRules(2, st, p, `"eth0"`, false)
 	if strings.Contains(off, `iifname "eth0" drop`) || !strings.Contains(off, `iifname "eth0" ip6 saddr 2001:db8::/32 udp dport 53 accept`) {
 		t.Error("host bez zapory:\n", off)
 	}
 	if !strings.Contains(off, `iifname "eth0" ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop`) {
 		t.Error("adresy wewnętrzne dostępne wprost z segmentu WAN")
+	}
+}
+
+// Druga zmiana w tej samej próbie nie może ukryć hosta odciętego przez pierwszą.
+func TestSecondChangeKeepsCheck(t *testing.T) {
+	a := testAgent(t)
+	a.state.Hosts[2] = Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
+	mustPolicy(t, a, policyReq{Action: "lock", Host: 2})
+	a.state.Access.Since -= int64(100 * time.Second)
+	mustPolicy(t, a, policyReq{Action: "lock", Host: 1})
+	applied(a)
+	a.seen[2] = time.Now().Add(-90 * time.Second)
+	if _, err := a.policy(policyReq{Action: "confirm"}); err == nil {
+		t.Fatal("zatwierdzono mimo odciętego hosta")
+	}
+}
+
+func TestConfirmBeatsRollback(t *testing.T) {
+	a := testAgent(t)
+	mustPolicy(t, a, policyReq{Action: "lock", Host: 1})
+	a.state.Access.Updated = time.Now().Add(time.Hour).UnixNano() // zmiana z hosta ze śpieszącym się zegarem
+	applied(a)
+	cut, _ := a.state.Access.settle(time.Unix(0, a.state.Access.Until))
+	mustPolicy(t, a, policyReq{Action: "confirm"})
+	if got := mergeAccess(cut, a.state.Access); !got.Cur.locked(1) {
+		t.Fatal("cofnięcie na odciętym hoście skasowało zatwierdzoną zmianę")
+	}
+}
+
+func TestLockedForward(t *testing.T) {
+	s := firewallRules(1, newState(), Policy{Locked: []int{1}}, nicSet([]string{"eth0", "eth1"}), false)
+	for _, want := range []string{
+		`iifname { "eth0", "eth1" } oifname != { "eth0", "eth1" } drop`,
+		`iifname { "eth0", "eth1" } drop`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("brak %q w:\n%s", want, s)
+		}
 	}
 }

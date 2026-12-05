@@ -148,7 +148,7 @@ func (s *State) allocClient(network string) (string, error) {
 			continue
 		}
 		ip := netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String()
-		if c, ok := s.Clients[ip]; !ok || c.Deleted {
+		if _, ok := s.Clients[ip]; !ok {
 			return ip, nil
 		}
 	}
@@ -193,11 +193,13 @@ func (a *Agent) client(r clientReq) (Client, error) {
 		if clientNet(ip) != network {
 			return c, fmt.Errorf("adres musi należeć do %s", network)
 		}
-		old, ok := a.state.Clients[ip]
-		if ok && !old.Deleted {
+		if old, ok := a.state.Clients[ip]; ok && old.Deleted {
+			// Host, który nie zna jeszcze usunięcia, przywróciłby stare urządzenie.
+			return c, fmt.Errorf("adres %s należał do usuniętego klienta %s i jest zablokowany; wybierz inny", ip, old.label())
+		} else if ok {
 			return c, fmt.Errorf("adres %s ma już klient %s", ip, old.label())
 		}
-		now := stamp(old.Updated)
+		now := stamp(0)
 		c = Client{IP: ip, Name: r.Name, User: r.User, PubKey: r.PubKey, Keepalive: r.Keepalive, Created: now, Updated: now}
 	} else {
 		var ok bool

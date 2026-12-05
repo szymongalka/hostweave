@@ -57,8 +57,8 @@ func TestClientLifecycle(t *testing.T) {
 	if _, err := a.client(clientReq{Action: "enable", IP: c.IP}); err == nil {
 		t.Fatal("włączono usuniętego klienta")
 	}
-	if _, err := a.client(clientReq{Action: "add", Name: "nowy", User: "jan", PubKey: pub2, IP: c.IP}); err != nil {
-		t.Fatal("adres usuniętego klienta nie wrócił do puli:", err)
+	if _, err := a.client(clientReq{Action: "add", Name: "nowy", User: "jan", PubKey: pub2, IP: c.IP}); err == nil {
+		t.Fatal("wydano ponownie adres usuniętego klienta")
 	}
 }
 

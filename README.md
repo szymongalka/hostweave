@@ -72,6 +72,8 @@ połączeń od instancji do urządzenia nie ograniczają.
   żeby instalacja nie odcięła SSH.
 - Reguły tylko otwierają porty, więc ich kolejność nie ma znaczenia. `--from` zawęża je do sieci, np. `203.0.113.0/24`.
 - Host za NAT z włączoną zaporą nadal przyjmuje SSH z sieci prywatnej.
+- Zamykane są karty, przez które prowadzi trasa domyślna IPv4 lub IPv6, razem z portami przekazanymi do kontenerów.
+  Inne karty zostają otwarte. Przy starcie systemu zapora włącza się po uruchomieniu sieci.
 - Ruchem między instancjami steruj przez ACL w Incusie. Inne zapory na hoście działają niezależnie.
 
 ## Cofanie zmian
@@ -79,7 +81,10 @@ połączeń od instancji do urządzenia nie ograniczają.
 Zmiana zapory, portów, grup lub użytkowników działa próbnie przez 2 minuty. Bez `hostweave confirm` każdy host
 sam wraca do ostatniej zatwierdzonej konfiguracji, także odcięty od reszty sieci. Kolejne zmiany w czasie próby
 cofają się razem. Zatwierdzić można dopiero wtedy, gdy wszystkie dostępne hosty wdrożyły zmianę.
-Hosty muszą mieć zsynchronizowany zegar (NTP).
+Hosty muszą mieć zsynchronizowany zegar (NTP): host spieszący się o ponad 2 minuty od razu cofa każdą zmianę.
+
+Wyłączenie i usunięcie klienta oraz zmiana adresu hosta działają od razu i same się nie cofają.
+Gdy dwie rozłączone części sieci zmienią dostęp niezależnie, po połączeniu obowiązuje nowsza konfiguracja.
 
 ## Pliki
 

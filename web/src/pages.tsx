@@ -5,9 +5,10 @@ import QRCode from "qrcode";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { brand } from "./brand";
-import { type Client, clientConfig, clientLabel, domainRE, freeIP, type Host, hostIP, type Instance, isIPv4, labelRE, newKeys, profileName, splitList } from "./data";
+import { type Client, clientConfig, clientLabel, domainRE, freeIP, type Host, hostIP, type Instance, isIPv4, labelHelp, labelRE, newKeys, profileName, splitList } from "./data";
 import { Wall } from "./firewall";
 import { Icon } from "./Icon";
+import { userGroups } from "./policy";
 import { useStore } from "./store";
 import { Aside, Danger, Details, head, Page, row, State } from "./ui";
 
@@ -110,21 +111,21 @@ export const Instances = () => {
 const keyError = "Ta przeglądarka nie potrafi utworzyć klucza X25519. Zaktualizuj ją albo użyj TUI.";
 
 const NewClient = ({ close, done }: { close: () => void; done: (c: Client, privateKey: string) => void }) => {
-  const { clients } = useStore();
+  const { clients, policy } = useStore();
   const [user, setUser] = useState("");
   const [name, setName] = useState("");
-  const [group, setGroup] = useState<Client["group"]>("wewnętrzny");
+  const [type, setType] = useState<Client["type"]>("wewnętrzny");
   const [keepalive, setKeepalive] = useState("25");
   const [error, setError] = useState("");
   const taken = clients.some((c) => c.name === name && c.user === user);
-  const labelError = (s: string) => (s && !labelRE.test(s) ? "Do 32 znaków: małe litery bez polskich znaków, cyfry i myślniki (nie na początku ani końcu)." : undefined);
+  const labelError = (s: string) => (s && !labelRE.test(s) ? labelHelp : undefined);
   const valid = labelRE.test(user) && labelRE.test(name) && !taken;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
     try {
       const keys = await newKeys();
-      done({ user, name, group, ip: freeIP(group, clients), keepalive: +keepalive, publicKey: keys.publicKey, seen: "nigdy", enabled: true }, keys.privateKey);
+      done({ user, name, type, ip: freeIP(type, clients), keepalive: +keepalive, publicKey: keys.publicKey, seen: "nigdy", enabled: true }, keys.privateKey);
     } catch {
       setError(keyError);
     }
@@ -133,10 +134,10 @@ const NewClient = ({ close, done }: { close: () => void; done: (c: Client, priva
     <Aside title="Nowy klient" close={close}>
       <form onSubmit={submit}>
         {error && <Notification severity="negative">{error}</Notification>}
-        <Input label="Użytkownik" type="text" required value={user} onChange={(e) => setUser(e.target.value)} help="Właściciel urządzenia." error={labelError(user)} />
+        <Input label="Użytkownik" type="text" required value={user} onChange={(e) => setUser(e.target.value)} help={labelRE.test(user) && !userGroups(policy, user).length ? `Użytkownik ${user} nie ma grup, więc urządzenie nie będzie miało dostępu. Nadasz je na stronie Dostęp.` : "Właściciel urządzenia. Dostęp wynika z jego grup."} error={labelError(user)} />
         <Input label="Nazwa" type="text" required value={name} onChange={(e) => setName(e.target.value)} error={taken ? `Klient ${user}/${name} już istnieje.` : labelError(name)} />
-        <Select label="Grupa" value={group} onChange={(e) => setGroup(e.target.value as Client["group"])} options={[{ label: "Wewnętrzny", value: "wewnętrzny" }, { label: "Zewnętrzny", value: "zewnętrzny" }]} />
-        <Input label="Adres" type="text" disabled value={freeIP(group, clients)} help="Stały i taki sam na każdym hoście." />
+        <Select label="Typ" value={type} onChange={(e) => setType(e.target.value as Client["type"])} help="Decyduje tylko o puli adresów, nie o dostępie." options={[{ label: "Wewnętrzny", value: "wewnętrzny" }, { label: "Zewnętrzny", value: "zewnętrzny" }]} />
+        <Input label="Adres" type="text" disabled value={freeIP(type, clients)} help="Stały i taki sam na każdym hoście." />
         <Select label="Urządzenie" value={keepalive} onChange={(e) => setKeepalive(e.target.value)} options={[{ label: "Komputer (keepalive 5 s)", value: "5" }, { label: "Telefon (keepalive 25 s, oszczędza baterię)", value: "25" }]} />
         <Button type="submit" appearance="positive" disabled={!valid}>
           Utwórz klienta
@@ -178,7 +179,7 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
 };
 
 export const Clients = () => {
-  const { clients, setClients, hostName, note } = useStore();
+  const { clients, setClients, policy, hostName, note } = useStore();
   const [query, setQuery] = useState("");
   const [ip, setIP] = useState<string>();
   const [adding, setAdding] = useState(false);
@@ -206,6 +207,14 @@ export const Clients = () => {
     }
   };
   const status = (c: Client) => (!c.enabled ? <State kind="off">Wyłączony</State> : c.via ? <State kind="ok">Połączony</State> : <State kind="off">Niepołączony</State>);
+  const access = (c: Client) =>
+    userGroups(policy, c.user).join(", ") || (
+      <State kind="bad">
+        <Link to="/dostep" state={{ user: c.user }} onClick={(e) => e.stopPropagation()} aria-label={`Brak dostępu, nadaj grupy użytkownikowi ${c.user}`}>
+          Brak dostępu
+        </Link>
+      </State>
+    );
   return (
     <>
       <Page
@@ -220,10 +229,10 @@ export const Clients = () => {
       >
         <MainTable responsive
           sortable
-          headers={head("Nazwa", "Użytkownik", "Grupa", "Adres", "Przez host", "Ostatnio", "Stan")}
+          headers={head("Nazwa", "Użytkownik", "Dostęp", "Typ", "Adres", "Przez host", "Ostatnio", "Stan")}
           rows={clients
             .filter((c) => `${clientLabel(c)} ${c.ip}`.includes(query.trim().toLowerCase()))
-            .map((c) => row(c.ip, c.ip === ip, () => open(c.ip), { Nazwa: [c.name, c.name], Użytkownik: [c.user, c.user], Grupa: [c.group, c.group], Adres: [<span className="mono">{c.ip}</span>, c.ip], "Przez host": [hostName(c.via), hostName(c.via)], Ostatnio: [c.seen, c.seen], Stan: [status(c), c.via ?? 0] }))}
+            .map((c) => row(c.ip, c.ip === ip, () => open(c.ip), { Nazwa: [c.name, c.name], Użytkownik: [c.user, c.user], Dostęp: [access(c), userGroups(policy, c.user).join()], Typ: [c.type, c.type], Adres: [<span className="mono">{c.ip}</span>, c.ip], "Przez host": [hostName(c.via), hostName(c.via)], Ostatnio: [c.seen, c.seen], Stan: [status(c), c.via ?? 0] }))}
           emptyStateMsg="Brak pasujących klientów"
         />
       </Page>
@@ -255,7 +264,7 @@ export const Clients = () => {
               Usuń
             </Button>
           </div>
-          <Details rows={[["Stan", status(picked)], ["Użytkownik", picked.user], ["Grupa", picked.group], ["Adres", <span className="mono">{picked.ip}</span>], ["Przez host", hostName(picked.via)], ["Ostatnio", picked.seen], ["Keepalive", `${picked.keepalive} s`], ["Klucz publiczny", <span className="mono">{picked.publicKey}</span>]]} />
+          <Details rows={[["Stan", status(picked)], ["Użytkownik", picked.user], ["Dostęp", access(picked)], ["Typ", picked.type], ["Adres", <span className="mono">{picked.ip}</span>], ["Przez host", hostName(picked.via)], ["Ostatnio", picked.seen], ["Keepalive", `${picked.keepalive} s`], ["Klucz publiczny", <span className="mono">{picked.publicKey}</span>]]} />
           <p className="u-text--muted">Konfiguracji nie da się pobrać ponownie, bo serwer nie zna klucza prywatnego. Zgubiony profil zastąpisz, wydając nowy klucz.</p>
         </Aside>
       )}
@@ -289,7 +298,7 @@ export const Clients = () => {
 };
 
 export const Hosts = () => {
-  const { hosts, setHosts, hostName, instances, setRules, note } = useStore();
+  const { hosts, removeHost, hostName, instances } = useStore();
   const [id, setId] = useState<number>();
   const [invite, setInvite] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -330,7 +339,7 @@ export const Hosts = () => {
         </Modal>
       )}
       {removing && picked && (
-        <Danger title={`Usunąć host ${picked.name}?`} text="Host natychmiast straci połączenie z siecią. Ponowne dołączenie wymaga nowego zaproszenia." action="Usuń host" close={() => setRemoving(false)} run={() => { setHosts((l) => l.filter((h) => h.id !== picked.id)); setRules((l) => l.filter((r) => r.host !== picked.id)); setId(undefined); note(`Usunięto host ${picked.name}`); }} />
+        <Danger title={`Usunąć host ${picked.name}?`} text="Host natychmiast straci połączenie z siecią. Ponowne dołączenie wymaga nowego zaproszenia." action="Usuń host" close={() => setRemoving(false)} run={() => { removeHost(picked); setId(undefined); }} />
       )}
     </>
   );

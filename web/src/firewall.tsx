@@ -1,37 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { Button, Input, MainTable, Modal, Notification, Select } from "@canonical/react-components";
-import { type FormEvent, useEffect, useState } from "react";
-import { cidrError, type Host, hostIP, normCIDR, normPorts, noteError, portsError, type Rule, sameRule, sortRules, trialLock } from "./data";
+import { type FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
+import { cidrError, type Host, hostIP, normCIDR, normPorts, noteError, portsError, type Rule, sameRule, sortRules } from "./data";
 import { Icon } from "./Icon";
 import { useStore } from "./store";
 import { Aside, Danger, head, Page, State } from "./ui";
 
-export const Wall = ({ host }: { host: Host }) => {
-  const { trialUntil } = host;
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!trialUntil) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [trialUntil]);
-  if (trialUntil) {
-    const left = Math.max(0, Math.ceil((trialUntil - now) / 1000));
-    return <State kind="warn">{`Próba, cofnie się za ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</State>;
-  }
-  return host.locked ? <State kind="ok">Włączona</State> : <State kind="off">Wyłączona</State>;
-};
+export const Wall = ({ host }: { host: Host }) => (useStore().policy.locked.includes(host.id) ? <State kind="ok">Włączona</State> : <State kind="off">Wyłączona</State>);
 
-const sources = { internet: "internet", external: "klienci zewnętrzni" };
-const fromText = (from: string) => sources[from as keyof typeof sources] ?? from;
+type NewPort = Omit<Rule, "id">;
 
-const NewRule = ({ close, done }: { close: () => void; done: (r: Rule) => void }) => {
-  const { hosts, rules } = useStore();
+const NewRule = ({ close, done }: { close: () => void; done: (r: NewPort) => void }) => {
+  const { hosts, policy } = useStore();
   const [host, setHost] = useState("");
   const [ports, setPorts] = useState("");
   const [proto, setProto] = useState<Rule["proto"]>("tcp");
-  const [source, setSource] = useState("external");
+  const [source, setSource] = useState("cidr");
   const [cidr, setCidr] = useState("");
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
@@ -43,8 +29,8 @@ const NewRule = ({ close, done }: { close: () => void; done: (r: Rule) => void }
     note: noteError(note),
   };
   const valid = !Object.values(errors).some(Boolean);
-  const rule: Rule = { host: +host, proto, ports: normPorts(ports), from: source === "cidr" ? (normCIDR(cidr) ?? "") : source, note: note.trim() };
-  const duplicate = valid && rules.some((r) => sameRule(r, rule));
+  const rule: NewPort = { host: +host, proto, ports: normPorts(ports), from: source === "cidr" ? (normCIDR(cidr) ?? "") : source, note: note.trim() };
+  const duplicate = valid && policy.rules.some((r) => sameRule(r, rule));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
@@ -63,8 +49,8 @@ const NewRule = ({ close, done }: { close: () => void; done: (r: Rule) => void }
         />
         <Input label="Port" type="text" required value={ports} onChange={(e) => setPorts(e.target.value)} help="Jeden port albo zakres, np. 443 lub 8000-8100." error={tried && errors.ports} />
         <Select label="Protokół" value={proto} onChange={(e) => setProto(e.target.value as Rule["proto"])} options={[{ label: "TCP", value: "tcp" }, { label: "UDP", value: "udp" }]} />
-        <Select label="Dostęp z" value={source} onChange={(e) => setSource(e.target.value)} options={[{ label: "Klienci zewnętrzni", value: "external" }, { label: "Wybrana sieć (CIDR)", value: "cidr" }, { label: "Internet", value: "internet" }]} />
-        {source === "cidr" && <Input label="Sieć" type="text" required value={cidr} onChange={(e) => setCidr(e.target.value)} help="Np. 203.0.113.0/24 lub 2001:db8::/32." error={tried && errors.cidr} />}
+        <Select label="Dostęp z" value={source} onChange={(e) => setSource(e.target.value)} options={[{ label: "Wybrana sieć (CIDR)", value: "cidr" }, { label: "Internet", value: "internet" }]} />
+        {source === "cidr" && <Input label="Sieć" type="text" required value={cidr} onChange={(e) => setCidr(e.target.value)} help="Spoza sieci Hostweave, np. 203.0.113.0/24 lub 2001:db8::/32." error={tried && errors.cidr} />}
         {source === "internet" && (
           <Notification severity="caution" title="Dostęp dla całego internetu">
             Z portem połączy się każdy. Usługa powinna być aktualna i wymagać logowania.
@@ -81,45 +67,35 @@ const NewRule = ({ close, done }: { close: () => void; done: (r: Rule) => void }
 };
 
 export const Firewall = () => {
-  const { hosts, setHosts, rules, setRules, hostName, note } = useStore();
+  const { hosts, policy, change, hostName } = useStore();
   const [adding, setAdding] = useState(false);
   const [closing, setClosing] = useState<Rule>();
   const [danger, setDanger] = useState<{ title: string; text: string; action: string; run: () => void }>();
 
-  const setWall = (id: number, wall: Pick<Host, "locked" | "trialUntil">) => setHosts((l) => l.map((h) => (h.id === id ? { ...h, ...wall } : h)));
-  const ruleHost = (r: Rule) => (r.host ? hostName(r.host) : "wszystkie");
-  const describe = (r: Rule) => `${r.ports}/${r.proto}, host: ${ruleHost(r)}, dostęp z: ${fromText(r.from)}`;
+  const { rules } = policy;
+  const isLocked = (h: Host) => policy.locked.includes(h.id);
+  const ruleHost = (r: NewPort) => (r.host ? hostName(r.host) : "wszystkie");
+  const describe = (r: NewPort) => `${r.ports}/${r.proto}, host: ${ruleHost(r)}, dostęp z: ${r.from}`;
 
   const enable = (h: Host) =>
     setDanger({
       title: `Włączyć zaporę na ${h.name}?`,
-      text: "Z internetu dostępne będą tylko WireGuard i porty otwarte regułami. Zapora zadziała na próbę: sprawdź dostęp przez VPN i potwierdź go w ciągu 2 minut, inaczej zmiana się cofnie.",
-      action: "Włącz na próbę",
-      run: () => {
-        setWall(h.id, { locked: false, trialUntil: Date.now() + trialLock });
-        note(`Włączono próbnie zaporę na ${h.name}`);
-      },
+      text: "Z internetu dostępne będą tylko WireGuard i porty otwarte regułami.",
+      action: "Włącz zaporę",
+      run: () => change(`Włączono zaporę na ${h.name}`, (p) => ({ ...p, locked: [...p.locked.filter((id) => id !== h.id), h.id].sort((a, b) => a - b) })),
     });
   const disable = (h: Host) =>
     setDanger({
       title: `Wyłączyć zaporę na ${h.name}?`,
       text: "Porty tego hosta, w tym SSH, będą dostępne z internetu.",
       action: "Wyłącz zaporę",
-      run: () => {
-        setWall(h.id, { locked: false, trialUntil: undefined });
-        note(`Wyłączono zaporę na ${h.name}`);
-      },
+      run: () => change(`Wyłączono zaporę na ${h.name}`, (p) => ({ ...p, locked: p.locked.filter((id) => id !== h.id) })),
     });
-  const confirm = (h: Host) => {
-    setWall(h.id, { locked: true, trialUntil: undefined });
-    note(`Potwierdzono zaporę na ${h.name}`);
-  };
-  const add = (r: Rule) => {
-    setRules((l) => sortRules([...l, r]));
+  const add = (r: NewPort) => {
+    change(`Otwarto port ${describe(r)}`, (p) => ({ ...p, rules: sortRules([...p.rules, { ...r, id: Math.max(0, ...p.rules.map((o) => o.id)) + 1 }]) }));
     setAdding(false);
-    note(`Otwarto port ${describe(r)}`);
   };
-  const request = (r: Rule) => {
+  const request = (r: NewPort) => {
     if (r.from !== "internet") return add(r);
     setDanger({ title: `Otworzyć port ${r.ports}/${r.proto} na internet?`, text: `Z portem połączy się każdy w internecie. Host: ${ruleHost(r)}.`, action: "Otwórz port", run: () => add(r) });
   };
@@ -136,7 +112,7 @@ export const Firewall = () => {
         }
       >
         <p>
-          Włączona zapora domyślnie zamyka porty hosta od strony internetu. Przy wyłączonej zaporze porty są dostępne z internetu. Klienci zewnętrzni zawsze potrzebują reguły, a hosty i klienci wewnętrzni mają dostęp bez niej.
+          Włączona zapora domyślnie zamyka porty hosta od strony internetu. Przy wyłączonej zaporze porty są dostępne z internetu. Reguły nie dotyczą klientów VPN, ich dostęp ustawiają grupy na stronie <Link to="/dostep">Dostęp</Link>.
         </p>
         <h2 className="p-heading--5">Zapora na hostach</h2>
         <MainTable
@@ -150,8 +126,8 @@ export const Firewall = () => {
               { content: <Wall host={h} /> },
               {
                 content: (
-                  <Button dense className="u-no-margin--bottom" appearance={h.trialUntil ? "positive" : ""} disabled={!h.online} aria-label={`${h.trialUntil ? "Potwierdź" : h.locked ? "Wyłącz" : "Włącz"} zaporę na ${h.name}`} onClick={() => (h.trialUntil ? confirm : h.locked ? disable : enable)(h)}>
-                    {h.trialUntil ? "Potwierdź" : h.locked ? "Wyłącz" : "Włącz"}
+                  <Button dense className="u-no-margin--bottom" disabled={!h.online} aria-label={`${isLocked(h) ? "Wyłącz" : "Włącz"} zaporę na ${h.name}`} onClick={() => (isLocked(h) ? disable : enable)(h)}>
+                    {isLocked(h) ? "Wyłącz" : "Włącz"}
                   </Button>
                 ),
               },
@@ -166,11 +142,11 @@ export const Firewall = () => {
           rows={[
             { key: "wireguard", columns: [{ content: "51820-51821/udp", className: "mono", role: "rowheader" }, { content: "wszystkie" }, { content: "internet" }, { content: "WireGuard" }, { content: <span className="u-text--muted">Stała reguła</span> }] },
             ...rules.map((r) => ({
-              key: `${r.host} ${r.proto} ${r.ports} ${r.from}`,
+              key: r.id,
               columns: [
                 { content: `${r.ports}/${r.proto}`, className: "mono", role: "rowheader" },
                 { content: ruleHost(r) },
-                { content: fromText(r.from) },
+                { content: r.from },
                 { content: r.note || "—", className: "wrap" },
                 {
                   content: (
@@ -196,9 +172,8 @@ export const Firewall = () => {
               <Button
                 appearance="negative"
                 onClick={() => {
-                  setRules((l) => l.filter((r) => r !== closing));
+                  change(`Zamknięto port ${describe(closing)}`, (p) => ({ ...p, rules: p.rules.filter((r) => r.id !== closing.id) }));
                   setClosing(undefined);
-                  note(`Zamknięto port ${describe(closing)}`);
                 }}
               >
                 Zamknij port
@@ -207,9 +182,9 @@ export const Firewall = () => {
           }
         >
           <p>
-            Reguła zniknie. Host: {ruleHost(closing)}, dostęp z: {fromText(closing.from)}.
+            Reguła zniknie. Host: {ruleHost(closing)}, dostęp z: {closing.from}.
           </p>
-          {hosts.some((h) => !h.locked && !h.trialUntil && (!closing.host || closing.host === h.id)) && <p>Tam, gdzie zapora jest wyłączona, port pozostanie dostępny z internetu.</p>}
+          {hosts.some((h) => !isLocked(h) && (!closing.host || closing.host === h.id)) && <p>Tam, gdzie zapora jest wyłączona, port pozostanie dostępny z internetu.</p>}
         </Modal>
       )}
     </>

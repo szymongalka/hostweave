@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AppMain, Button, Input, Modal, SearchBox, SidePanel } from "@canonical/react-components";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { AppMain, Button, Input, Modal, Notification, SearchBox, SidePanel } from "@canonical/react-components";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { useStore } from "./store";
 
 export const State = ({ kind, children }: { kind: "ok" | "warn" | "bad" | "off"; children: ReactNode }) => (
   <span className="state">
@@ -11,24 +12,52 @@ export const State = ({ kind, children }: { kind: "ok" | "warn" | "bad" | "off";
   </span>
 );
 
-export const Page = ({ title, search, action, children }: { title: string; search?: (v: string) => void; action?: ReactNode; children: ReactNode }) => (
-  <AppMain id="main-content">
-    <div className="p-panel">
-      <div className="p-panel__header page-header">
-        <div className="left">
-          <h1 className="p-heading--4 u-no-margin--bottom">{title}</h1>
-          {search && (
-            <div className="search">
-              <SearchBox placeholder="Szukaj" onChange={search} />
-            </div>
-          )}
+const TrialBar = ({ until }: { until: number }) => {
+  const { settle } = useStore();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [until]);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  return (
+    <Notification
+      severity="caution"
+      className="trial"
+      title={<>Zmiany działają na próbę, cofną się za <span role="timer">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span></>}
+      actions={[
+        <Button key="confirm" dense appearance="positive" onClick={() => settle(true)}>Zatwierdź</Button>,
+        <Button key="revert" dense onClick={() => settle(false)}>Cofnij</Button>,
+      ]}
+    >
+      Sprawdź dostęp w nowym połączeniu. Bez zatwierdzenia cały zestaw zmian wróci do ostatniej zatwierdzonej wersji.
+    </Notification>
+  );
+};
+
+export const Page = ({ title, search, action, children }: { title: string; search?: (v: string) => void; action?: ReactNode; children: ReactNode }) => {
+  const { trialUntil } = useStore();
+  return (
+    <AppMain id="main-content">
+      <div className="p-panel">
+        {trialUntil && <TrialBar until={trialUntil} />}
+        <div className="p-panel__header page-header">
+          <div className="left">
+            <h1 className="p-heading--4 u-no-margin--bottom">{title}</h1>
+            {search && (
+              <div className="search">
+                <SearchBox placeholder="Szukaj" onChange={search} />
+              </div>
+            )}
+          </div>
+          {action}
         </div>
-        {action}
+        <div className="p-panel__content page-body">{children}</div>
       </div>
-      <div className="p-panel__content page-body">{children}</div>
-    </div>
-  </AppMain>
-);
+    </AppMain>
+  );
+};
 
 export const Details = ({ rows }: { rows: [string, ReactNode][] }) => (
   <table className="detail">

@@ -12,13 +12,6 @@ $line: 1px solid $colors--theme--border-low-contrast;
   src: url("@canonical/ds-assets/fonts/ubuntu-sans/UbuntuSans[wdth,wght].woff2") format("woff2-variations");
 }
 
-@font-face {
-  font-display: swap;
-  font-family: "Ubuntu Sans Mono";
-  font-weight: 100 800;
-  src: url("@canonical/ds-assets/fonts/ubuntu-sans/UbuntuSansMono[wght].woff2") format("woff2-variations");
-}
-
 body { overflow: hidden; }
 
 .ico {
@@ -89,6 +82,18 @@ body { overflow: hidden; }
 }
 
 .page-body { padding: $spv--small $sph--x-large $spv--x-large; }
+
+.trial {
+  margin: 0;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+
+  .p-button, .p-button--positive { margin: 0 $sph--small 0 0; }
+}
+
+.l-aside fieldset { border: 0; padding: 0; }
+.choice p { margin: 0; padding-left: 2rem; }
 
 table {
   tbody tr:hover { background-color: $colors--theme--background-hover; }

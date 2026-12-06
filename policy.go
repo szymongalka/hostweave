@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -255,21 +254,6 @@ func (a Access) settle(now time.Time) (Access, bool) {
 	}
 	p, v := a.at(now)
 	return Access{Cur: p, Updated: v}, true
-}
-
-func mergeAccess(a, b Access) Access {
-	if a.Updated != b.Updated {
-		if a.Updated > b.Updated {
-			return a
-		}
-		return b
-	}
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
-	if string(x) >= string(y) {
-		return a
-	}
-	return b
 }
 
 // apply wykonuje jedną zmianę na kopii polityki.

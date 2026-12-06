@@ -75,7 +75,7 @@ func TestPolicyTrial(t *testing.T) {
 	if !ok || !settled.Cur.equal(base) || settled.Prev != nil {
 		t.Fatalf("%+v", settled)
 	}
-	if got := mergeAccess(settled, acc); !reflect.DeepEqual(got, settled) {
+	if got := newer(settled, acc, settled.Updated, acc.Updated); !reflect.DeepEqual(got, settled) {
 		t.Fatal("po scaleniu wróciła cofnięta zmiana")
 	}
 
@@ -155,11 +155,11 @@ func TestDropHost(t *testing.T) {
 	}
 }
 
-func TestMergeAccessCommutative(t *testing.T) {
+func TestNewerCommutative(t *testing.T) {
 	for range 5000 {
 		mk := func() Access { return Access{Cur: Policy{Locked: []int{rand.IntN(3)}}, Updated: rand.Int64N(3)} }
 		a, b := mk(), mk()
-		if !reflect.DeepEqual(mergeAccess(a, b), mergeAccess(b, a)) {
+		if !reflect.DeepEqual(newer(a, b, a.Updated, b.Updated), newer(b, a, b.Updated, a.Updated)) {
 			t.Fatalf("%+v %+v", a, b)
 		}
 	}
@@ -238,7 +238,7 @@ func TestConfirmBeatsRollback(t *testing.T) {
 	applied(a)
 	cut, _ := a.state.Access.settle(time.Unix(0, a.state.Access.Until))
 	mustPolicy(t, a, policyReq{Action: "confirm"})
-	if got := mergeAccess(cut, a.state.Access); !got.Cur.locked(1) {
+	if got := newer(cut, a.state.Access, cut.Updated, a.state.Access.Updated); !got.Cur.locked(1) {
 		t.Fatal("cofnięcie na odciętym hoście skasowało zatwierdzoną zmianę")
 	}
 }

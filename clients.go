@@ -98,45 +98,15 @@ func validClient(c Client) error {
 
 // mergeClient jest przemienne. O adres dwóch różnych klientów wygrywa starszy.
 func mergeClient(a, b Client) Client {
-	if a.Created != b.Created && a.Deleted != b.Deleted {
-		if a.Deleted {
-			return b
-		}
+	switch {
+	case a.Created == b.Created || (a.Deleted && b.Deleted):
+		return newer(a, b, a.Updated, b.Updated)
+	case b.Deleted:
 		return a
-	}
-	if a.Created != b.Created && !a.Deleted {
-		if a.Created < b.Created {
-			return a
-		}
+	case a.Deleted || b.Created < a.Created:
 		return b
 	}
-	if a.Updated != b.Updated {
-		if a.Updated > b.Updated {
-			return a
-		}
-		return b
-	}
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
-	if string(x) >= string(y) {
-		return a
-	}
-	return b
-}
-
-func mergeSettings(a, b Settings) Settings {
-	if a.Updated != b.Updated {
-		if a.Updated > b.Updated {
-			return a
-		}
-		return b
-	}
-	x, _ := json.Marshal(a)
-	y, _ := json.Marshal(b)
-	if string(x) >= string(y) {
-		return a
-	}
-	return b
+	return a
 }
 
 func (s *State) allocClient(network string) (string, error) {

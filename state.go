@@ -112,9 +112,10 @@ func newState() State {
 
 func stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
 
-func mergeHost(a, b Host) Host {
-	if a.Updated != b.Updated {
-		if a.Updated > b.Updated {
+// newer wybiera nowszą wersję wpisu. Przy remisie decyduje treść, żeby każdy host wybrał tak samo.
+func newer[T any](a, b T, aUpdated, bUpdated int64) T {
+	if aUpdated != bUpdated {
+		if aUpdated > bUpdated {
 			return a
 		}
 		return b
@@ -129,34 +130,15 @@ func mergeHost(a, b Host) Host {
 
 // mergeLease jest przemienne. Przy sporze dwóch instancji wygrywa starsza rezerwacja.
 func mergeLease(a, b Lease) Lease {
-	if a.Key == b.Key || (a.Deleted && b.Deleted) {
-		if a.Updated != b.Updated {
-			if a.Updated > b.Updated {
-				return a
-			}
-			return b
-		}
-		if a.Deleted != b.Deleted {
-			if a.Deleted {
-				return a
-			}
-			return b
-		}
-		if a.Key > b.Key || (a.Key == b.Key && a.Host >= b.Host) {
-			return a
-		}
+	switch {
+	case a.Key == b.Key || (a.Deleted && b.Deleted):
+		return newer(a, b, a.Updated, b.Updated)
+	case b.Deleted:
+		return a
+	case a.Deleted || b.Created < a.Created || (b.Created == a.Created && b.Key < a.Key):
 		return b
 	}
-	if a.Deleted {
-		return b
-	}
-	if b.Deleted {
-		return a
-	}
-	if a.Created < b.Created || (a.Created == b.Created && a.Key < b.Key) {
-		return a
-	}
-	return b
+	return a
 }
 
 func (s *State) merge(o State) {
@@ -165,7 +147,7 @@ func (s *State) merge(o State) {
 			continue
 		}
 		if cur, ok := s.Hosts[id]; ok {
-			h = mergeHost(cur, h)
+			h = newer(cur, h, cur.Updated, h.Updated)
 		}
 		s.Hosts[id] = h
 	}
@@ -188,9 +170,9 @@ func (s *State) merge(o State) {
 		s.Clients[ip] = c
 	}
 	if validAccess(o.Access) == nil {
-		s.Access = mergeAccess(s.Access, o.Access)
+		s.Access = newer(s.Access, o.Access, s.Access.Updated, o.Access.Updated)
 	}
-	s.Settings = mergeSettings(s.Settings, o.Settings)
+	s.Settings = newer(s.Settings, o.Settings, s.Settings.Updated, o.Settings.Updated)
 }
 
 func (s State) clone() State {

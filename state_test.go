@@ -14,9 +14,6 @@ func TestMergeLeaseCommutative(t *testing.T) {
 			return Lease{IP: "100.80.0.5", Key: string(rune('a' + rand.IntN(3))), Host: rand.IntN(3), Created: rand.Int64N(3), Updated: rand.Int64N(3), Deleted: rand.IntN(2) == 0}
 		}
 		a, b := mk(), mk()
-		if a.Key == b.Key && a.Host == b.Host && a.Updated == b.Updated { // ten sam właściciel nie wyda dwóch wersji o jednym czasie
-			continue
-		}
 		if x, y := mergeLease(a, b), mergeLease(b, a); !reflect.DeepEqual(x, y) {
 			t.Fatalf("%+v %+v -> %+v / %+v", a, b, x, y)
 		}

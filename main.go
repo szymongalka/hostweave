@@ -13,13 +13,11 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
 	"net/netip"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
 )
@@ -61,8 +59,6 @@ type Token struct {
 	InviterKey string `json:"p"`
 	Endpoint   string `json:"e"`
 }
-
-func umask(m int) int { return syscall.Umask(m) }
 
 func encodeToken(t Token) string {
 	b, _ := json.Marshal(t)
@@ -232,9 +228,8 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	}
 	var r joinResp
 	tmp := &Agent{}
-	c := &http.Client{Timeout: 5 * time.Second}
 	for range 6 {
-		if err = tmp.call(c, underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
+		if err = tmp.call(underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
 			break
 		}
 		if !strings.Contains(err.Error(), "http") {

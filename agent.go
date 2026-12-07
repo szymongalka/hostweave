@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -248,14 +249,14 @@ func (a *Agent) publish(insts []Instance) {
 
 var meshHTTP = &http.Client{Timeout: 5 * time.Second}
 
-func (a *Agent) call(client *http.Client, addr, path string, in, out any) error {
+func (a *Agent) call(addr, path string, in, out any) error {
 	b, _ := json.Marshal(in)
 	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, apiPort, path), bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", a.local.Secret)
-	resp, err := client.Do(req)
+	resp, err := meshHTTP.Do(req)
 	if err != nil {
 		return err
 	}
@@ -281,7 +282,7 @@ func (a *Agent) gossip() {
 		}
 		wg.Go(func() {
 			var r Snapshot
-			if a.call(meshHTTP, addr, "/sync", s, &r) == nil {
+			if a.call(addr, "/sync", s, &r) == nil {
 				a.absorb(r)
 			}
 		})
@@ -419,7 +420,7 @@ func (a *Agent) move(r moveReq) (Job, error) {
 	}
 	if r.From != a.local.ID {
 		var j Job
-		err := a.call(meshHTTP, hostIP(r.From), "/move", r, &j)
+		err := a.call(hostIP(r.From), "/move", r, &j)
 		return j, err
 	}
 	i := slices.IndexFunc(s.Status[a.local.ID].Instances, func(x Instance) bool { return x.Name == r.Name && x.Project == r.Project })
@@ -509,7 +510,7 @@ func (a *Agent) ensureRemote(remote string, id int) error {
 	}
 	_, _ = run("incus", "remote", "remove", remote)
 	var token string
-	if err := a.call(meshHTTP, hostIP(id), "/trust", nil, &token); err != nil {
+	if err := a.call(hostIP(id), "/trust", nil, &token); err != nil {
 		return fmt.Errorf("host docelowy nie odpowiada: %w", err)
 	}
 	_, err := runIn(time.Minute, "", "incus", "remote", "add", remote, token)
@@ -633,7 +634,7 @@ func (a *Agent) serve() error {
 			s := a.snapshot()
 			for _, h := range s.State.active() {
 				var v inviteResp
-				if h.Endpoint != "" && h.ID != a.local.ID && a.call(meshHTTP, hostIP(h.ID), "/invite", nil, &v) == nil {
+				if h.Endpoint != "" && h.ID != a.local.ID && a.call(hostIP(h.ID), "/invite", nil, &v) == nil {
 					t, err = v.Token, nil
 					break
 				}
@@ -648,9 +649,9 @@ func (a *Agent) serve() error {
 	loc.HandleFunc("POST /dns", handle(func(s Settings) (bool, error) { return true, a.setDNS(s) }))
 	loc.HandleFunc("POST /endpoint", handle(func(s string) (bool, error) { return true, a.setEndpoint(s) }))
 	_ = os.Remove(socketPath)
-	old := umask(0o177) // gniazdo od początku tylko dla roota
+	old := syscall.Umask(0o177) // gniazdo od początku tylko dla roota
 	ul, err := net.Listen("unix", socketPath)
-	umask(old)
+	syscall.Umask(old)
 	if err != nil {
 		return err
 	}

@@ -435,10 +435,7 @@ func profileName(c Client, h Host) string {
 func writeProfiles(dir string, c Client, hosts []Host, s Settings, priv string) ([]string, error) {
 	var out []string
 	for _, h := range hosts {
-		p := profileName(c, h)
-		if dir != "" {
-			p = strings.TrimSuffix(dir, "/") + "/" + p
-		}
+		p := filepath.Join(dir, profileName(c, h))
 		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // nie nadpisujemy cudzych plików
 		if err != nil {
 			return out, err

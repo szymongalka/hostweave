@@ -240,13 +240,6 @@ func (a Access) at(now time.Time) (Policy, int64) {
 	return a.Cur, a.Updated
 }
 
-func (a Access) trialLeft(now time.Time) time.Duration {
-	if a.Prev == nil {
-		return 0
-	}
-	return max(0, time.Unix(0, a.Until).Sub(now))
-}
-
 // settle zapisuje cofnięcie po terminie. Wynik jest taki sam na każdym hoście.
 func (a Access) settle(now time.Time) (Access, bool) {
 	if a.Prev == nil || now.UnixNano() < a.Until {
@@ -464,7 +457,11 @@ func (v View) policy() Policy {
 
 // trialLeft zwraca, ile sekund zostało na potwierdzenie zmiany; 0 = nic nie czeka.
 func (v View) trialLeft() int {
-	return int(v.State.Access.trialLeft(time.Now()).Round(time.Second).Seconds())
+	acc := v.State.Access
+	if acc.Prev == nil {
+		return 0
+	}
+	return int(max(0, time.Until(time.Unix(0, acc.Until))).Round(time.Second).Seconds())
 }
 
 // change wysyła zmianę i mówi, co z nią dalej.

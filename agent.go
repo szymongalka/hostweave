@@ -548,6 +548,16 @@ func decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 	return v, true
 }
 
+// handle obsługuje żądanie funkcją, której wystarcza jego treść.
+func handle[Q, R any](f func(Q) (R, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if q, ok := decode[Q](w, r); ok {
+			v, err := f(q)
+			reply(w, v, err)
+		}
+	}
+}
+
 func remoteID(r *http.Request) int {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	for id := 1; id <= maxHosts; id++ {
@@ -631,39 +641,12 @@ func (a *Agent) serve() error {
 		}
 		reply(w, inviteResp{t}, err)
 	})
-	loc.HandleFunc("POST /move", func(w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[moveReq](w, r); ok {
-			j, err := a.move(q)
-			reply(w, j, err)
-		}
-	})
-	loc.HandleFunc("POST /remove", func(w http.ResponseWriter, r *http.Request) {
-		if id, ok := decode[int](w, r); ok {
-			reply(w, true, a.removeHost(id))
-		}
-	})
-	loc.HandleFunc("POST /client", func(w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[clientReq](w, r); ok {
-			c, err := a.client(q)
-			reply(w, c, err)
-		}
-	})
-	loc.HandleFunc("POST /dns", func(w http.ResponseWriter, r *http.Request) {
-		if s, ok := decode[Settings](w, r); ok {
-			reply(w, true, a.setDNS(s))
-		}
-	})
-	loc.HandleFunc("POST /endpoint", func(w http.ResponseWriter, r *http.Request) {
-		if s, ok := decode[string](w, r); ok {
-			reply(w, true, a.setEndpoint(s))
-		}
-	})
-	loc.HandleFunc("POST /policy", func(w http.ResponseWriter, r *http.Request) {
-		if q, ok := decode[policyReq](w, r); ok {
-			v, err := a.policy(q)
-			reply(w, v, err)
-		}
-	})
+	loc.HandleFunc("POST /move", handle(a.move))
+	loc.HandleFunc("POST /client", handle(a.client))
+	loc.HandleFunc("POST /policy", handle(a.policy))
+	loc.HandleFunc("POST /remove", handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
+	loc.HandleFunc("POST /dns", handle(func(s Settings) (bool, error) { return true, a.setDNS(s) }))
+	loc.HandleFunc("POST /endpoint", handle(func(s string) (bool, error) { return true, a.setEndpoint(s) }))
 	_ = os.Remove(socketPath)
 	old := umask(0o177) // gniazdo od początku tylko dla roota
 	ul, err := net.Listen("unix", socketPath)

@@ -65,6 +65,16 @@ func genKey() (priv, pub string, err error) {
 
 func linkExists(name string) bool { _, err := os.Stat("/sys/class/net/" + name); return err == nil }
 
+// ready mówi, czy interfejs jest włączony i ma ten adres.
+func ready(dev, addr string) bool {
+	i, err := net.InterfaceByName(dev)
+	if err != nil || i.Flags&net.FlagUp == 0 {
+		return false
+	}
+	addrs, _ := i.Addrs()
+	return slices.ContainsFunc(addrs, func(a net.Addr) bool { return a.String() == addr })
+}
+
 func sysctl(key, val string) error {
 	path := "/proc/sys/" + strings.ReplaceAll(key, ".", "/")
 	if cur, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(cur)) == val {
@@ -106,6 +116,9 @@ func wgPeers(dev string) (map[string]wgPeer, error) {
 	return res, nil
 }
 
+// wgAddr obejmuje wszystkie hosty, więc jądro samo utrzymuje trasę do nich przez wg0.
+func wgAddr(id int) string { return underlayIP(id) + "/24" }
+
 func ensureWG(id int, priv string) error {
 	if !linkExists("wg0") {
 		if _, err := run("ip", "link", "add", "wg0", "type", "wireguard"); err != nil {
@@ -115,14 +128,14 @@ func ensureWG(id int, priv string) error {
 	if _, err := runIn(5*time.Second, priv+"\n", "wg", "set", "wg0", "listen-port", strconv.Itoa(wgPort), "private-key", "/dev/stdin"); err != nil {
 		return err
 	}
-	if _, err := run("ip", "addr", "replace", underlayIP(id)+"/32", "dev", "wg0"); err != nil {
+	if _, err := run("ip", "addr", "replace", wgAddr(id), "dev", "wg0"); err != nil {
 		return err
 	}
 	_, err := run("ip", "link", "set", "wg0", "mtu", strconv.Itoa(meshMTU), "up")
 	return err
 }
 
-func ensurePeer(self, id int, pub, endpoint string, cur wgPeer) error {
+func ensurePeer(id int, pub, endpoint string, cur wgPeer) error {
 	args := []string{"set", "wg0", "peer", pub}
 	n := len(args)
 	if cur.allowed != underlayIP(id)+"/32" {
@@ -134,12 +147,10 @@ func ensurePeer(self, id int, pub, endpoint string, cur wgPeer) error {
 	if endpoint != "" && !cur.fresh() && cur.endpoint != endpoint {
 		args = append(args, "endpoint", endpoint)
 	}
-	if len(args) > n {
-		if _, err := run("wg", args...); err != nil {
-			return err
-		}
+	if len(args) == n {
+		return nil
 	}
-	_, err := run("ip", "route", "replace", underlayIP(id)+"/32", "dev", "wg0", "src", underlayIP(self))
+	_, err := run("wg", args...)
 	return err
 }
 
@@ -154,7 +165,7 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 	}
 	// Zapora idzie pierwsza: ma działać i cofać próby nawet przy zepsutym WireGuardzie.
 	errs = append(errs, ensureFirewall(l.ID, st), sysctl("net.ipv4.ip_forward", "1"))
-	if !linkExists("wg0") {
+	if !ready("wg0", wgAddr(l.ID)) {
 		if err := ensureWG(l.ID, l.PrivateKey); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
@@ -162,8 +173,10 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 	if !linkExists("mesh0") {
 		try(run("ip", "link", "add", "mesh0", "type", "dummy"))
 	}
-	try(run("ip", "addr", "replace", hostIP(l.ID)+"/32", "dev", "mesh0"))
-	try(run("ip", "link", "set", "mesh0", "up"))
+	if !ready("mesh0", hostIP(l.ID)+"/32") {
+		try(run("ip", "addr", "replace", hostIP(l.ID)+"/32", "dev", "mesh0"))
+		try(run("ip", "link", "set", "mesh0", "up"))
+	}
 
 	cur, err := wgPeers("wg0")
 	if err != nil {
@@ -186,7 +199,7 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 				delete(cur, pub)
 			}
 		}
-		errs = append(errs, ensurePeer(l.ID, id, h.PubKey, ep, cur[h.PubKey]))
+		errs = append(errs, ensurePeer(id, h.PubKey, ep, cur[h.PubKey]))
 		if h.Pending {
 			continue
 		}

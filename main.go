@@ -223,7 +223,7 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	if err = ensureWG(t.ID, t.Key); err != nil {
 		return err
 	}
-	if err = ensurePeer(t.ID, t.Inviter, t.InviterKey, t.Endpoint, wgPeer{}); err != nil {
+	if err = ensurePeer(t.Inviter, t.InviterKey, t.Endpoint, wgPeer{}); err != nil {
 		return err
 	}
 	var r joinResp

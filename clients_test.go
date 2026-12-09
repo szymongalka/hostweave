@@ -106,6 +106,15 @@ func TestClientRoaming(t *testing.T) {
 	}
 }
 
+func TestClientRoutes(t *testing.T) {
+	table := "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n" +
+		"eth0\t00000000\t010200C0\t0003\t0\t0\t0\t00000000\n" +
+		"wgc0\t05006064\t00000000\t0005\t0\t0\t0\tFFFFFFFF\n"
+	if got := clientRoutes(table); !reflect.DeepEqual(got, []string{"100.96.0.5"}) {
+		t.Fatal(got)
+	}
+}
+
 func TestProfile(t *testing.T) {
 	c := Client{IP: "100.96.0.5", Name: "bardzo-dlugi-laptop", User: "anna", Keepalive: 25}
 	h := Host{ID: 7, Name: "frankfurt-nad-menem", PubKey: testKey, Endpoint: "203.0.113.5:51820"}

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -370,26 +369,17 @@ func (a *Agent) trackOnce() error {
 	if moved {
 		go a.gossip()
 	}
-	if len(now) == 0 {
-		return nil // bez interfejsu nie ma też jego tras
-	}
-	out, err := run("ip", "-j", "-4", "route", "show", "dev", clientDev, "proto", strconv.Itoa(clientProto))
+	table, err := os.ReadFile("/proc/net/route")
 	if err != nil {
 		return err
 	}
-	var have []struct{ Dst string }
-	if strings.TrimSpace(out) != "" {
-		if err := json.Unmarshal([]byte(out), &have); err != nil {
-			return err
-		}
-	}
 	var errs []error
-	for _, r := range have {
-		if want[r.Dst] {
-			delete(want, r.Dst)
+	for _, ip := range clientRoutes(string(table)) {
+		if want[ip] {
+			delete(want, ip)
 			continue
 		}
-		_, err := run("ip", "route", "del", r.Dst+"/32", "dev", clientDev, "proto", strconv.Itoa(clientProto))
+		_, err := run("ip", "route", "del", ip+"/32", "dev", clientDev)
 		errs = append(errs, err)
 	}
 	for ip := range want {
@@ -400,6 +390,21 @@ func (a *Agent) trackOnce() error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// clientRoutes wybiera z /proc/net/route trasy klientów; adres jest tam liczbą szesnastkową od końca.
+func clientRoutes(table string) []string {
+	var out []string
+	for line := range strings.Lines(table) {
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != clientDev {
+			continue
+		}
+		if v, err := strconv.ParseUint(f[1], 16, 32); err == nil {
+			out = append(out, netip.AddrFrom4([4]byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)}).String())
+		}
+	}
+	return out
 }
 
 // --- profile

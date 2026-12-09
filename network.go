@@ -65,14 +65,14 @@ func genKey() (priv, pub string, err error) {
 
 func linkExists(name string) bool { _, err := os.Stat("/sys/class/net/" + name); return err == nil }
 
-// ready mówi, czy interfejs jest włączony i ma ten adres.
+// ready mówi, czy interfejs jest włączony i ma ten adres; pusty addr pomija adres.
 func ready(dev, addr string) bool {
 	i, err := net.InterfaceByName(dev)
 	if err != nil || i.Flags&net.FlagUp == 0 {
 		return false
 	}
 	addrs, _ := i.Addrs()
-	return slices.ContainsFunc(addrs, func(a net.Addr) bool { return a.String() == addr })
+	return addr == "" || slices.ContainsFunc(addrs, func(a net.Addr) bool { return a.String() == addr })
 }
 
 func sysctl(key, val string) error {

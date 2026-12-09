@@ -258,7 +258,7 @@ func ensureClients(l Local, st State) error {
 			return err
 		}
 	}
-	if port, _ := run("wg", "show", clientDev, "listen-port"); strings.TrimSpace(port) != strconv.Itoa(clientPort) {
+	if !ready(clientDev, "") { // włączamy go na końcu, więc włączony jest już skonfigurowany
 		if _, err := runIn(5*time.Second, l.PrivateKey+"\n", "wg", "set", clientDev, "listen-port", strconv.Itoa(clientPort), "private-key", "/dev/stdin"); err != nil {
 			return err
 		}

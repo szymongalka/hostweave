@@ -270,15 +270,15 @@ func (a *Agent) call(addr, path string, in, out any) error {
 
 func (a *Agent) gossip() {
 	s := a.snapshot()
-	peers, _ := wgPeers("wg0")
+	self, known := s.Status[a.local.ID]
 	var wg sync.WaitGroup
 	for _, h := range s.State.active() {
 		if h.ID == a.local.ID {
 			continue
 		}
-		addr := hostIP(h.ID) // droga przez inny host
-		if peers[h.PubKey].fresh() {
-			addr = underlayIP(h.ID)
+		addr := underlayIP(h.ID)
+		if _, direct := self.Endpoints[h.ID]; known && !direct {
+			addr = hostIP(h.ID) // droga przez inny host
 		}
 		wg.Go(func() {
 			var r Snapshot

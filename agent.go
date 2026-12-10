@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -251,11 +252,12 @@ var meshHTTP = &http.Client{Timeout: 5 * time.Second}
 
 func (a *Agent) call(addr, path string, in, out any) error {
 	b, _ := json.Marshal(in)
-	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, apiPort, path), bytes.NewReader(b))
+	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, apiPort, path), bytes.NewReader(pack(b)))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", a.local.Secret)
+	req.Header.Set("Content-Encoding", "gzip")
 	resp, err := meshHTTP.Do(req)
 	if err != nil {
 		return err
@@ -266,6 +268,14 @@ func (a *Agent) call(addr, path string, in, out any) error {
 		return errors.New(strings.TrimSpace(string(msg)))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func pack(b []byte) []byte {
+	var out bytes.Buffer
+	z := gzip.NewWriter(&out)
+	_, _ = z.Write(b)
+	_ = z.Close()
+	return out.Bytes()
 }
 
 func (a *Agent) gossip() {
@@ -541,8 +551,18 @@ func reply(w http.ResponseWriter, v any, err error) {
 }
 
 func decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
+	const limit = 64 << 20 // także po rozpakowaniu
 	var v T
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&v); err != nil {
+	body := http.MaxBytesReader(w, r.Body, limit)
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		z, err := gzip.NewReader(body)
+		if err != nil {
+			http.Error(w, "nieprawidłowe dane", http.StatusBadRequest)
+			return v, false
+		}
+		body = http.MaxBytesReader(w, z, limit)
+	}
+	if err := json.NewDecoder(body).Decode(&v); err != nil {
 		http.Error(w, "nieprawidłowe dane", http.StatusBadRequest)
 		return v, false
 	}
@@ -595,7 +615,9 @@ func (a *Agent) serve() error {
 	mesh.HandleFunc("POST /sync", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) {
 		if s, ok := decode[Snapshot](w, r); ok {
 			a.absorb(s)
-			reply(w, a.snapshot(), nil)
+			b, _ := json.Marshal(a.snapshot())
+			w.Header().Set("Content-Encoding", "gzip") // klient HTTP w Go rozpakowuje sam
+			_, _ = w.Write(pack(b))
 		}
 	}))
 	mesh.HandleFunc("POST /move", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) {

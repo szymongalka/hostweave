@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"math/rand/v2"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 )
@@ -48,6 +50,20 @@ func TestAlloc(t *testing.T) {
 		if poolOf(ip) != "" {
 			t.Fatal(ip, "nie powinien być w puli")
 		}
+	}
+}
+
+func TestDecodePacked(t *testing.T) {
+	try := func(body []byte) (string, bool) {
+		r := httptest.NewRequest("POST", "/sync", bytes.NewReader(body))
+		r.Header.Set("Content-Encoding", "gzip")
+		return decode[string](httptest.NewRecorder(), r)
+	}
+	if s, ok := try(pack([]byte(`"abc"`))); !ok || s != "abc" {
+		t.Fatal(s, ok)
+	}
+	if _, ok := try([]byte(`"abc"`)); ok {
+		t.Fatal("przyjęto dane, które nie są skompresowane")
 	}
 }
 

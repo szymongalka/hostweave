@@ -422,32 +422,6 @@ func (a *Access) dropHost(id int) {
 	a.Updated = stamp(a.Updated + 1)
 }
 
-// clientRules to jedyne miejsce, które decyduje o prawach klientów: host, z którym są połączeni.
-// Adres źródłowy jest pewny, bo WireGuard wiąże go z kluczem.
-func clientRules(st State, p Policy) string {
-	var b strings.Builder
-	b.WriteString("    ct state related accept\n    ct state established ct direction reply accept\n")
-	if dns := st.Settings.DNS; len(dns) > 0 {
-		fmt.Fprintf(&b, "    ip daddr { %s } meta l4proto { tcp, udp } th dport 53 accept\n", strings.Join(dns, ", "))
-	}
-	ips := map[string][]string{}
-	for _, c := range st.clientList() {
-		if !c.Disabled {
-			ips[c.User] = append(ips[c.User], c.IP)
-		}
-	}
-	for _, u := range slices.Sorted(maps.Keys(ips)) {
-		slices.Sort(ips[u])
-		for _, s := range p.allowed(u) {
-			if t, err := parseTarget(s); err == nil {
-				fmt.Fprintf(&b, "    ip saddr { %s } %s accept\n", strings.Join(ips[u], ", "), t.nft())
-			}
-		}
-	}
-	b.WriteString("    drop\n")
-	return b.String()
-}
-
 // --- polecenia
 
 func (v View) policy() Policy {

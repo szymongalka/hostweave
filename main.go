@@ -189,7 +189,7 @@ func finish(l Local, st State) error {
 		return err
 	}
 	if err := installServices(); err != nil {
-		return err
+		return fmt.Errorf("host należy już do sieci, ale usługi nie ruszyły: %w\nUsuń przyczynę i wykonaj: systemctl restart hostweave-net bird hostweave", err)
 	}
 	fmt.Printf("Gotowe. Ten host to %s (%s).\n", st.Hosts[l.ID].Name, hostIP(l.ID))
 	return nil
@@ -220,7 +220,7 @@ func cmdJoin(token, name, endpoint string) (err error) {
 			_, _ = run("ip", "link", "del", "wg0")
 		}
 	}()
-	if err = ensureWG(t.ID, t.Key); err != nil {
+	if err = ensureWG(t.ID, t.Key); err != nil { // tworzy wg0
 		return err
 	}
 	if err = ensurePeer(t.Inviter, t.InviterKey, t.Endpoint, wgPeer{}); err != nil {
@@ -228,7 +228,11 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	}
 	var r joinResp
 	tmp := &Agent{}
-	for range 6 {
+	for i := range 8 {
+		// Gdy zapraszający nas przyjął, ale odpowiedź zginęła, zna już tylko docelowy klucz.
+		if err = ensureWG(t.ID, []string{t.Key, priv}[i%2]); err != nil {
+			return err
+		}
 		if err = tmp.call(underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
 			break
 		}

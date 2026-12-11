@@ -31,6 +31,7 @@ type Lease struct {
 	IP, Key, Name, Project string
 	Host                   int
 	Created, Updated       int64
+	Over                   int64 // wersja usuniętego wpisu, który ta rezerwacja zastąpiła
 	Deleted                bool
 }
 
@@ -131,8 +132,23 @@ func newer[T any](a, b T, aUpdated, bUpdated int64) T {
 }
 
 // mergeLease jest przemienne. Przy sporze dwóch instancji wygrywa starsza rezerwacja.
+// mergeHost nie pozwala wrócić usuniętemu hostowi, który o usunięciu jeszcze nie wie.
+func mergeHost(a, b Host) Host {
+	if a.PubKey == b.PubKey && a.Deleted != b.Deleted {
+		if a.Deleted {
+			return a
+		}
+		return b
+	}
+	return newer(a, b, a.Updated, b.Updated)
+}
+
 func mergeLease(a, b Lease) Lease {
 	switch {
+	case a.Over >= b.Updated && a.Over > 0:
+		return a
+	case b.Over >= a.Updated && b.Over > 0:
+		return b
 	case a.Key == b.Key || (a.Deleted && b.Deleted):
 		return newer(a, b, a.Updated, b.Updated)
 	case b.Deleted:
@@ -149,7 +165,7 @@ func (s *State) merge(o State) {
 			continue
 		}
 		if cur, ok := s.Hosts[id]; ok {
-			h = newer(cur, h, cur.Updated, h.Updated)
+			h = mergeHost(cur, h)
 		}
 		s.Hosts[id] = h
 	}

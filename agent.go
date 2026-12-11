@@ -98,8 +98,10 @@ func (a *Agent) save() {
 	}
 	if err := writeJSON("state.json", a.state); err != nil {
 		log.Print("zapis stanu: ", err)
+		a.errs["zapis"] = "zapis stanu, zmiany nie przetrwają restartu: " + err.Error()
 		return
 	}
+	delete(a.errs, "zapis")
 	a.saved = string(b)
 }
 
@@ -183,9 +185,9 @@ func (a *Agent) addresses() []Instance {
 				continue
 			}
 			if !had || l.Host != self || l.Name != insts[i].Name || l.Project != insts[i].Project {
-				nl := Lease{IP: ip, Key: n.MAC, Name: insts[i].Name, Project: insts[i].Project, Host: self, Created: l.Created, Updated: stamp(l.Updated)}
+				nl := Lease{IP: ip, Key: n.MAC, Name: insts[i].Name, Project: insts[i].Project, Host: self, Created: l.Created, Over: l.Over, Updated: stamp(l.Updated)}
 				if !had {
-					nl.Created = nl.Updated
+					nl.Created, nl.Over = nl.Updated, l.Updated
 				}
 				a.state.Leases[ip] = nl
 			}
@@ -384,6 +386,9 @@ func (a *Agent) join(id int, r joinReq) (joinResp, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	h := a.state.Hosts[id]
+	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey { // nasza pierwsza odpowiedź nie dotarła
+		return joinResp{a.local.Secret, Snapshot{a.state.clone(), nil}}, nil
+	}
 	if !h.Pending || h.Deleted || h.Inviter != a.local.ID || time.Now().Unix() > h.Expires {
 		return joinResp{}, errors.New("zaproszenie jest nieważne lub zostało już użyte")
 	}
@@ -696,6 +701,14 @@ func (a *Agent) serve() error {
 	loc.HandleFunc("POST /remove", handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
 	loc.HandleFunc("POST /dns", handle(func(s Settings) (bool, error) { return true, a.setDNS(s) }))
 	loc.HandleFunc("POST /endpoint", handle(func(s string) (bool, error) { return true, a.setEndpoint(s) }))
+	for _, ip := range []string{underlayIP(a.local.ID), hostIP(a.local.ID)} {
+		tl, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", ip, apiPort))
+		if err != nil {
+			return err
+		}
+		go func() { log.Fatal(newServer(mesh).Serve(tl)) }()
+	}
+	// Gniazdo na końcu: drugi agent odpada wyżej na zajętym porcie i nie zabierze go pierwszemu.
 	_ = os.Remove(socketPath)
 	old := syscall.Umask(0o177) // gniazdo od początku tylko dla roota
 	ul, err := net.Listen("unix", socketPath)
@@ -704,13 +717,6 @@ func (a *Agent) serve() error {
 		return err
 	}
 	go func() { log.Fatal(newServer(loc).Serve(ul)) }()
-	for _, ip := range []string{underlayIP(a.local.ID), hostIP(a.local.ID)} {
-		tl, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", ip, apiPort))
-		if err != nil {
-			return err
-		}
-		go func() { log.Fatal(newServer(mesh).Serve(tl)) }()
-	}
 	return nil
 }
 

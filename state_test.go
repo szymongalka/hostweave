@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestMergeLeaseCommutative(t *testing.T) {
@@ -95,5 +96,44 @@ func TestNews(t *testing.T) {
 	a.toldAt = a.toldAt.Add(-heartbeat)
 	if !a.news() {
 		t.Fatal("brak znaku życia")
+	}
+}
+
+func TestRemovedHostStaysRemoved(t *testing.T) {
+	live := Host{ID: 2, PubKey: testKey, Endpoint: "203.0.113.9:51820", Updated: 90}
+	gone := Host{ID: 2, PubKey: testKey, Deleted: true, Updated: 50}
+	if !mergeHost(live, gone).Deleted || !mergeHost(gone, live).Deleted {
+		t.Fatal("usunięty host wrócił")
+	}
+}
+
+// Nowa instancja przejmuje adres usuniętej; host, który przespał usunięcie, nie może tego odwrócić.
+func TestLeaseReuseAnyOrder(t *testing.T) {
+	old := Lease{IP: "100.80.0.5", Key: "a", Created: 10, Updated: 10}
+	gone := old
+	gone.Deleted, gone.Updated = true, 50
+	next := Lease{IP: "100.80.0.5", Key: "b", Created: 60, Updated: 60, Over: 50}
+	for _, o := range [][3]Lease{{old, gone, next}, {gone, next, old}, {next, old, gone}} {
+		if got := mergeLease(mergeLease(o[0], o[1]), o[2]); got != next {
+			t.Fatalf("%+v", got)
+		}
+		if got := mergeLease(o[0], mergeLease(o[1], o[2])); got != next {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
+func TestJoinRetry(t *testing.T) {
+	a := testAgent(t)
+	_, temp, _ := genKey()
+	_, pub, _ := genKey()
+	a.state.Hosts[2] = Host{ID: 2, PubKey: temp, Pending: true, Inviter: 1, Expires: time.Now().Add(time.Hour).Unix()}
+	for range 2 {
+		if _, err := a.join(2, joinReq{Name: "krk", PubKey: pub}); err != nil {
+			t.Fatal("ponowienie po zgubionej odpowiedzi:", err)
+		}
+	}
+	if _, err := a.join(2, joinReq{Name: "krk", PubKey: temp}); err == nil {
+		t.Fatal("zaproszenie użyte drugi raz")
 	}
 }

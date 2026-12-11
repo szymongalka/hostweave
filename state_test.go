@@ -77,3 +77,23 @@ func TestToken(t *testing.T) {
 		t.Fatal("przyjęto zepsuty token")
 	}
 }
+
+func TestNews(t *testing.T) {
+	a := testAgent(t)
+	a.status[1] = Status{Seq: 1}
+	if !a.news() || a.news() {
+		t.Fatal("bez zmian wysyłamy raz")
+	}
+	a.status[1] = Status{Seq: 2, Clients: map[string]ClientStat{"100.96.0.5": {Rx: 5}}}
+	if a.news() {
+		t.Fatal("licznik klienta nie jest zmianą")
+	}
+	a.status[1] = Status{Seq: 3, Policy: 7}
+	if !a.news() {
+		t.Fatal("wdrożenie polityki trzeba zgłosić od razu")
+	}
+	a.toldAt = a.toldAt.Add(-heartbeat)
+	if !a.news() {
+		t.Fatal("brak znaku życia")
+	}
+}

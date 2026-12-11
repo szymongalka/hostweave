@@ -93,7 +93,8 @@ func TestConfirmNeedsReachableHosts(t *testing.T) {
 	a.state.Hosts[2] = Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
 	mustPolicy(t, a, policyReq{Action: "lock", Host: 2})
 	applied(a)
-	a.seen[2] = time.Now().Add(-20 * time.Second)
+	a.state.Access.Since -= int64(time.Minute)
+	a.seen[2] = time.Now().Add(-40 * time.Second)
 	if _, err := a.policy(policyReq{Action: "confirm"}); err == nil {
 		t.Fatal("zatwierdzono, choć host zamilkł")
 	}

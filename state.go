@@ -87,6 +87,8 @@ const (
 	phoneKeepalive = 25
 	netMain        = "net0"
 	netPub         = "pub0"
+	heartbeat      = 12 * time.Second // znak życia, gdy nic się nie zmienia
+	silence        = 30 * time.Second // po tym czasie host uznajemy za niedostępny
 	tombstoneTTL   = 30 * 24 * time.Hour
 )
 

@@ -382,8 +382,8 @@ func (a *Agent) allApplied(acc Access, now time.Time) error {
 		if seen.IsZero() { // po restarcie agenta nie wiemy, kto milczał już wcześniej
 			seen = a.started
 		}
-		if h.ID != a.local.ID && now.Sub(seen) > 15*time.Second {
-			if seen.After(start.Add(-30 * time.Second)) {
+		if h.ID != a.local.ID && now.Sub(seen) > silence {
+			if seen.After(start.Add(-silence)) {
 				return fmt.Errorf("host %s przestał odpowiadać po zmianie; poczekaj, aż wróci, albo pozwól jej się cofnąć", h.Name)
 			}
 			continue // był niedostępny już wcześniej

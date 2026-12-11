@@ -278,7 +278,7 @@ func (v View) pathText(id int) string {
 	}
 }
 
-func (v View) stale(id int) bool { age, ok := v.Age[id]; return !ok || age > 30 }
+func (v View) stale(id int) bool { age, ok := v.Age[id]; return !ok || age > int(silence.Seconds()) }
 
 func newTable() *tabwriter.Writer { return tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0) }
 

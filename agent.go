@@ -36,6 +36,8 @@ type Agent struct {
 	errs    map[string]string
 	saved   string
 	started time.Time
+	told    string // co ostatnio wysłano pozostałym hostom
+	toldAt  time.Time
 	applied int64 // wdrożona wersja konfiguracji dostępu
 	netMu   sync.Mutex
 	kick    chan struct{}
@@ -111,6 +113,7 @@ func (a *Agent) snapshot() Snapshot {
 func (a *Agent) absorb(s Snapshot) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	old := a.saved
 	a.state.merge(s.State)
 	for id, st := range s.Status {
 		if id != a.local.ID && st.Seq > a.status[id].Seq {
@@ -119,6 +122,9 @@ func (a *Agent) absorb(s Snapshot) {
 		}
 	}
 	a.save()
+	if a.saved != old {
+		a.poke() // cudzą zmianę wdrażamy od razu
+	}
 }
 
 func (a *Agent) network() {
@@ -128,7 +134,10 @@ func (a *Agent) network() {
 	s := a.snapshot()
 	a.setErr("sieć", ensureNetwork(a.local, s.State, s.Status))
 	a.mu.Lock()
-	a.applied = lastPolicy
+	if a.applied != lastPolicy {
+		a.applied = lastPolicy
+		a.poke() // pozostałe hosty czekają na to przy zatwierdzaniu
+	}
 	a.mu.Unlock()
 }
 
@@ -300,6 +309,21 @@ func (a *Agent) gossip() {
 	wg.Wait()
 }
 
+// news mówi, czy pozostałe hosty mają się o czymś dowiedzieć już teraz.
+func (a *Agent) news() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.status[a.local.ID]
+	st.Seq, st.Clients = 0, nil // zmieniają się bez przerwy, a przejście klienta zgłasza trackOnce
+	b, _ := json.Marshal(st)
+	now := a.saved + string(b)
+	if now == a.told && time.Since(a.toldAt) < heartbeat {
+		return false
+	}
+	a.told, a.toldAt = now, time.Now()
+	return true
+}
+
 func (a *Agent) poke() {
 	select {
 	case a.kick <- struct{}{}:
@@ -318,7 +342,9 @@ func (a *Agent) run() error {
 	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
 	for {
 		a.publish(a.addresses())
-		a.gossip()
+		if a.news() {
+			a.gossip()
+		}
 		a.network()
 		select {
 		case <-tick.C:

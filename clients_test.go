@@ -5,6 +5,7 @@ package main
 import (
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -118,7 +119,7 @@ func TestClientRoutes(t *testing.T) {
 func TestProfile(t *testing.T) {
 	c := Client{IP: "100.96.0.5", Name: "bardzo-dlugi-laptop", User: "anna", Keepalive: 25}
 	h := Host{ID: 7, Name: "frankfurt-nad-menem", PubKey: testKey, Endpoint: "203.0.113.5:51820"}
-	if n := strings.TrimSuffix(profileName(c, h), ".conf"); len(n) > 15 {
+	if n := strings.TrimSuffix(filepath.Base(profilePath(c, h)), ".conf"); len(n) > 15 {
 		t.Fatal(n)
 	}
 	plain := clientConfig(c, h, Settings{Search: []string{"app.example.com"}}, testKey)

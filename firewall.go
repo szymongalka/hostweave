@@ -199,7 +199,7 @@ func firewallRules(id int, st State, p Policy, nic string, private bool) string 
 	}
 	wan, nat, direct := "", "", ""
 	if nic != "" {
-		wan = fmt.Sprintf("    iifname %s oifname { \"net0\", \"pub0\", \"%s\" } drop\n    ip saddr %s oifname %s drop\n", nic, clientDev, targets["clients"], nic)
+		wan = fmt.Sprintf("    ip saddr %s oifname %s drop\n", targets["clients"], nic)
 		if p.locked(id) { // porty przekazane do kontenerów i VM; ruch wewnątrz mostka zostaje
 			wan += fmt.Sprintf("    iifname %[1]s oifname != %[1]s drop\n", nic)
 		}
@@ -260,17 +260,20 @@ func ensureFirewall(id int, st State) error {
 	}
 	p, ver := st.Access.at(time.Now())
 	rules := firewallRules(id, st, p, nicSet(lastNICs), behindNAT(lastNICs))
-	if rules == lastRules {
-		if _, err := run("nft", "list", "chain", "inet", "hostweave", "input"); err == nil {
-			lastPolicy = ver
-			return nil
-		}
+	_, err := run("nft", "list", "chain", "inet", "hostweave", "input")
+	loaded := err == nil
+	if loaded && rules == lastRules {
+		lastPolicy = ver
+		return nil
 	}
 	lastRules, lastPolicy = "", -1
-	if _, err := runIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
-		return err
+	blind := p.locked(id) && len(lastNICs) == 0
+	if !blind || !loaded { // reguły sprzed restartu agenta są lepsze niż zapora bez karty
+		if _, err := runIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
+			return err
+		}
 	}
-	if p.locked(id) && len(lastNICs) == 0 {
+	if blind {
 		return errors.New("zapora czeka na trasę domyślną, bo nie wiadomo, która karta prowadzi do internetu")
 	}
 	lastRules, lastPolicy = rules, ver
@@ -350,13 +353,16 @@ func cmdFirewall(args []string, host, from, note string) error {
 	}
 	switch args[0] {
 	case "on", "off":
+		if len(args) == 2 && host == "" {
+			host = args[1]
+		} else if len(args) > 1 {
+			return errors.New(firewallUsage)
+		}
 		id := v.Self
-		if len(args) == 2 {
-			if id, err = v.hostByName(args[1]); err != nil {
+		if host != "" {
+			if id, err = v.hostByName(host); err != nil {
 				return err
 			}
-		} else if len(args) > 2 {
-			return errors.New(firewallUsage)
 		}
 		name := v.State.Hosts[id].Name
 		if args[0] == "on" {

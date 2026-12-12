@@ -13,7 +13,7 @@
 
 Skopiuj `dist/hostweave` na każdy host do `/usr/local/bin/hostweave`.
 
-Pierwszy host musi mieć publiczny adres i otwarty port UDP 51820:
+Pierwszy host musi mieć publiczny adres i otwarte porty UDP 51820 (hosty) i 51821 (klienci):
 
     hostweave init --name waw --endpoint 203.0.113.5
     hostweave invite
@@ -39,6 +39,7 @@ Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
     hostweave client add laptop --user anna
     hostweave client add telefon --user anna --phone --qr
 
+Profile trafiają do katalogu `użytkownik/urządzenie`, po jednym pliku na host.
 Klient ma jeden stały adres i osobny profil dla każdego hosta publicznego (UDP 51821).
 Włączaj jeden profil naraz; trasa przechodzi na host, z którym klient połączył się ostatnio.
 Klucz prywatny jest tylko w profilu. Po jego utracie wykonaj `hostweave client rekey anna/laptop`.
@@ -85,6 +86,14 @@ Hosty muszą mieć zsynchronizowany zegar (NTP): host spieszący się o ponad 2 
 
 Wyłączenie i usunięcie klienta oraz zmiana adresu hosta działają od razu i same się nie cofają.
 Gdy dwie rozłączone części sieci zmienią dostęp niezależnie, po połączeniu obowiązuje nowsza konfiguracja.
+
+## Budowanie
+
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -o dist/hostweave .
+    go test -race .
+
+Katalog `web/` to makieta panelu na przykładowych danych, jeszcze bez połączenia z agentem:
+`cd web && npm ci && npm run dev`.
 
 ## Pliki
 

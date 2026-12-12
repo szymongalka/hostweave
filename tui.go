@@ -446,7 +446,7 @@ func (m model) clientKey(k string) (tea.Model, tea.Cmd) {
 		m.confirm("Wydać nowy klucz klientowi "+c.label()+"?", "Dotychczasowe profile tego urządzenia od razu przestaną działać.", "wydaj",
 			issue("Wydano nowy klucz klientowi "+c.label(), clientReq{Action: "rekey", IP: c.IP}, hosts))
 	case "x":
-		m.confirm("Usunąć klienta "+c.label()+"?", "Urządzenie straci dostęp do sieci, a adres "+c.IP+" zostanie zwolniony.", "usuń",
+		m.confirm("Usunąć klienta "+c.label()+"?", "Urządzenie straci dostęp do sieci, a adres "+c.IP+" pozostanie zablokowany.", "usuń",
 			do("Usunięto klienta "+c.label(), "/client", clientReq{Action: "remove", IP: c.IP}))
 	}
 	return m, nil
@@ -810,7 +810,7 @@ func (p *profile) press(k string, s Settings) {
 		for len(p.unsaved) > 0 { // po usunięciu przeszkody zapis rusza od brakującego pliku
 			files, err := writeProfiles("", p.client, p.unsaved[:1], s, p.key)
 			if errors.Is(err, os.ErrExist) {
-				p.err = "Plik " + profileName(p.client, p.unsaved[0]) + " już istnieje. Usuń go lub przenieś i naciśnij s."
+				p.err = "Plik " + profilePath(p.client, p.unsaved[0]) + " już istnieje. Usuń go lub przenieś i naciśnij s."
 				return
 			} else if err != nil {
 				p.err = "Nie zapisano profilu: " + err.Error()
@@ -842,7 +842,7 @@ func (m model) profileView() string {
 		status = append(status, sWarn.Render(cell("Nie wszystkie profile zapisano. Enter jeszcze raz zamknie ekran.", m.w-2)))
 	}
 	if left := m.v.trialLeft(); left > 0 {
-		status = append(status, sTrial.Render(cell(fmt.Sprintf("Zmiana dostępu cofnie się za %d s. Zamknij ekran, aby ją zatwierdzić.", left), m.w-2)))
+		status = append(status, sTrial.Render(cell(fmt.Sprintf("Zmiana dostępu cofnie się za %d s. Zamknij ekran i naciśnij p.", left), m.w-2)))
 	}
 	head := []string{
 		sTitle.Render(cell("Profil "+p.client.label()+"  "+p.client.IP, m.w-2)),

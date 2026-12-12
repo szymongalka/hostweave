@@ -137,3 +137,39 @@ func TestJoinRetry(t *testing.T) {
 		t.Fatal("zaproszenie użyte drugi raz")
 	}
 }
+
+func TestInvitesFromTwoHosts(t *testing.T) {
+	s := newState()
+	for id := 1; id <= 3; id++ {
+		s.Hosts[id] = Host{ID: id, Endpoint: "203.0.113.5:51820"}
+	}
+	a, _ := s.freeID(1)
+	b, _ := s.freeID(2)
+	if a != 4 || b != 5 {
+		t.Fatal(a, b)
+	}
+}
+
+func TestLastPublicHostStays(t *testing.T) {
+	a := testAgent(t)
+	a.local.ID = 2
+	a.state.Hosts[2] = Host{ID: 2, Name: "dom", PubKey: testKey}
+	if a.removeHost(1) == nil || a.state.Hosts[1].Deleted {
+		t.Fatal("usunięto jedyny host publiczny")
+	}
+}
+
+// Po restarcie agenta klient, który przeszedł na nas ze śpieszącego się hosta, zostaje u nas.
+func TestClaimSurvivesRestart(t *testing.T) {
+	const ip = "100.96.0.5"
+	a := testAgent(t)
+	a.seen = map[int]time.Time{}
+	a.absorb(Snapshot{newState(), map[int]Status{
+		1: {Seq: 5, Clients: map[string]ClientStat{ip: {Claim: 901, Handshake: 100}}},
+		2: {Seq: 5, Clients: map[string]ClientStat{ip: {Claim: 900, Handshake: 900}}},
+	}})
+	observe(1, a.clients, map[string]ClientStat{ip: {Handshake: 100}}, a.status)
+	if a.clients[ip].Claim != 901 {
+		t.Fatal(a.clients[ip])
+	}
+}

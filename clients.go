@@ -53,9 +53,10 @@ const (
 )
 
 var (
-	labelRE     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
-	domainRE    = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
-	errNoClient = errors.New("nie ma takiego klienta")
+	labelRE       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+	domainRE      = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
+	errLastPublic = errors.New("to jedyny host publiczny; bez niego sieć się rozpadnie")
+	errNoClient   = errors.New("nie ma takiego klienta")
 )
 
 func (c Client) label() string { return c.User + "/" + c.Name }
@@ -143,6 +144,9 @@ func (a *Agent) client(r clientReq) (Client, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var c Client
+	if (r.Action == "add" || r.Action == "rekey") && len(a.state.publicHosts()) == 0 {
+		return c, errors.New("brak hosta publicznego, z którym klient mógłby się połączyć")
+	}
 	if r.Action == "add" {
 		for _, o := range a.state.clientList() {
 			if o.Name == r.Name && o.User == r.User {
@@ -235,7 +239,7 @@ func (a *Agent) setEndpoint(s string) error {
 	defer a.mu.Unlock()
 	h := a.state.Hosts[a.local.ID]
 	if ep == "" && len(a.state.publicHosts()) == 1 && h.Endpoint != "" {
-		return errors.New("to jedyny host publiczny; bez niego sieć się rozpadnie")
+		return errLastPublic
 	}
 	h.Endpoint, h.Updated = ep, stamp(h.Updated)
 	a.state.Hosts[h.ID] = h
@@ -246,7 +250,7 @@ func (a *Agent) setEndpoint(s string) error {
 
 // ensureClients utrzymuje interfejs klientów na hoście publicznym.
 func ensureClients(l Local, st State) error {
-	if st.Hosts[l.ID].Endpoint == "" {
+	if h := st.Hosts[l.ID]; h.Endpoint == "" || h.Deleted {
 		if linkExists(clientDev) {
 			_, err := run("ip", "link", "del", clientDev)
 			return err
@@ -428,19 +432,22 @@ PersistentKeepalive = %d
 `, priv, c.IP, innerMTU, dns, h.PubKey, netip.AddrPortFrom(host, clientPort), c.Keepalive)
 }
 
-// profileName mieści się w 15 znakach, bo tyle może mieć nazwa interfejsu w Linuksie.
-func profileName(c Client, h Host) string {
+// profilePath nazywa plik od hosta, bo na urządzeniu to nazwa połączenia; w Linuksie ma do 15 znaków.
+func profilePath(c Client, h Host) string {
 	host := strings.ToLower(h.Name)
-	if len(host) > 8 {
+	if len(host) > 15 {
 		host = fmt.Sprintf("h%d", h.ID)
 	}
-	return c.Name[:min(len(c.Name), 14-len(host))] + "-" + host + ".conf"
+	return filepath.Join(c.User, c.Name, host+".conf")
 }
 
 func writeProfiles(dir string, c Client, hosts []Host, s Settings, priv string) ([]string, error) {
 	var out []string
 	for _, h := range hosts {
-		p := filepath.Join(dir, profileName(c, h))
+		p := filepath.Join(dir, profilePath(c, h))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return out, err
+		}
 		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // nie nadpisujemy cudzych plików
 		if err != nil {
 			return out, err
@@ -588,12 +595,12 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 	}
 	hosts := v.State.publicHosts()
 	if !asQR { // sprawdzamy przed wydaniem klucza, żeby go nie stracić
-		dev := Client{Name: args[1]}
+		dev := Client{Name: args[1], User: user}
 		if req.Action == "rekey" {
 			dev = v.State.Clients[req.IP]
 		}
 		for _, h := range hosts {
-			p := filepath.Join(out, profileName(dev, h))
+			p := filepath.Join(out, profilePath(dev, h))
 			if _, err := os.Stat(p); err == nil {
 				return fmt.Errorf("plik %s już istnieje; usuń go albo podaj inny katalog: --out", p)
 			}

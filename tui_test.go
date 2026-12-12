@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -317,7 +318,10 @@ func TestTUIProfile(t *testing.T) {
 	if press(m, "enter").mode != "profile" || press(m, "enter", "enter").profile.key != "" {
 		t.Fatal("zamknięcie bez zapisu wymaga drugiego enter i czyści klucz")
 	}
-	second := profileName(m.profile.client, m.profile.hosts[1])
+	second := profilePath(m.profile.client, m.profile.hosts[1])
+	if err := os.MkdirAll(filepath.Dir(second), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(second, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

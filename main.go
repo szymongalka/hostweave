@@ -406,10 +406,14 @@ func cmdMove(name, host, project string) error {
 			}
 			continue
 		}
+		if misses++; misses > 45 {
+			return errors.New("host przerwał przenoszenie; sprawdź hostweave status i stan instancji w Incusie")
+		}
 		for _, j := range v.Status[found[0].host].Jobs {
 			if j.ID != job.ID {
 				continue
 			}
+			misses = 0
 			if j.Text != last {
 				fmt.Println(j.Text)
 				last = j.Text

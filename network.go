@@ -205,8 +205,10 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 		}
 		dev := fmt.Sprintf("gre-h%d", id)
 		tunnels[dev] = true
-		if !linkExists(dev) {
-			try(run("ip", "link", "add", dev, "type", "gre", "local", underlayIP(l.ID), "remote", underlayIP(id), "ttl", "64"))
+		if !ready(dev, "") { // włączamy na końcu, więc przerwane tworzenie dokończy następny obieg
+			if !linkExists(dev) {
+				try(run("ip", "link", "add", dev, "type", "gre", "local", underlayIP(l.ID), "remote", underlayIP(id), "ttl", "64"))
+			}
 			try(run("ip", "addr", "replace", tunnelIP(l.ID), "peer", tunnelIP(id)+"/32", "dev", dev))
 			try(run("ip", "link", "set", dev, "mtu", strconv.Itoa(innerMTU), "up"))
 		}
@@ -273,6 +275,8 @@ template bgp mesh { strict bind; direct; hold time 9; keepalive time 3; connect 
 	return b.String()
 }
 
+var birdReload bool // nowa konfiguracja czeka na wczytanie przez BIRD
+
 func ensureBird(id int, st State) error {
 	want := birdConfig(id, st)
 	old, _ := os.ReadFile(birdConf)
@@ -296,10 +300,16 @@ func ensureBird(id int, st State) error {
 		if err := os.Rename(next, birdConf); err != nil {
 			return err
 		}
-		if _, err := run("systemctl", "is-active", "--quiet", "bird"); err == nil {
-			_, err = run("birdc", "configure")
+		birdReload = true
+	}
+	if birdReload {
+		if _, err := run("systemctl", "is-active", "--quiet", "bird"); err != nil {
+			return nil // wczyta ją przy starcie
+		}
+		if _, err := run("birdc", "configure"); err != nil {
 			return err
 		}
+		birdReload = false
 	}
 	return nil
 }
@@ -334,8 +344,10 @@ func preflight() error {
 			bad = append(bad, "brak programu "+c)
 		}
 	}
-	if _, err := run("systemctl", "is-active", "--quiet", "frr"); err == nil {
-		bad = append(bad, "działa FRR, który koliduje z BIRD na porcie BGP")
+	_, active := run("systemctl", "is-active", "--quiet", "frr")
+	_, enabled := run("systemctl", "is-enabled", "--quiet", "frr")
+	if active == nil || enabled == nil {
+		bad = append(bad, "jest włączony FRR, który koliduje z BIRD na porcie BGP")
 	}
 	own := []string{"wg0", clientDev, "mesh0", netMain, netPub}
 	if out, err := run("ip", "-j", "-4", "route", "show"); err == nil {
@@ -358,6 +370,12 @@ func preflight() error {
 					bad = append(bad, fmt.Sprintf("trasa %s (%s) koliduje z %s", r.Dst, r.Dev, x))
 				}
 			}
+		}
+	}
+	for name, p := range pools {
+		var cur struct{ Config map[string]string }
+		if incusAPI("GET", "/1.0/networks/"+name, nil, &cur) == nil && cur.Config["ipv4.address"] != p.gateway {
+			bad = append(bad, "Incus ma już inną sieć o nazwie "+name)
 		}
 	}
 	if len(bad) > 0 {

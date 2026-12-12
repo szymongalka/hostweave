@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -221,14 +222,31 @@ func (s *State) active() []Host {
 	return out
 }
 
-func (s *State) freeID() (int, error) {
+// freeID pomija tyle wolnych numerów, ile hostów publicznych jest przed zapraszającym,
+// więc dwa hosty zapraszające w tej samej chwili nie wydadzą tego samego.
+func (s *State) freeID(inviter int) (int, error) {
+	skip := slices.IndexFunc(s.publicHosts(), func(h Host) bool { return h.ID == inviter })
 	for id := 1; id <= maxHosts; id++ {
 		h, ok := s.Hosts[id]
 		if !ok || (h.Pending && time.Now().Unix() > h.Expires+86400) { // dawno wygasłe zaproszenie
+			if skip > 0 {
+				skip--
+				continue
+			}
 			return id, nil
 		}
 	}
 	return 0, fmt.Errorf("brak wolnych numerów hostów")
+}
+
+// leaseOf zwraca adres, który karta już ma w rejestrze.
+func (s *State) leaseOf(key, network string) string {
+	for ip, l := range s.Leases {
+		if l.Key == key && !l.Deleted && poolOf(ip) == network {
+			return ip
+		}
+	}
+	return ""
 }
 
 func (s *State) freeFor(ip, key string) bool {
@@ -311,5 +329,13 @@ func writeFile(path string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync() // bez tego po utracie zasilania mogłaby wrócić stara wersja
 }

@@ -118,6 +118,9 @@ func (a *Agent) absorb(s Snapshot) {
 	old := a.saved
 	a.state.merge(s.State)
 	for id, st := range s.Status {
+		if id == a.local.ID && a.status[id].Seq == 0 { // po restarcie: kto miał u nas klientów
+			maps.Copy(a.clients, st.Clients)
+		}
 		if id != a.local.ID && st.Seq > a.status[id].Seq {
 			a.status[id] = st
 			a.seen[id] = time.Now()
@@ -167,6 +170,9 @@ func (a *Agent) addresses() []Instance {
 			ip := n.IP
 			if ip == "" && n.Current != "" && a.state.freeFor(n.Current, n.MAC) {
 				ip = n.Current
+			}
+			if ip == "" {
+				ip = a.state.leaseOf(n.MAC, n.Network)
 			}
 			if ip == "" || poolOf(ip) != n.Network || !a.state.freeFor(ip, n.MAC) {
 				old := ip
@@ -221,7 +227,7 @@ func (a *Agent) addresses() []Instance {
 
 // holds mówi, czy świeży status hosta wciąż pokazuje kartę o tym MAC. Wymaga a.mu.
 func (a *Agent) holds(host int, mac string) bool {
-	if time.Since(a.seen[host]) > 30*time.Second {
+	if time.Since(a.seen[host]) > silence {
 		return false
 	}
 	for _, in := range a.status[host].Instances {
@@ -339,8 +345,8 @@ func (a *Agent) run() error {
 	if err := a.serve(); err != nil {
 		return err
 	}
-	go a.trackClients()
 	a.gossip() // najpierw poznajemy rezerwacje innych, potem przydzielamy własne
+	go a.trackClients()
 	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
 	for {
 		a.publish(a.addresses())
@@ -363,10 +369,10 @@ func (a *Agent) invite() (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	me := a.state.Hosts[a.local.ID]
-	if me.Endpoint == "" {
+	if me.Endpoint == "" || me.Deleted {
 		return "", errors.New("zaproszenie może wystawić tylko host publiczny")
 	}
-	id, err := a.state.freeID()
+	id, err := a.state.freeID(me.ID)
 	if err != nil {
 		return "", err
 	}
@@ -418,6 +424,9 @@ func (a *Agent) removeHost(id int) error {
 	}
 	if id == a.local.ID {
 		return errors.New("nie można usunąć hosta, na którym działa to polecenie")
+	}
+	if h.Endpoint != "" && len(a.state.publicHosts()) == 1 {
+		return errLastPublic
 	}
 	h.Deleted, h.Updated = true, stamp(h.Updated)
 	a.state.Hosts[id] = h

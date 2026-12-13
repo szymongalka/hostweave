@@ -121,9 +121,9 @@ export const noteError = (s: string) => ([...s.trim()].length > 60 || /[\x00-\x1
 export const sameRule = (a: Omit<Rule, "id">, b: Omit<Rule, "id">) => a.host === b.host && a.proto === b.proto && a.ports === b.ports && a.from === b.from;
 export const sortRules = (l: Rule[]) => [...l].sort((a, b) => a.host - b.host || portRange(a.ports)[0] - portRange(b.ports)[0] || (a.proto + a.from).localeCompare(b.proto + b.from));
 
-export function freeIP(type: Client["type"], clients: Client[]) {
+export function freeIP(type: Client["type"], taken: string[]) {
   const prefix = type === "wewnętrzny" ? "100.96.0." : "100.112.0.";
-  for (let i = 10; ; i++) if (!clients.some((c) => c.ip === prefix + i)) return prefix + i;
+  for (let i = 10; ; i++) if (!taken.includes(prefix + i)) return prefix + i;
 }
 
 // Klucz powstaje w przeglądarce; na serwer pójdzie tylko część publiczna.
@@ -135,10 +135,7 @@ export async function newKeys() {
 }
 
 // Nazwa interfejsu w Linuksie może mieć najwyżej 15 znaków.
-export function profileName(c: Client, h: Host) {
-  const host = h.name.length > 8 ? `h${h.id}` : h.name.toLowerCase();
-  return `${c.name.slice(0, 14 - host.length)}-${host}.conf`;
-}
+export const profileName = (h: Host) => `${h.name.length > 15 ? `h${h.id}` : h.name.toLowerCase()}.conf`;
 
 export const clientConfig = (c: Client, h: Host, dns: Dns, privateKey: string) => `[Interface]
 PrivateKey = ${privateKey}

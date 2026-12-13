@@ -129,10 +129,11 @@ export const App = () => {
         <Route path="*" element={<Navigate to="/pulpit" replace />} />
       </Routes>
       <AppStatus className="status-bar">
-        <span>Makieta, przykładowe dane · Licencja AGPL-3.0</span>
-        <span>
-          Hosty online: {hosts.filter((h) => h.online).length}/{hosts.length} · Zapora włączona: {policy.locked.length}/{hosts.length} · Logowanie: {login}
-        </span>
+        <span>Hosty online: {hosts.filter((h) => h.online).length}/{hosts.length}</span>
+        <span>Zapora włączona: {policy.locked.length}/{hosts.length}</span>
+        <span>Logowanie: {login}</span>
+        <span className="about">Makieta, przykładowe dane</span>
+        <span>Licencja AGPL-3.0</span>
       </AppStatus>
     </Application>
   );

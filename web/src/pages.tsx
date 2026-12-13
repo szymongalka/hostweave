@@ -108,15 +108,17 @@ export const Instances = () => {
   );
 };
 
+const noPublicHost = "Żaden host nie ma adresu publicznego, więc klient nie miałby z czym się połączyć.";
 const keyError = "Ta przeglądarka nie potrafi utworzyć klucza X25519. Zaktualizuj ją albo użyj TUI.";
 
 const NewClient = ({ close, done }: { close: () => void; done: (c: Client, privateKey: string) => void }) => {
-  const { clients, policy } = useStore();
+  const { clients, blockedIPs, policy } = useStore();
   const [user, setUser] = useState("");
   const [name, setName] = useState("");
   const [type, setType] = useState<Client["type"]>("wewnętrzny");
-  const [keepalive, setKeepalive] = useState("25");
+  const [keepalive, setKeepalive] = useState("5");
   const [error, setError] = useState("");
+  const ip = freeIP(type, [...clients.map((c) => c.ip), ...blockedIPs]);
   const taken = clients.some((c) => c.name === name && c.user === user);
   const labelError = (s: string) => (s && !labelRE.test(s) ? labelHelp : undefined);
   const valid = labelRE.test(user) && labelRE.test(name) && !taken;
@@ -125,7 +127,7 @@ const NewClient = ({ close, done }: { close: () => void; done: (c: Client, priva
     if (!valid) return;
     try {
       const keys = await newKeys();
-      done({ user, name, type, ip: freeIP(type, clients), keepalive: +keepalive, publicKey: keys.publicKey, seen: "nigdy", enabled: true }, keys.privateKey);
+      done({ user, name, type, ip, keepalive: +keepalive, publicKey: keys.publicKey, seen: "nigdy", enabled: true }, keys.privateKey);
     } catch {
       setError(keyError);
     }
@@ -137,7 +139,7 @@ const NewClient = ({ close, done }: { close: () => void; done: (c: Client, priva
         <Input label="Użytkownik" type="text" required value={user} onChange={(e) => setUser(e.target.value)} help={labelRE.test(user) && !userGroups(policy, user).length ? `Użytkownik ${user} nie ma grup, więc urządzenie nie będzie miało dostępu. Nadasz je na stronie Dostęp.` : "Właściciel urządzenia. Dostęp wynika z jego grup."} error={labelError(user)} />
         <Input label="Nazwa" type="text" required value={name} onChange={(e) => setName(e.target.value)} error={taken ? `Klient ${user}/${name} już istnieje.` : labelError(name)} />
         <Select label="Typ" value={type} onChange={(e) => setType(e.target.value as Client["type"])} help="Decyduje tylko o puli adresów, nie o dostępie." options={[{ label: "Wewnętrzny", value: "wewnętrzny" }, { label: "Zewnętrzny", value: "zewnętrzny" }]} />
-        <Input label="Adres" type="text" disabled value={freeIP(type, clients)} help="Stały i taki sam na każdym hoście." />
+        <Input label="Adres" type="text" disabled value={ip} help="Stały i taki sam na każdym hoście." />
         <Select label="Urządzenie" value={keepalive} onChange={(e) => setKeepalive(e.target.value)} options={[{ label: "Komputer (keepalive 5 s)", value: "5" }, { label: "Telefon (keepalive 25 s, oszczędza baterię)", value: "25" }]} />
         <Button type="submit" appearance="positive" disabled={!valid}>
           Utwórz klienta
@@ -154,7 +156,7 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
   const [qr, setQr] = useState("");
   const host = locations.find((h) => h.id === id)!;
   const text = clientConfig(client, host, dns, privateKey);
-  const file = profileName(client, host);
+  const file = profileName(host);
   useEffect(() => {
     void QRCode.toDataURL(text, { margin: 1, width: 480 }).then(setQr);
   }, [text]);
@@ -179,7 +181,7 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
 };
 
 export const Clients = () => {
-  const { clients, setClients, policy, hostName, note } = useStore();
+  const { hosts, clients, setClients, removeClient, policy, hostName, note } = useStore();
   const [query, setQuery] = useState("");
   const [ip, setIP] = useState<string>();
   const [adding, setAdding] = useState(false);
@@ -188,6 +190,7 @@ export const Clients = () => {
   const [rekeying, setRekeying] = useState(false);
   const [error, setError] = useState("");
   const picked = clients.find((c) => c.ip === ip);
+  const reachable = hosts.some((h) => h.endpoint);
   const open = (ip?: string, add = false) => {
     setIP(ip);
     setAdding(add);
@@ -221,12 +224,13 @@ export const Clients = () => {
         title="Klienci"
         search={setQuery}
         action={
-          <Button appearance="positive" hasIcon onClick={() => open(undefined, true)}>
+          <Button appearance="positive" hasIcon disabled={!reachable} onClick={() => open(undefined, true)}>
             <Icon name="plus" />
             <span>Dodaj klienta</span>
           </Button>
         }
       >
+        {!reachable && <Notification severity="caution">{noPublicHost}</Notification>}
         <MainTable responsive
           sortable
           headers={head("Nazwa", "Użytkownik", "Dostęp", "Typ", "Adres", "Przez host", "Ostatnio", "Stan")}
@@ -259,11 +263,12 @@ export const Clients = () => {
             >
               {picked.enabled ? "Wyłącz" : "Włącz"}
             </Button>
-            <Button onClick={() => { setError(""); setRekeying(true); }}>Nowy klucz</Button>
+            <Button disabled={!reachable} onClick={() => { setError(""); setRekeying(true); }}>Nowy klucz</Button>
             <Button appearance="negative" onClick={() => setRemoving(true)}>
               Usuń
             </Button>
           </div>
+          {!reachable && <p className="u-text--muted">{noPublicHost}</p>}
           <Details rows={[["Stan", status(picked)], ["Użytkownik", picked.user], ["Dostęp", access(picked)], ["Typ", picked.type], ["Adres", <span className="mono">{picked.ip}</span>], ["Przez host", hostName(picked.via)], ["Ostatnio", picked.seen], ["Keepalive", `${picked.keepalive} s`], ["Klucz publiczny", <span className="mono">{picked.publicKey}</span>]]} />
           <p className="u-text--muted">Konfiguracji nie da się pobrać ponownie, bo serwer nie zna klucza prywatnego. Zgubiony profil zastąpisz, wydając nowy klucz.</p>
         </Aside>
@@ -285,12 +290,12 @@ export const Clients = () => {
         <Modal close={() => setRemoving(false)} title={`Usunąć klienta ${clientLabel(picked)}?`} buttonRow={
           <>
             <Button onClick={() => setRemoving(false)}>Anuluj</Button>
-            <Button appearance="negative" onClick={() => { setClients((l) => l.filter((c) => c !== picked)); setRemoving(false); open(); note(`Usunięto klienta ${clientLabel(picked)}`); }}>
+            <Button appearance="negative" onClick={() => { removeClient(picked); setRemoving(false); open(); }}>
               Usuń klienta
             </Button>
           </>
         }>
-          <p>Urządzenie straci dostęp na wszystkich hostach. Adres {picked.ip} wróci do puli.</p>
+          <p>Urządzenie straci dostęp na wszystkich hostach. Adres {picked.ip} pozostanie zablokowany przez 30 dni, żeby stare urządzenie nie mogło wrócić.</p>
         </Modal>
       )}
     </>
@@ -303,6 +308,7 @@ export const Hosts = () => {
   const [invite, setInvite] = useState(false);
   const [removing, setRemoving] = useState(false);
   const picked = hosts.find((h) => h.id === id);
+  const lastPublic = !!picked?.endpoint && hosts.filter((h) => h.endpoint).length === 1;
   const count = (h: Host) => instances.filter((i) => i.host === h.id).length;
   const online = (h: Host) => <State kind={h.online ? "ok" : "bad"}>{h.online ? "Online" : "Offline"}</State>;
   return (
@@ -325,10 +331,11 @@ export const Hosts = () => {
       {picked && (
         <Aside title={picked.name} close={() => setId(undefined)}>
           <Details rows={[["Stan", online(picked)], ["Rodzaj", picked.kind], ["Adres w sieci", <span className="mono">{hostIP(picked.id)}</span>], ["Adres publiczny", picked.endpoint ? <span className="mono">{picked.endpoint}</span> : "brak"], ["Zapora", <Wall host={picked} />], ...Object.entries(picked.paths).filter(([k]) => hosts.some((h) => h.id === +k)).map(([k, v]): [string, ReactNode] => [`Do ${hostName(+k)}`, v])]} />
-          <Button appearance="negative" onClick={() => setRemoving(true)} disabled={count(picked) > 0}>
+          <Button appearance="negative" onClick={() => setRemoving(true)} disabled={lastPublic || count(picked) > 0}>
             Usuń z sieci
           </Button>
-          {count(picked) > 0 && <p className="u-text--muted">Najpierw przenieś lub usuń instancje z tego hosta ({count(picked)}).</p>}
+          {lastPublic && <p className="u-text--muted">To jedyny host publiczny; bez niego sieć się rozpadnie.</p>}
+          {count(picked) > 0 && !lastPublic && <p className="u-text--muted">Najpierw przenieś lub usuń instancje z tego hosta ({count(picked)}).</p>}
         </Aside>
       )}
       {invite && (

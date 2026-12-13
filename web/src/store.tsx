@@ -2,7 +2,7 @@
 
 import { useToastNotification } from "@canonical/react-components";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { type Client, clients0, type Dns, dns0, type Entry, type Host, hosts0, type Instance, instances0, log0, policy0 } from "./data";
+import { type Client, clientLabel, clients0, type Dns, dns0, type Entry, type Host, hosts0, type Instance, instances0, log0, policy0 } from "./data";
 import { type Access, dropHost, type Policy, policyError, trialTime } from "./policy";
 
 type Login = "certyfikat" | "OIDC";
@@ -13,6 +13,7 @@ function useStoreValue() {
   const [hosts, setHosts] = useState<Host[]>(hosts0);
   const [instances, setInstances] = useState<Instance[]>(instances0);
   const [clients, setClients] = useState<Client[]>(clients0);
+  const [blockedIPs, setBlockedIPs] = useState<string[]>([]); // adresy usuniętych klientów, zablokowane na 30 dni
   const [log, setLog] = useState<Entry[]>(log0);
   const [access, setAccess] = useState<Access>({ cur: policy0, until: 0 });
   const latest = useRef(access); // akcje z otwartych okien działają zawsze na bieżącej wersji
@@ -56,9 +57,22 @@ function useStoreValue() {
     note(keep ? "Zatwierdzono zmiany w dostępie" : "Cofnięto zmiany w dostępie");
   };
   const removeHost = (h: Host) => {
-    setHosts((l) => l.filter((o) => o.id !== h.id));
+    setHosts((l) => {
+      const left = l.filter((o) => o.id !== h.id);
+      const relay = left.find((o) => o.endpoint);
+      return left.map((o) => ({
+        ...o,
+        paths: Object.fromEntries(Object.entries(o.paths).filter(([id]) => +id !== h.id).map(([id, p]) => [id, p === `przez ${h.name}` ? `przez ${relay?.name}` : p])),
+      }));
+    });
+    setClients((l) => l.map((c) => (c.via === h.id ? { ...c, via: undefined } : c)));
     store(dropHost(latest.current, h.id));
     note(`Usunięto host ${h.name}`);
+  };
+  const removeClient = (c: Client) => {
+    setClients((l) => l.filter((o) => o.ip !== c.ip));
+    setBlockedIPs((l) => [...l, c.ip]);
+    note(`Usunięto klienta ${clientLabel(c)}`);
   };
 
   useEffect(() => {
@@ -79,7 +93,7 @@ function useStoreValue() {
   };
 
   const trialUntil = access.prev && access.until;
-  return { login, setLogin, hosts, removeHost, policy: access.cur, trialUntil, change, settle, instances, clients, setClients, dns, setDns, log, note, hostName, move };
+  return { login, setLogin, hosts, removeHost, policy: access.cur, trialUntil, change, settle, instances, clients, setClients, removeClient, blockedIPs, dns, setDns, log, note, hostName, move };
 }
 
 const Ctx = createContext<ReturnType<typeof useStoreValue> | null>(null);

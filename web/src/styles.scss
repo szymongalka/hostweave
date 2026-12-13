@@ -164,15 +164,18 @@ table {
   button { display: block; width: 100%; }
 }
 
+// Pozycje, które się nie mieszczą, przechodzą w całości do niewidocznego wiersza.
 .status-bar {
-  align-items: center;
+  align-content: flex-start;
   background: $colors--theme--background-default;
   color: $colors--theme--text-muted;
   display: flex;
-  gap: 2rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
   height: 2.5rem;
-  justify-content: space-between;
   overflow: hidden;
   padding: 0.5rem 1rem;
   white-space: nowrap;
+
+  .about { margin-left: auto; }
 }

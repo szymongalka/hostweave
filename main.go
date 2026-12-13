@@ -207,9 +207,6 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	if err := prepare(name); err != nil {
 		return err
 	}
-	if linkExists("wg0") {
-		return errors.New("interfejs wg0 już istnieje")
-	}
 	priv, pub, err := genKey()
 	if err != nil {
 		return err

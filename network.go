@@ -372,6 +372,11 @@ func preflight() error {
 			}
 		}
 	}
+	for _, dev := range []string{"wg0", clientDev} {
+		if linkExists(dev) {
+			bad = append(bad, "interfejs "+dev+" już istnieje")
+		}
+	}
 	for name, p := range pools {
 		var cur struct{ Config map[string]string }
 		if incusAPI("GET", "/1.0/networks/"+name, nil, &cur) == nil && cur.Config["ipv4.address"] != p.gateway {

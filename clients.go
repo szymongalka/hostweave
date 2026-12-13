@@ -99,6 +99,11 @@ func validClient(c Client) error {
 // mergeClient jest przemienne. O adres dwóch różnych klientów wygrywa starszy.
 func mergeClient(a, b Client) Client {
 	switch {
+	case a.Created == b.Created && a.Deleted != b.Deleted: // usunięcia nie cofa równoczesna zmiana
+		if a.Deleted {
+			return a
+		}
+		return b
 	case a.Created == b.Created || (a.Deleted && b.Deleted):
 		return newer(a, b, a.Updated, b.Updated)
 	case b.Deleted:

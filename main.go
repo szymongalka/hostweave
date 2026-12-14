@@ -182,6 +182,7 @@ func cmdInit(name, endpoint string) error {
 }
 
 func finish(l Local, st State) error {
+	_ = os.Remove(stateDir + "/acls.json") // pozostałość po poprzedniej sieci
 	if err := writeJSON("state.json", st); err != nil {
 		return err
 	}

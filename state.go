@@ -40,6 +40,7 @@ type State struct {
 	Hosts    map[int]Host
 	Leases   map[string]Lease
 	Clients  map[string]Client
+	ACLs     map[string]ACL
 	Access   Access
 	Settings Settings
 }
@@ -111,7 +112,7 @@ func tunnelIP(id int) string   { return fmt.Sprintf("169.254.1.%d", id) }
 func asn(id int) int           { return 4200000000 + id }
 
 func newState() State {
-	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}}
+	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, ACLs: map[string]ACL{}}
 }
 
 func stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
@@ -188,6 +189,13 @@ func (s *State) merge(o State) {
 		}
 		s.Clients[ip] = c
 	}
+	for n, c := range o.ACLs {
+		if c.Name != n || n == "" {
+			continue
+		}
+		cur := s.ACLs[n]
+		s.ACLs[n] = newer(cur, c, cur.Updated, c.Updated)
+	}
 	if validAccess(o.Access) == nil {
 		s.Access = newer(s.Access, o.Access, s.Access.Updated, o.Access.Updated)
 	}
@@ -195,7 +203,7 @@ func (s *State) merge(o State) {
 }
 
 func (s State) clone() State {
-	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), s.Access, s.Settings}
+	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.ACLs), s.Access, s.Settings}
 }
 
 func (s *State) prune(now time.Time) {
@@ -207,6 +215,11 @@ func (s *State) prune(now time.Time) {
 	for ip, c := range s.Clients {
 		if c.Deleted && now.Sub(time.Unix(0, c.Updated)) > tombstoneTTL {
 			delete(s.Clients, ip)
+		}
+	}
+	for n, c := range s.ACLs {
+		if c.Deleted && now.Sub(time.Unix(0, c.Updated)) > tombstoneTTL {
+			delete(s.ACLs, n)
 		}
 	}
 }

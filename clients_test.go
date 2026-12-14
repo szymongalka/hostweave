@@ -17,7 +17,7 @@ const testKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 func testAgent(t *testing.T) *Agent {
 	t.Helper()
 	stateDirForTest(t)
-	a := &Agent{local: Local{ID: 1}, state: newState(), status: map[int]Status{}, errs: map[string]string{}, clients: map[string]ClientStat{}, kick: make(chan struct{}, 1)}
+	a := &Agent{local: Local{ID: 1}, state: newState(), status: map[int]Status{}, errs: map[string]string{}, clients: map[string]ClientStat{}, acls: map[string]aclMark{}, kick: make(chan struct{}, 1)}
 	a.state.Hosts[1] = Host{ID: 1, Name: "waw", PubKey: testKey, Endpoint: "203.0.113.5:51820", Updated: 1}
 	return a
 }

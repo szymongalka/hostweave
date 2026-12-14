@@ -75,7 +75,17 @@ połączeń od instancji do urządzenia nie ograniczają.
 - Host za NAT z włączoną zaporą nadal przyjmuje SSH z sieci prywatnej.
 - Zamykane są karty, przez które prowadzi trasa domyślna IPv4 lub IPv6, razem z portami przekazanymi do kontenerów.
   Inne karty zostają otwarte. Przy starcie systemu zapora włącza się po uruchomieniu sieci.
-- Ruchem między instancjami steruj przez ACL w Incusie. Inne zapory na hoście działają niezależnie.
+- Inne zapory na hoście działają niezależnie.
+
+## Ruch między instancjami
+
+Steruj nim przez ACL w webui Incusa. ACL z projektu `default` utworzone, zmienione lub usunięte na jednym hoście
+agent powiela na pozostałych, więc instancja ma swoje reguły także po przeniesieniu.
+
+- W regułach podawaj adresy. Nazw innych ACL Incus na sieciach typu bridge nie obsługuje.
+- Projekty z `features.networks=false` korzystają ze wspólnych sieci i ACL. Własnych sieci projektu Hostweave nie łączy.
+- ACL używanego przez instancję Incus nie pozwoli usunąć. Host pokaże wtedy błąd i spróbuje ponownie.
+- Jeśli dołączający host ma już ACL o tej samej nazwie i innej treści, agent go nie zmienia i zgłasza konflikt.
 
 ## Cofanie zmian
 

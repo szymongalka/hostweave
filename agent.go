@@ -42,6 +42,7 @@ type Agent struct {
 	netMu   sync.Mutex
 	kick    chan struct{}
 	clients map[string]ClientStat
+	acls    map[string]aclMark // używa ich tylko główna pętla
 }
 
 // View to dane dla TUI i CLI; nie zawiera sekretów.
@@ -64,11 +65,14 @@ type moveReq struct {
 }
 
 func loadAgent() (*Agent, error) {
-	a := &Agent{state: newState(), status: map[int]Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]ClientStat{}, kick: make(chan struct{}, 1)}
+	a := &Agent{state: newState(), status: map[int]Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]ClientStat{}, acls: map[string]aclMark{}, kick: make(chan struct{}, 1)}
 	if err := readJSON("local.json", &a.local); err != nil {
 		return nil, fmt.Errorf("ten host nie należy jeszcze do sieci (hostweave init lub join): %w", err)
 	}
 	if err := readJSON("state.json", &a.state); err != nil {
+		return nil, err
+	}
+	if err := readJSON("acls.json", &a.acls); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	return a, nil
@@ -349,6 +353,7 @@ func (a *Agent) run() error {
 	go a.trackClients()
 	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
 	for {
+		a.setErr("ACL", a.syncACLs())
 		a.publish(a.addresses())
 		if a.news() {
 			a.gossip()

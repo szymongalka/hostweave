@@ -732,6 +732,9 @@ func (m model) formKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "client":
 			var r clientReq
 			r, err = m.form.client()
+			if err == nil && len(m.v.State.publicHosts()) == 0 {
+				err = errors.New("brak hosta publicznego, z którym klient mógłby się połączyć")
+			}
 			text := "Dodano klienta " + r.User + "/" + r.Name + "."
 			if len(m.v.policy().Users[r.User]) == 0 {
 				text += " Nadaj użytkownikowi grupę w zakładce Dostęp."
@@ -1296,7 +1299,7 @@ func (m model) dialog() string {
 			s += sMuted.Render("Miejsca: all, hosts, instances, isolated, clients albo adres w sieci.\nPort po dwukropku: 100.80.0.5:443, hosts:22/tcp. Bez portu wszystkie.") + "\n"
 		}
 		if m.form.err != "" {
-			s += sBad.Render(printable(m.form.err)) + "\n"
+			s += sBad.Render(strings.TrimRight(cell(m.form.err, 3*(w-2)), " ")) + "\n"
 		}
 		return box.Render(s + sMuted.Render(keys))
 	case "token":

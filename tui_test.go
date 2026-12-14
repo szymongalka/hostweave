@@ -337,28 +337,92 @@ func TestTUIProfile(t *testing.T) {
 	}
 }
 
+// longView ma najdłuższe dozwolone nazwy i tyle elementów, że każda lista musi się przewijać.
+func longView() View {
+	v := onTrial(2 * time.Minute)
+	acc := &v.State.Access
+	for i := range 30 {
+		h := Host{ID: i + 1, Name: fmt.Sprintf("h%02d-%s", i, strings.Repeat("w", 36)), PubKey: strings.Repeat("A", 43) + "=", Endpoint: "203.0.113.9:51820"}
+		v.State.Hosts[h.ID] = h
+		st := v.Status[h.ID]
+		st.Errors = []string{strings.Repeat("błąd ", 30)}
+		st.Instances = []Instance{{Name: strings.Repeat("i", 63), Project: strings.Repeat("p", 63), Status: "Running"}}
+		v.Status[h.ID] = st
+		name := fmt.Sprintf("n%02d-%s", i, strings.Repeat("m", 28))
+		ip := fmt.Sprintf("100.96.2.%d", i+1)
+		v.State.Clients[ip] = Client{IP: ip, Name: name, User: name}
+		acc.Cur.Groups[name] = []string{"100.80.0.5:443/tcp", "hosts:22/tcp", "instances", "isolated"}
+		acc.Cur.Users[name] = []string{name}
+	}
+	return v
+}
+
 func TestTUIFits(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {120, 45}} {
+	empty := View{Self: 1, State: newState()}
+	empty.State.Hosts[1] = Host{ID: 1, Name: "fra1"}
+	calm := longView()
+	calm.State.Access.Prev = nil
+	views := map[string]View{"puste": empty, "zwykłe": testView(), "długie": calm, "długie z próbą": longView()}
+	for _, size := range [][2]int{{80, 24}, {120, 45}, {140, 40}} {
 		w, h := size[0], size[1]
-		m := send(testModel(w, h), viewMsg{v: onTrial(2 * time.Minute)})
-		m.warn("Błąd: " + strings.Repeat("żółw ", 40))
-		access := press(m, "tab", "tab")
-		fw := press(m, "left")
-		screens := map[string]model{
-			"instancje": m, "klienci": press(m, "tab"), "dostęp": access, "hosty": press(access, "tab"), "firewall": fw,
-			"koniec reguł": press(fw, strings.Split(strings.Repeat("down ", 40), " ")[:40]...),
-			"przenoszenie": press(m, "m"), "nowy klient": press(m, "tab", "a", "enter"), "klucz": press(m, "tab", "r"),
-			"reguła": press(fw, "a", "tab", "tab", "tab", strings.Repeat("9", 43), "tab", strings.Repeat("w", 60), "enter"),
-			"grupy":  press(access, "g"), "nowa grupa": press(access, "a", strings.Repeat("g", 32), "tab", strings.Repeat("hosts:22, ", 30)+"zły", "enter"),
-			"edycja grupy": press(access, "down", "down", "down", "e", "enter"), "cofnięcie": press(m, "z"),
-			"zapora": press(fw, "down", "b"), "profil": press(testProfile(m), "enter"),
-			"token": send(m, doneMsg{token: strings.Repeat("x", 230)}),
-		}
-		for name, s := range screens {
-			raw := s.screen()
-			if lipgloss.Width(raw) > w || lipgloss.Height(raw) > h {
-				t.Errorf("%s: %dx%d nie mieści się w %dx%d", name, lipgloss.Width(raw), lipgloss.Height(raw), w, h)
+		for data, v := range views {
+			base := send(testModel(w, h), viewMsg{v: v})
+			noisy := base
+			noisy.warn("Błąd: " + strings.Repeat("żółw ", 40))
+			screens := map[string]model{
+				"przenoszenie": press(base, "m", "down", "down"), "klucz": press(base, "tab", "r"), "usuwanie klienta": press(base, "tab", "x"),
+				"nowy klient": press(base, "tab", "a", "enter"), "cofnięcie": press(base, "z"),
+				"token": send(base, doneMsg{token: strings.Repeat("x", 230)}), "czekanie": press(base, "t"),
+			}
+			for tab := range tabCount {
+				noisy.tab, base.tab = tab, tab
+				last := press(noisy, strings.Split(strings.Repeat("down ", 80), " ")[:80]...)
+				screens[fmt.Sprint("zakładka ", tab)], screens[fmt.Sprint("zakładka z błędem ", tab)] = base, noisy
+				screens[fmt.Sprint("koniec zakładki ", tab)] = last
+				for _, k := range []string{"a", "b", "e", "g", "x"} {
+					screens[fmt.Sprint("okno ", k, tab)], screens[fmt.Sprint("okno z końca ", k, tab)] = press(base, k), press(last, k)
+				}
+			}
+			base.tab = tabFirewall
+			screens["reguła"] = press(base, "a", "tab", "tab", "tab", strings.Repeat("9", 43), "tab", strings.Repeat("w", 60), "enter")
+			base.tab = tabAccess
+			screens["nowa grupa"] = press(base, "a", strings.Repeat("g", 32), "tab", strings.Repeat("hosts:22, ", 30)+"zły", "enter")
+			screens["błąd grupy"] = press(base, "a", "nowa", "tab", strings.Repeat("z", 1000), "enter")
+			if len(v.State.publicHosts()) > 0 && len(v.State.clientList()) > 0 {
+				screens["profil"] = press(testProfile(base), "enter")
+			}
+			for name, s := range screens {
+				raw := s.screen()
+				if lipgloss.Width(raw) > w || lipgloss.Height(raw) > h {
+					t.Errorf("%s, dane %s: %dx%d nie mieści się w %dx%d", name, data, lipgloss.Width(raw), lipgloss.Height(raw), w, h)
+				}
+				keys, lists := "q wyjście", len(s.ids(s.tab)) > 0
+				switch {
+				case s.mode == "profile":
+					keys, lists = "enter zamknij", false
+				case s.mode == "token":
+					keys, lists = "enter zamknij", false
+				case s.mode != "":
+					keys, lists = "esc anuluj", s.mode != "ask"
+				case s.busy:
+					keys = "Czekam na odpowiedź"
+				}
+				if out := s.View(); !strings.Contains(out, keys) || lists && !strings.Contains(out, "› ") {
+					t.Errorf("%s, dane %s, %dx%d: brak podpowiedzi klawiszy albo zaznaczenia:\n%s", name, data, w, h, out)
+				}
 			}
 		}
+	}
+}
+
+func TestTUIProfileWithoutPublicHosts(t *testing.T) {
+	m := press(testModel(80, 24), "tab", "a", "laptop", "tab", "jan")
+	v := testView()
+	for id, h := range v.State.Hosts {
+		h.Endpoint = ""
+		v.State.Hosts[id] = h
+	}
+	if m = press(send(m, viewMsg{v: v}), "enter"); m.busy || !strings.Contains(m.form.err, "publicznego") {
+		t.Fatal("wydano profil bez hosta publicznego", m.form.err)
 	}
 }

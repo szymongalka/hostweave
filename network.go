@@ -28,7 +28,10 @@ type Local struct {
 	Secret     string // wspólny sekret agentów
 }
 
-const birdConf = "/etc/bird/bird.conf"
+const (
+	birdConf = root + "/etc/bird.conf"
+	birdLink = "/etc/bird/bird.conf"
+)
 const birdMark = "# Zarządzane przez hostweave"
 
 func runIn(d time.Duration, stdin, name string, args ...string) (string, error) {
@@ -279,16 +282,7 @@ var birdReload bool // nowa konfiguracja czeka na wczytanie przez BIRD
 
 func ensureBird(id int, st State) error {
 	want := birdConfig(id, st)
-	old, _ := os.ReadFile(birdConf)
-	if string(old) != want {
-		if len(old) > 0 && !strings.HasPrefix(string(old), birdMark) {
-			bak := birdConf + ".przed-hostweave"
-			if _, err := os.Stat(bak); os.IsNotExist(err) {
-				if err := os.WriteFile(bak, old, 0o640); err != nil {
-					return err
-				}
-			}
-		}
+	if old, _ := os.ReadFile(birdConf); string(old) != want {
 		// Sprawdzamy składnię na kopii; działająca konfiguracja zostaje nietknięta przy błędzie.
 		next := birdConf + ".nowy"
 		if err := os.WriteFile(next, []byte(want), 0o644); err != nil {
@@ -298,6 +292,17 @@ func ensureBird(id int, st State) error {
 			return err
 		}
 		if err := os.Rename(next, birdConf); err != nil {
+			return err
+		}
+		birdReload = true
+	}
+	if cur, _ := os.Readlink(birdLink); cur != birdConf {
+		if bak := birdLink + ".przed-hostweave"; !exists(bak) && exists(birdLink) {
+			if err := os.Rename(birdLink, bak); err != nil {
+				return err
+			}
+		}
+		if err := link(birdConf, birdLink); err != nil {
 			return err
 		}
 		birdReload = true

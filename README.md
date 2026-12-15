@@ -11,16 +11,17 @@
 
 ## Uruchomienie
 
-Skopiuj `dist/hostweave` na każdy host do `/usr/local/bin/hostweave`.
+Skopiuj `dist/hostweave` na każdy host i uruchom stamtąd `init` albo `join`. Program sam zainstaluje się
+w `/opt/hostweave`, a potem wystarczy polecenie `hostweave`.
 
 Pierwszy host musi mieć publiczny adres i otwarte porty UDP 51820 (hosty) i 51821 (klienci):
 
-    hostweave init --name waw --endpoint 203.0.113.5
+    ./hostweave init --name waw --endpoint 203.0.113.5
     hostweave invite
 
 Na każdym kolejnym (dla publicznego dodaj `--endpoint IP`):
 
-    hostweave join TOKEN --name dom
+    ./hostweave join TOKEN --name dom
 
 Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
 
@@ -107,8 +108,13 @@ Katalog `web/` to makieta panelu na przykładowych danych, jeszcze bez połącze
 
 ## Pliki
 
-- `/var/lib/hostweave/` - klucz hosta, wspólny sekret i rejestr adresów
-- `/etc/bird/bird.conf` - generowany; poprzednia wersja jest w `bird.conf.przed-hostweave`
+Wszystko jest w `/opt/hostweave`, a w systemie są tylko linki. Katalog musi leżeć na głównym systemie plików,
+bo usługi startują przed dodatkowymi dyskami.
+
+- `bin/hostweave` - program; link `/usr/local/bin/hostweave`
+- `data/` - klucz hosta, wspólny sekret i rejestr adresów, dostępne tylko dla roota
+- `etc/bird.conf` - generowany; link `/etc/bird/bird.conf`, obok poprzednia wersja `bird.conf.przed-hostweave`
+- `systemd/` - usługi `hostweave` i `hostweave-net`; linki w `/etc/systemd/system/`
 
 ## Współpraca
 

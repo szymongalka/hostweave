@@ -113,7 +113,7 @@ Before=incus.service incus-startup.service bird.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/bin/hostweave net-up
+ExecStart=` + root + `/bin/hostweave net-up
 
 [Install]
 WantedBy=multi-user.target
@@ -125,7 +125,7 @@ After=hostweave-net.service incus.service bird.service
 Wants=hostweave-net.service
 
 [Service]
-ExecStart=/usr/local/bin/hostweave agent
+ExecStart=` + root + `/bin/hostweave agent
 Restart=always
 RestartSec=3
 
@@ -133,9 +133,43 @@ RestartSec=3
 WantedBy=multi-user.target
 `
 
+// installFiles kopiuje uruchomiony program na miejsce i zakłada katalogi. BIRD czyta z nich bez praw roota.
+func installFiles() error {
+	for _, d := range []string{root, root + "/bin", root + "/etc", root + "/systemd"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+		if err := os.Chmod(d, 0o755); err != nil {
+			return err
+		}
+	}
+	bin := root + "/bin/hostweave"
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if exe != bin {
+		data, err := os.ReadFile(exe)
+		if err != nil {
+			return err
+		}
+		if err := writeFile(bin, data, 0o755); err != nil {
+			return err
+		}
+	}
+	return link(bin, "/usr/local/bin/hostweave")
+}
+
 func installServices() error {
-	for name, body := range map[string]string{"hostweave-net": netUnit, "hostweave": agentUnit} {
-		if err := os.WriteFile("/etc/systemd/system/"+name+".service", []byte(body), 0o644); err != nil {
+	if err := installFiles(); err != nil {
+		return err
+	}
+	for name, body := range map[string]string{"hostweave-net.service": netUnit, "hostweave.service": agentUnit} {
+		file := root + "/systemd/" + name
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			return err
+		}
+		if err := link(file, "/etc/systemd/system/"+name); err != nil {
 			return err
 		}
 	}

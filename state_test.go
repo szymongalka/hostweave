@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"math/rand/v2"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -171,5 +172,20 @@ func TestClaimSurvivesRestart(t *testing.T) {
 	observe(1, a.clients, map[string]ClientStat{ip: {Handshake: 100}}, a.status)
 	if a.clients[ip].Claim != 901 {
 		t.Fatal(a.clients[ip])
+	}
+}
+
+func TestLinkReplacesFile(t *testing.T) {
+	path := t.TempDir() + "/bird.conf"
+	if err := os.WriteFile(path, []byte("stara"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/a", "/b", "/b"} {
+		if err := link(target, path); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.Readlink(path); got != target {
+			t.Fatal(got)
+		}
 	}
 }

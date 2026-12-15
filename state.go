@@ -77,7 +77,10 @@ type Snapshot struct {
 	Status map[int]Status
 }
 
-var stateDir = "/var/lib/hostweave"
+// Wszystkie pliki są w jednym katalogu, a system ma do nich tylko linki.
+const root = "/opt/hostweave"
+
+var stateDir = root + "/data"
 
 const (
 	wgPort         = 51820
@@ -311,6 +314,24 @@ func writeJSON(name string, v any) error {
 		return err
 	}
 	return writeFile(filepath.Join(stateDir, name), data, 0o600)
+}
+
+// link wskazuje target pod ścieżką path i zastępuje to, co tam było.
+func link(target, path string) error {
+	if cur, err := os.Readlink(path); err == nil && cur == target {
+		return nil
+	}
+	next := path + ".nowy"
+	_ = os.Remove(next)
+	if err := os.Symlink(target, next); err != nil {
+		return err
+	}
+	return os.Rename(next, path)
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 func readJSON(name string, v any) error {

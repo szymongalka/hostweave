@@ -82,3 +82,28 @@ func TestACLConflictOnJoin(t *testing.T) {
 		t.Fatal("pominięto usunięcie", todo)
 	}
 }
+
+func TestACLDeletionBeatsConflict(t *testing.T) {
+	a := testAgent(t)
+	gone := testACL("80")
+	gone.Deleted, gone.Updated = true, 5
+	a.state.ACLs["www"] = gone
+	own := map[string]ACL{"www": testACL("22")}
+	if todo, err := a.planACLs(own); err == nil || len(todo) > 0 || !a.state.ACLs["www"].Deleted {
+		t.Fatal("odrzucona treść wróciła do sieci", todo, err)
+	}
+	_, _ = a.planACLs(nil)
+	if _, err := a.planACLs(own); err != nil || a.state.ACLs["www"].Deleted {
+		t.Fatal("ACL utworzony ponownie po usunięciu powinien trafić do sieci", err)
+	}
+}
+
+func TestACLUnread(t *testing.T) {
+	a := testAgent(t)
+	c := testACL("80")
+	c.Updated = 5
+	a.state.ACLs["www"], a.acls["www"] = c, aclMark{aclUnread, 5}
+	if todo, err := a.planACLs(map[string]ACL{"www": testACL("80-80")}); err != nil || len(todo) > 0 || a.state.ACLs["www"].Updated != 5 {
+		t.Fatal("własny zapis wzięto za edycję", todo, err)
+	}
+}

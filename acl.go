@@ -20,13 +20,17 @@ type ACL struct {
 	Deleted           bool
 }
 
-// aclMark to treść zastana w Incusie po wdrożeniu danej wersji. Każda inna treść jest edycją użytkownika.
+// aclMark to treść zastana w Incusie po wdrożeniu danej wersji; pusta oznacza wykonane usunięcie.
+// Każda inna treść jest edycją użytkownika.
 type aclMark struct {
 	Body    string
 	Version int64
 }
 
-const aclPath = "/1.0/network-acls"
+const (
+	aclPath   = "/1.0/network-acls"
+	aclUnread = "?" // wdrożone, ale treści nie udało się jeszcze odczytać
+)
 
 func (c ACL) body() string {
 	list := func(l []map[string]string) []map[string]string { return append([]map[string]string{}, l...) }
@@ -51,14 +55,16 @@ func (a *Agent) planACLs(cur map[string]ACL) (todo []ACL, err error) {
 		body := here.body()
 		switch {
 		case !exists && want.Deleted:
-			delete(a.acls, n)
-		case !exists && managed:
+			a.acls[n] = aclMark{"", want.Updated}
+		case !exists && managed && mark.Body != "":
 			want.Deleted, want.Updated = true, stamp(want.Updated)
 			a.state.ACLs[n] = want
-			delete(a.acls, n)
+			a.acls[n] = aclMark{"", want.Updated}
 		case !exists:
 			todo = append(todo, want)
-		case managed && body != mark.Body, !shared, want.Deleted && !managed:
+		case managed && mark.Body == aclUnread:
+			a.acls[n] = aclMark{body, mark.Version}
+		case managed && body != mark.Body, !shared:
 			here.Updated = stamp(want.Updated)
 			a.state.ACLs[n] = here
 			a.acls[n] = aclMark{body, here.Updated}
@@ -83,7 +89,6 @@ func (a *Agent) syncACLs() error {
 		cur[c.Name] = c
 	}
 	a.mu.Lock()
-	old := maps.Clone(a.acls)
 	todo, err := a.planACLs(cur)
 	a.save()
 	a.mu.Unlock()
@@ -92,18 +97,22 @@ func (a *Agent) syncACLs() error {
 		if e := applyACL(c, exists); e != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", c.Name, e))
 		} else if c.Deleted {
-			delete(a.acls, c.Name)
+			a.acls[c.Name] = aclMark{"", c.Updated}
 		} else {
+			mark := aclMark{aclUnread, c.Updated}
 			var now ACL // Incus może zapisać reguły w innej postaci
-			if e := incusAPI("GET", aclPath+"/"+url.PathEscape(c.Name), nil, &now); e != nil {
-				err = errors.Join(err, e)
-				continue
+			if incusAPI("GET", aclPath+"/"+url.PathEscape(c.Name), nil, &now) == nil {
+				mark.Body = now.body()
 			}
-			a.acls[c.Name] = aclMark{now.body(), c.Updated}
+			a.acls[c.Name] = mark
 		}
 	}
-	if !maps.Equal(old, a.acls) {
-		err = errors.Join(err, writeJSON("acls.json", a.acls))
+	if !maps.Equal(a.aclsSaved, a.acls) {
+		e := writeJSON("acls.json", a.acls)
+		if e == nil {
+			a.aclsSaved = maps.Clone(a.acls)
+		}
+		err = errors.Join(err, e)
 	}
 	return err
 }

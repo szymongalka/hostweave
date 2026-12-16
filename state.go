@@ -220,11 +220,7 @@ func (s *State) prune(now time.Time) {
 			delete(s.Clients, ip)
 		}
 	}
-	for n, c := range s.ACLs {
-		if c.Deleted && now.Sub(time.Unix(0, c.Updated)) > tombstoneTTL {
-			delete(s.ACLs, n)
-		}
-	}
+	// Usunięte ACL zostają: hosta, który ich jeszcze nie usunął, nie da się stąd rozpoznać.
 }
 
 // active zwraca hosty, które dołączyły i nie zostały usunięte.

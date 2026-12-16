@@ -27,24 +27,25 @@ import (
 const socketPath = "/run/hostweave.sock"
 
 type Agent struct {
-	mu      sync.Mutex
-	local   Local
-	state   State
-	status  map[int]Status
-	seen    map[int]time.Time
-	jobs    []Job
-	errs    map[string]string
-	saved   string
-	started time.Time
-	told    string // co ostatnio wysłano pozostałym hostom
-	toldAt  time.Time
-	applied int64 // wdrożona wersja konfiguracji dostępu
-	netMu   sync.Mutex
-	kick    chan struct{}
-	clients map[string]ClientStat
-	acls    map[string]aclMark // używa ich tylko główna pętla
-	api     http.Handler       // endpointy gniazda, wspólne z panelem
-	web     *panel             // używa go tylko główna pętla
+	mu        sync.Mutex
+	local     Local
+	state     State
+	status    map[int]Status
+	seen      map[int]time.Time
+	jobs      []Job
+	errs      map[string]string
+	saved     string
+	started   time.Time
+	told      string // co ostatnio wysłano pozostałym hostom
+	toldAt    time.Time
+	applied   int64 // wdrożona wersja konfiguracji dostępu
+	netMu     sync.Mutex
+	kick      chan struct{}
+	clients   map[string]ClientStat
+	acls      map[string]aclMark // używa ich tylko główna pętla
+	aclsSaved map[string]aclMark
+	api       http.Handler // endpointy gniazda, wspólne z panelem
+	web       *panel       // używa go tylko główna pętla
 }
 
 // View to dane dla TUI i CLI; nie zawiera sekretów.

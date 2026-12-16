@@ -43,6 +43,8 @@ type Agent struct {
 	kick    chan struct{}
 	clients map[string]ClientStat
 	acls    map[string]aclMark // używa ich tylko główna pętla
+	api     http.Handler       // endpointy gniazda, wspólne z panelem
+	web     *panel             // używa go tylko główna pętla
 }
 
 // View to dane dla TUI i CLI; nie zawiera sekretów.
@@ -359,6 +361,7 @@ func (a *Agent) run() error {
 			a.gossip()
 		}
 		a.network()
+		a.setErr("panel", a.syncWeb())
 		select {
 		case <-tick.C:
 		case <-a.kick:
@@ -715,6 +718,7 @@ func (a *Agent) serve() error {
 	loc.HandleFunc("POST /remove", handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
 	loc.HandleFunc("POST /dns", handle(func(s Settings) (bool, error) { return true, a.setDNS(s) }))
 	loc.HandleFunc("POST /endpoint", handle(func(s string) (bool, error) { return true, a.setEndpoint(s) }))
+	a.api = loc
 	for _, ip := range []string{underlayIP(a.local.ID), hostIP(a.local.ID)} {
 		tl, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", ip, apiPort))
 		if err != nil {

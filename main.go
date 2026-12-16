@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,6 +51,12 @@ const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
   hostweave user                         użytkownicy i ich grupy
   hostweave user set UŻYTKOWNIK GRUPA... | none
   hostweave confirm | revert             zatwierdź albo cofnij zmianę dostępu
+  hostweave web                          panel WWW na tym hoście
+  hostweave web on|off
+  hostweave web cert PLIK.crt            wpuszczaj z tym certyfikatem klienta
+  hostweave web cert remove ODCISK
+  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file PLIK|-]
+  hostweave web oidc off
 `
 
 type Token struct {
@@ -216,7 +223,9 @@ func cmdInit(name, endpoint string) error {
 }
 
 func finish(l Local, st State) error {
-	_ = os.Remove(stateDir + "/acls.json") // pozostałość po poprzedniej sieci
+	for _, f := range []string{"acls.json", "web.json"} { // pozostałości po poprzedniej sieci
+		_ = os.Remove(filepath.Join(stateDir, f))
+	}
 	if err := writeJSON("state.json", st); err != nil {
 		return err
 	}
@@ -500,7 +509,7 @@ func main() {
 	endpoint := fs.String("endpoint", "", "publiczny adres IP")
 	project := fs.String("project", "default", "projekt Incusa")
 	asJSON := fs.Bool("json", false, "wynik w JSON")
-	user := fs.String("user", "", "właściciel urządzenia")
+	user := fs.String("user", "", "właściciel urządzenia; w OIDC sub albo e-mail administratora")
 	ip := fs.String("ip", "", "stały adres klienta")
 	out := fs.String("out", "", "katalog na profile")
 	onHost := fs.String("host", "", "host reguły albo all")
@@ -510,6 +519,10 @@ func main() {
 	external := fs.Bool("external", false, "klient zewnętrzny")
 	phone := fs.Bool("phone", false, "telefon: rzadsze podtrzymywanie połączenia")
 	asQR := fs.Bool("qr", false, "pokaż kody QR zamiast zapisywać pliki")
+	issuer := fs.String("issuer", "", "wystawca OIDC")
+	clientID := fs.String("client-id", "", "identyfikator panelu u wystawcy OIDC")
+	panelURL := fs.String("url", "", "adres panelu w przeglądarce, np. https://panel.example.com")
+	secretFile := fs.String("secret-file", "", "plik z sekretem OIDC; - oznacza standardowe wejście")
 	var args []string
 	if len(os.Args) > 2 {
 		args = parse(fs, os.Args[2:])
@@ -568,6 +581,8 @@ func main() {
 		err = cmdGroup(args)
 	case "user":
 		err = cmdUser(args)
+	case "web":
+		err = cmdWeb(args, webOIDC{Issuer: *issuer, ClientID: *clientID, User: *user, URL: *panelURL}, *secretFile)
 	case "confirm":
 		err = change(policyReq{Action: cmd}, "Zmiana zatwierdzona.")
 	case "revert":

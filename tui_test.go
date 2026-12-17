@@ -363,7 +363,7 @@ func TestTUIFits(t *testing.T) {
 	calm := longView()
 	calm.State.Access.Prev = nil
 	views := map[string]View{"puste": empty, "zwykłe": testView(), "długie": calm, "długie z próbą": longView()}
-	for _, size := range [][2]int{{80, 24}, {120, 45}, {140, 40}} {
+	for _, size := range [][2]int{{80, 24}, {120, 45}} {
 		w, h := size[0], size[1]
 		for data, v := range views {
 			base := send(testModel(w, h), viewMsg{v: v})

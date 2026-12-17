@@ -7,7 +7,8 @@ import { AccessPage } from "./access";
 import { brand, Mark } from "./brand";
 import { Firewall } from "./firewall";
 import { Icon } from "./Icon";
-import { Clients, Dashboard, Hosts, Instances, Log, Settings } from "./pages";
+import { Clients, Dashboard, Hosts, Instances, Settings } from "./pages";
+import { stale } from "./model";
 import { useStore } from "./store";
 
 const pages = [
@@ -17,7 +18,6 @@ const pages = [
   ["dostep", "Dostęp", "private-key"],
   ["hosty", "Hosty", "machines"],
   ["firewall", "Firewall", "security"],
-  ["dziennik", "Dziennik", "history"],
   ["ustawienia", "Ustawienia", "settings"],
 ];
 
@@ -30,30 +30,8 @@ const Logo = () => {
   );
 };
 
-const Login = () => {
-  const { setLogin } = useStore();
-  return (
-    <main className="login">
-      <div className="box">
-        <Mark />
-        <h1 className="p-heading--4">Logowanie do {brand.name} UI</h1>
-        <p>Wybierz sposób logowania</p>
-        <Button appearance="positive" hasIcon onClick={() => setLogin("OIDC")}>
-          <Icon name="security" />
-          <span>Zaloguj przez OIDC</span>
-        </Button>
-        <Button hasIcon onClick={() => setLogin("certyfikat")}>
-          <Icon name="certificate" />
-          <span>Zaloguj certyfikatem</span>
-        </Button>
-        <p className="u-text--muted p-text--small">Makieta: oba przyciski wpuszczają bez sprawdzania.</p>
-      </div>
-    </main>
-  );
-};
-
 const Navigation = () => {
-  const { setLogin } = useStore();
+  const { session, logout } = useStore();
   const [open, setOpen] = useState(false);
   const item = (to: string, label: string, icon: string) => (
     <SideNavigationItem key={to}>
@@ -92,16 +70,18 @@ const Navigation = () => {
               <div className="p-side-navigation--icons is-dark sidenav-scroll">
                 <ul className="p-side-navigation__list sidenav-list">{pages.map(([to, label, icon]) => item(to, label, icon))}</ul>
               </div>
-              <div className="p-side-navigation--icons is-dark sidenav-bottom">
-                <ul className="p-side-navigation__list sidenav-list">
-                  <SideNavigationItem>
-                    <a className="p-side-navigation__link" href="#/pulpit" onClick={() => setLogin(null)}>
-                      <Icon name="log-out" className="p-side-navigation__icon is-light" />
-                      <span className="p-side-navigation__label">Wyloguj</span>
-                    </a>
-                  </SideNavigationItem>
-                </ul>
-              </div>
+              {session.Login === "OIDC" && (
+                <div className="p-side-navigation--icons is-dark sidenav-bottom">
+                  <ul className="p-side-navigation__list sidenav-list">
+                    <SideNavigationItem>
+                      <button type="button" className="p-side-navigation__link" onClick={() => void logout()}>
+                        <Icon name="log-out" className="p-side-navigation__icon is-light" />
+                        <span className="p-side-navigation__label">Wyloguj</span>
+                      </button>
+                    </SideNavigationItem>
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -111,8 +91,7 @@ const Navigation = () => {
 };
 
 export const App = () => {
-  const { login, hosts, policy } = useStore();
-  if (!login) return <Login />;
+  const { view, session, hosts, policy } = useStore();
   return (
     <Application id="l-application">
       <SkipLink mainId="main-content" />
@@ -124,16 +103,14 @@ export const App = () => {
         <Route path="/dostep" element={<AccessPage />} />
         <Route path="/hosty" element={<Hosts />} />
         <Route path="/firewall" element={<Firewall />} />
-        <Route path="/dziennik" element={<Log />} />
         <Route path="/ustawienia" element={<Settings />} />
         <Route path="*" element={<Navigate to="/pulpit" replace />} />
       </Routes>
       <AppStatus className="status-bar">
-        <span>Hosty online: {hosts.filter((h) => h.online).length}/{hosts.length}</span>
-        <span>Zapora włączona: {policy.locked.length}/{hosts.length}</span>
-        <span>Logowanie: {login}</span>
-        <span className="about">Makieta, przykładowe dane</span>
-        <span>Licencja AGPL-3.0</span>
+        <span>Hosty online: {hosts.filter((h) => !stale(view, h.ID)).length}/{hosts.length}</span>
+        <span>Zapora włączona: {policy.Locked.length}/{hosts.length}</span>
+        <span>Logowanie: {session.Login} ({session.Name})</span>
+        <span className="about">Licencja AGPL-3.0</span>
       </AppStatus>
     </Application>
   );

@@ -2,100 +2,132 @@
 
 import { useToastNotification } from "@canonical/react-components";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { type Client, clientLabel, clients0, type Dns, dns0, type Entry, type Host, hosts0, type Instance, instances0, log0, policy0 } from "./data";
-import { type Access, dropHost, type Policy, policyError, trialTime } from "./policy";
+import { type Job, parse, type PolicyReq, post, request, type Session, Unauthorized, type View } from "./api";
+import { Login, Waiting } from "./login";
+import { activeHosts, millis, nextStamp, policyAt } from "./model";
 
-type Login = "certyfikat" | "OIDC";
+type Link = { session?: Session; view?: View; now: number; skew: number; offline: boolean; out: boolean; expired: boolean; oidc: boolean };
 
-function useStoreValue() {
+const value = (link: Link, view: View, session: Session) => ({
+  ...link,
+  view,
+  session,
+  hosts: activeHosts(view),
+  ...policyAt(view.State.Access, link.now),
+  trialUntil: view.State.Access.Prev && millis(view.State.Access.Until),
+  hostName: (id: number) => view.State.Hosts[id]?.Name || "—",
+});
+
+type Actions = {
+  busy: boolean;
+  send: <T>(path: string, body: unknown, done: string) => Promise<T | undefined>;
+  change: (q: PolicyReq, done: string) => Promise<unknown>;
+  move: (body: unknown, done: string) => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const Ctx = createContext<(ReturnType<typeof value> & Actions) | null>(null);
+export const useStore = () => useContext(Ctx)!;
+
+export const Store = ({ children }: { children: ReactNode }) => {
   const toast = useToastNotification();
-  const [login, setLogin] = useState<Login | null>(null);
-  const [hosts, setHosts] = useState<Host[]>(hosts0);
-  const [instances, setInstances] = useState<Instance[]>(instances0);
-  const [clients, setClients] = useState<Client[]>(clients0);
-  const [blockedIPs, setBlockedIPs] = useState<string[]>([]); // adresy usuniętych klientów, zablokowane na 30 dni
-  const [log, setLog] = useState<Entry[]>(log0);
-  const [access, setAccess] = useState<Access>({ cur: policy0, until: 0 });
-  const latest = useRef(access); // akcje z otwartych okien działają zawsze na bieżącej wersji
-  const [dns, setDns] = useState<Dns>(dns0);
+  const [link, setLink] = useState<Link>({ now: 0, skew: 0, offline: false, out: false, expired: false, oidc: false });
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(link);
+  const pending = useRef<AbortController>(undefined);
+  const moving = useRef(new Set<string>());
 
-  const record = (who: string, text: string, ok: boolean) => setLog((l) => [{ time: new Date().toLocaleString("sv-SE").slice(0, 16), who, text, ok }, ...l]);
-  const note = (text: string, ok = true) => {
-    record(login === "OIDC" ? "OIDC" : "certyfikat: macbook", text, ok);
-    if (ok) toast.success(text, undefined, "Gotowe");
-    else toast.failure("Nie udało się", new Error(text));
+  const update = (part: Partial<Link>) => {
+    latest.current = { ...latest.current, ...part };
+    setLink(latest.current);
   };
-  const hostName = (id?: number) => hosts.find((h) => h.id === id)?.name ?? "—";
+  const lost = (e: unknown) => {
+    if (e instanceof Unauthorized) update({ out: true, expired: latest.current.expired || !!latest.current.view, view: undefined, offline: false, oidc: e.oidc ?? latest.current.session?.OIDC ?? false });
+    else update({ offline: true });
+  };
 
-  const store = (a: Access) => {
-    latest.current = a;
-    setAccess(a);
+  const announce = (view: View) => {
+    const before = latest.current.view?.State.Access;
+    const after = view.State.Access;
+    if (before?.Prev && !after.Prev && nextStamp(before.Updated) === String(after.Updated)) {
+      toast.caution("Zmiany w dostępie nie zostały zatwierdzone na czas.", undefined, "Przywrócono poprzednią konfigurację");
+    }
+    for (const job of Object.values(view.Status).flatMap((s) => s.Jobs ?? [])) {
+      if (!job.Done) moving.current.add(job.ID);
+      else if (moving.current.delete(job.ID)) {
+        if (job.Error) toast.failure("Przenoszenie nie powiodło się", new Error(job.Text));
+        else toast.success(job.Text, undefined, "Przeniesiono instancję");
+      }
+    }
   };
-  const expire = () => {
-    const { prev, until } = latest.current;
-    if (!prev || Date.now() < until) return false;
-    store({ cur: prev, until: 0 });
-    const text = "Cofnięto zmiany w dostępie: brak zatwierdzenia w ciągu 2 minut";
-    record("agent", text, true);
-    toast.caution(text, undefined, "Przywrócono poprzednią konfigurację");
-    return true;
-  };
-  // Każda zmiana działa próbnie; kolejna odnawia czas i cofa się do tej samej zatwierdzonej wersji.
-  const change = (text: string, apply: (p: Policy) => Policy) => {
-    expire();
-    const { cur, prev } = latest.current;
-    const next = apply(cur);
-    const error = JSON.stringify(next) === JSON.stringify(cur) ? "Bez zmian, tak już jest ustawione" : policyError(next);
-    if (error) return note(error, false);
-    store({ cur: next, prev: prev ?? cur, until: Date.now() + trialTime });
-    note(`${text} (na próbę)`);
-  };
-  const settle = (keep: boolean) => {
-    const { cur, prev } = latest.current;
-    if (!prev || expire()) return;
-    store({ cur: keep ? cur : prev, until: 0 });
-    note(keep ? "Zatwierdzono zmiany w dostępie" : "Cofnięto zmiany w dostępie");
-  };
-  const removeHost = (h: Host) => {
-    setHosts((l) => {
-      const left = l.filter((o) => o.id !== h.id);
-      const relay = left.find((o) => o.endpoint);
-      return left.map((o) => ({
-        ...o,
-        paths: Object.fromEntries(Object.entries(o.paths).filter(([id]) => +id !== h.id).map(([id, p]) => [id, p === `przez ${h.name}` ? `przez ${relay?.name}` : p])),
-      }));
-    });
-    setClients((l) => l.map((c) => (c.via === h.id ? { ...c, via: undefined } : c)));
-    store(dropHost(latest.current, h.id));
-    note(`Usunięto host ${h.name}`);
-  };
-  const removeClient = (c: Client) => {
-    setClients((l) => l.filter((o) => o.ip !== c.ip));
-    setBlockedIPs((l) => [...l, c.ip]);
-    note(`Usunięto klienta ${clientLabel(c)}`);
+
+  const refresh = async () => {
+    pending.current?.abort();
+    const own = (pending.current = new AbortController());
+    const timer = setTimeout(() => own.abort(), 10_000);
+    try {
+      const session = latest.current.session ?? (await parse<Session>(await request("/api/session", { signal: own.signal })));
+      const res = await request("/api/view", { signal: own.signal });
+      const view = await parse<View>(res);
+      if (pending.current !== own) return;
+      // Terminy próby liczy zegar hosta, który może się różnić od zegara przeglądarki.
+      const ahead = Date.parse(res.headers.get("Date") ?? "") - Date.now();
+      const skew = Math.abs(ahead) > 2000 ? ahead : 0;
+      announce(view);
+      update({ session, view, skew, now: Date.now() + skew, offline: false });
+    } catch (e) {
+      if (pending.current === own) lost(e);
+    } finally {
+      clearTimeout(timer);
+      if (pending.current === own) pending.current = undefined;
+    }
   };
 
   useEffect(() => {
-    if (!access.prev) return;
-    // Co sekundę zamiast jednego długiego odliczania: działa też po uśpieniu komputera i zmianie zegara.
-    const timer = setInterval(expire, 1000);
-    return () => clearInterval(timer);
-  }, [access]);
+    const poll = () => {
+      if (!document.hidden && !pending.current && !latest.current.out) void refresh();
+    };
+    void refresh();
+    const timer = setInterval(poll, 3000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+      pending.current?.abort();
+    };
+  }, []);
 
-  const move = (name: string, to: number) => {
-    const from = instances.find((i) => i.name === name)!;
-    const set = (p: Partial<Instance>) => setInstances((l) => l.map((i) => (i.name === name ? { ...i, ...p } : i)));
-    set({ status: "Przenoszenie" });
-    setTimeout(() => {
-      set({ host: to, status: from.status });
-      note(`Przeniesiono instancję ${name} z ${hostName(from.host)} na ${hostName(to)}`);
-    }, 3000);
+  const send = async <T,>(path: string, body: unknown, done: string) => {
+    setBusy(true);
+    try {
+      const result = await parse<T>(await post(`/api/${path}`, body));
+      toast.success(done, undefined, "Gotowe");
+      await refresh();
+      return result;
+    } catch (e) {
+      if (e instanceof Unauthorized) lost(e);
+      else toast.failure("Nie udało się", e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const change = (q: PolicyReq, done: string) => send("policy", q, q.Action === "confirm" || q.Action === "revert" ? done : `${done} (na próbę)`);
+  const move = async (body: unknown, done: string) => {
+    const job = await send<Job>("move", body, done);
+    if (job) moving.current.add(job.ID);
+  };
+  const logout = async () => {
+    try {
+      await post("/auth/logout");
+      pending.current?.abort();
+      pending.current = undefined;
+      update({ out: true, view: undefined, oidc: true });
+    } catch (e) {
+      toast.failure("Nie udało się wylogować", e);
+    }
   };
 
-  const trialUntil = access.prev && access.until;
-  return { login, setLogin, hosts, removeHost, policy: access.cur, trialUntil, change, settle, instances, clients, setClients, removeClient, blockedIPs, dns, setDns, log, note, hostName, move };
-}
-
-const Ctx = createContext<ReturnType<typeof useStoreValue> | null>(null);
-export const useStore = () => useContext(Ctx)!;
-export const Store = ({ children }: { children: ReactNode }) => <Ctx.Provider value={useStoreValue()}>{children}</Ctx.Provider>;
+  const { view, session, out, offline, expired, oidc } = link;
+  if (!view || !session) return out ? <Login oidc={oidc} expired={expired} /> : <Waiting offline={offline} />;
+  return <Ctx.Provider value={{ ...value(link, view, session), busy, send, change, move, logout }}>{children}</Ctx.Provider>;
+};

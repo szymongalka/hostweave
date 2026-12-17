@@ -1,6 +1,12 @@
 @charset "UTF-8";
 // SPDX-License-Identifier: AGPL-3.0-or-later
-@import "vanilla-framework/scss/build";
+@import "vanilla-framework/scss/vanilla";
+
+// Te części pobierają czcionki i obrazy z assets.ubuntu.com.
+@mixin vf-b-typography-fontfaces {}
+@mixin vf-p-suru {}
+
+@include vanilla;
 
 $line: 1px solid $colors--theme--border-low-contrast;
 
@@ -65,6 +71,7 @@ body { overflow: hidden; }
 .sidenav-list::after { display: none; }
 .sidenav-bottom { bottom: 0; position: absolute; width: 15rem; }
 .p-side-navigation__link { cursor: pointer; }
+button.p-side-navigation__link { background: none; border: 0; justify-content: flex-start; margin: 0; text-align: left; width: 100%; }
 
 // Strony
 .l-main .row { max-width: none; }
@@ -83,12 +90,12 @@ body { overflow: hidden; }
 
 .page-body { padding: $spv--small $sph--x-large $spv--x-large; }
 
-.trial {
-  margin: 0;
+.notices {
   position: sticky;
   top: 0;
   z-index: 5;
 
+  [class*="p-notification"] { margin: 0; }
   .p-button, .p-button--positive { margin: 0 $sph--small 0 0; }
 }
 
@@ -161,7 +168,7 @@ table {
 
   .box { padding: $sph--large; text-align: center; width: 24rem; }
   .brand-mark { display: inline-flex; height: 64px; margin-bottom: $spv--large; width: 64px; }
-  button { display: block; width: 100%; }
+  button, a { display: block; width: 100%; }
 }
 
 // Pozycje, które się nie mieszczą, przechodzą w całości do niewidocznego wiersza.

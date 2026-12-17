@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { AppMain, Button, Input, Modal, Notification, SearchBox, SidePanel } from "@canonical/react-components";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { AppMain, Button, Modal, Notification, SearchBox, SidePanel } from "@canonical/react-components";
+import { type ReactNode, useEffect, useState } from "react";
 import { Icon } from "./Icon";
 import { useStore } from "./store";
 
@@ -12,23 +12,32 @@ export const State = ({ kind, children }: { kind: "ok" | "warn" | "bad" | "off";
   </span>
 );
 
+const LinkBar = () => {
+  const { now, skew, offline } = useStore();
+  if (!offline) return null;
+  return (
+    <Notification severity="negative" title="Brak połączenia z agentem">
+      Widoczne dane pochodzą z {new Date(now - skew).toLocaleTimeString("pl-PL")}.
+    </Notification>
+  );
+};
+
 const TrialBar = ({ until }: { until: number }) => {
-  const { settle } = useStore();
+  const { change, busy, skew } = useStore();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [until]);
-  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  const left = Math.max(0, Math.ceil((until - now - skew) / 1000));
   return (
     <Notification
       severity="caution"
-      className="trial"
       title={<>Zmiany działają na próbę, cofną się za <span role="timer">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span></>}
       actions={[
-        <Button key="confirm" dense appearance="positive" onClick={() => settle(true)}>Zatwierdź</Button>,
-        <Button key="revert" dense onClick={() => settle(false)}>Cofnij</Button>,
+        <Button key="confirm" dense appearance="positive" disabled={busy} onClick={() => void change({ Action: "confirm" }, "Zatwierdzono zmiany w dostępie")}>Zatwierdź</Button>,
+        <Button key="revert" dense disabled={busy} onClick={() => void change({ Action: "revert" }, "Cofnięto zmiany w dostępie")}>Cofnij</Button>,
       ]}
     >
       Sprawdź dostęp w nowym połączeniu. Bez zatwierdzenia cały zestaw zmian wróci do ostatniej zatwierdzonej wersji.
@@ -41,7 +50,10 @@ export const Page = ({ title, search, action, children }: { title: string; searc
   return (
     <AppMain id="main-content">
       <div className="p-panel">
-        {trialUntil && <TrialBar until={trialUntil} />}
+        <div className="notices">
+          <LinkBar />
+          {trialUntil && <TrialBar until={trialUntil} />}
+        </div>
         <div className="p-panel__header page-header">
           <div className="left">
             <h1 className="p-heading--4 u-no-margin--bottom">{title}</h1>
@@ -88,33 +100,28 @@ export const Aside = ({ title, close, children }: { title: string; close: () => 
   </SidePanel>
 );
 
-// Groźne operacje: opis skutku i kod TOTP.
-export const Danger = ({ title, text, action, close, run }: { title: string; text: string; action: string; close: () => void; run: () => void }) => {
-  const [code, setCode] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (/^\d{6}$/.test(code)) {
-      run();
-      close();
+export const Danger = ({ title, action, close, run, children }: { title: string; action: string; close: () => void; run: () => void; children: ReactNode }) => (
+  <Modal
+    close={close}
+    title={title}
+    buttonRow={
+      <>
+        <Button onClick={close}>Anuluj</Button>
+        <Button
+          appearance="negative"
+          onClick={() => {
+            close();
+            run();
+          }}
+        >
+          {action}
+        </Button>
+      </>
     }
-  };
-  return (
-    <Modal close={close} title={title}>
-      <form onSubmit={submit}>
-        <p>{text}</p>
-        <Input label="Kod TOTP" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} help="Makieta przyjmie dowolne 6 cyfr." value={code} onChange={(e) => setCode(e.target.value)} />
-        <footer className="p-modal__footer">
-          <Button type="button" onClick={close}>
-            Anuluj
-          </Button>
-          <Button type="submit" appearance="negative" disabled={!/^\d{6}$/.test(code)}>
-            {action}
-          </Button>
-        </footer>
-      </form>
-    </Modal>
-  );
-};
+  >
+    {children}
+  </Modal>
+);
 
 export const head = (...names: string[]) => names.map((content) => ({ content, sortKey: content }));
 export const row = (key: string, selected: boolean, select: () => void, cells: Record<string, [ReactNode, string | number]>) => ({

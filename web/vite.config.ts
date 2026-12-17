@@ -3,10 +3,13 @@
 import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { sampleAgent } from "./dev";
 
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [react(), sampleAgent()],
+  // Wersja ESM pozwala pominąć nieużywane komponenty.
+  resolve: { alias: [{ find: /^@canonical\/react-components$/, replacement: "@canonical/react-components/dist/esm" }] },
   css: {
     preprocessorOptions: {
       scss: {

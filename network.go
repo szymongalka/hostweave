@@ -362,7 +362,7 @@ func preflight() error {
 		var rs []struct{ Dst, Dev string }
 		_ = json.Unmarshal([]byte(out), &rs)
 		for _, r := range rs {
-			if slices.Contains(own, r.Dev) || strings.HasPrefix(r.Dev, "gre-h") || r.Dst == "default" {
+			if slices.Contains(own, r.Dev) || strings.HasPrefix(r.Dev, "gre-h") || r.Dst == "default" || r.Dst == "169.254.0.0/16" { // trasa avahi jest ogólniejsza od naszej
 				continue
 			}
 			dst := r.Dst
@@ -380,10 +380,19 @@ func preflight() error {
 			}
 		}
 	}
-	for _, dev := range []string{"wg0", clientDev} {
-		if linkExists(dev) {
-			bad = append(bad, "interfejs "+dev+" już istnieje")
+	links, _ := net.Interfaces()
+	for _, l := range links {
+		if l.Name == "wg0" || l.Name == clientDev || strings.HasPrefix(l.Name, "gre-h") {
+			bad = append(bad, "interfejs "+l.Name+" już istnieje")
 		}
+	}
+	for _, port := range []int{wgPort, clientPort} {
+		c, err := net.ListenPacket("udp", fmt.Sprintf(":%d", port))
+		if err != nil {
+			bad = append(bad, fmt.Sprintf("port UDP %d jest zajęty", port))
+			continue
+		}
+		c.Close()
 	}
 	for name, p := range pools {
 		var cur struct{ Config map[string]string }

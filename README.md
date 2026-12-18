@@ -134,7 +134,7 @@ Gdy dwie rozłączone części sieci zmienią dostęp niezależnie, po połącze
 Pierwszy krok buduje panel do `web/dist`, skąd trafia on do binarki. Można go pominąć: agent i testy działają
 bez niego, a panel ma wtedy samo API.
 
-Interfejs w `web/` to na razie makieta na przykładowych danych: `cd web && npm run dev`.
+`cd web && npm run dev` uruchamia interfejs na przykładowych danych, bez agenta.
 
 ## Pliki
 

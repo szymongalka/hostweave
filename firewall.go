@@ -262,12 +262,12 @@ func ensureFirewall(id int, st State) error {
 	rules := firewallRules(id, st, p, nicSet(lastNICs), behindNAT(lastNICs))
 	_, err := run("nft", "list", "chain", "inet", "hostweave", "input")
 	loaded := err == nil
-	if loaded && rules == lastRules {
+	blind := p.locked(id) && len(lastNICs) == 0
+	if loaded && !blind && rules == lastRules {
 		lastPolicy = ver
 		return nil
 	}
 	lastRules, lastPolicy = "", -1
-	blind := p.locked(id) && len(lastNICs) == 0
 	if !blind || !loaded { // reguły sprzed restartu agenta są lepsze niż zapora bez karty
 		if _, err := runIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
 			return err

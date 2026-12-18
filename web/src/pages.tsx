@@ -313,7 +313,7 @@ export const Clients = () => {
       )}
       {picked && asking === "remove" && (
         <Danger title={`Usunąć klienta ${clientLabel(picked)}?`} action="Usuń klienta" close={() => setAsking(undefined)} run={() => void remove(picked)}>
-          <p>Urządzenie straci dostęp na wszystkich hostach. Adres {picked.IP} pozostanie zablokowany przez 30 dni, żeby stare urządzenie nie mogło wrócić.</p>
+          <p>Urządzenie straci dostęp na wszystkich hostach. Adres {picked.IP} pozostanie zablokowany, żeby stare urządzenie nie mogło wrócić.</p>
         </Danger>
       )}
     </>

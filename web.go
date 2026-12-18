@@ -46,7 +46,7 @@ const (
 	sessionTTL    = 8 * time.Hour
 	sessionCookie = "__Host-hostweave"
 	loginCookie   = "__Host-hostweave-login"
-	webCSP        = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; " +
+	webCSP        = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
 		"connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 

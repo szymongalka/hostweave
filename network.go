@@ -212,8 +212,11 @@ func ensureNetwork(l Local, st State, status map[int]Status) error {
 			if !linkExists(dev) {
 				try(run("ip", "link", "add", dev, "type", "gre", "local", underlayIP(l.ID), "remote", underlayIP(id), "ttl", "64"))
 			}
-			try(run("ip", "addr", "replace", tunnelIP(l.ID), "peer", tunnelIP(id)+"/32", "dev", dev))
-			try(run("ip", "link", "set", dev, "mtu", strconv.Itoa(innerMTU), "up"))
+			_, err := run("ip", "addr", "replace", tunnelIP(l.ID), "peer", tunnelIP(id)+"/32", "dev", dev)
+			if err == nil {
+				_, err = run("ip", "link", "set", dev, "mtu", strconv.Itoa(innerMTU), "up")
+			}
+			errs = append(errs, err)
 		}
 	}
 	for pub := range cur {
@@ -278,7 +281,7 @@ template bgp mesh { strict bind; direct; hold time 9; keepalive time 3; connect 
 	return b.String()
 }
 
-var birdReload bool // nowa konfiguracja czeka na wczytanie przez BIRD
+var birdReload = true // także po starcie, bo poprzedni proces mógł tego nie zdążyć zrobić
 
 func ensureBird(id int, st State) error {
 	want := birdConfig(id, st)
@@ -355,7 +358,7 @@ func preflight() error {
 		bad = append(bad, "jest włączony FRR, który koliduje z BIRD na porcie BGP")
 	}
 	own := []string{"wg0", clientDev, "mesh0", netMain, netPub}
-	if out, err := run("ip", "-j", "-4", "route", "show"); err == nil {
+	if out, err := run("ip", "-j", "-4", "route", "show", "table", "all"); err == nil {
 		var rs []struct{ Dst, Dev string }
 		_ = json.Unmarshal([]byte(out), &rs)
 		for _, r := range rs {

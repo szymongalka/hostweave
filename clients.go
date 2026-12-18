@@ -459,6 +459,7 @@ func writeProfiles(dir string, c Client, hosts []Host, s Settings, priv string) 
 		}
 		_, err = f.WriteString(clientConfig(c, h, s, priv))
 		if err = errors.Join(err, f.Close()); err != nil {
+			_ = os.Remove(p)
 			return out, err
 		}
 		out = append(out, p)

@@ -125,6 +125,9 @@ func (a *Agent) absorb(s Snapshot) {
 	old := a.saved
 	a.state.merge(s.State)
 	for id, st := range s.Status {
+		if a.state.Hosts[id].Deleted {
+			continue
+		}
 		if id == a.local.ID && a.status[id].Seq == 0 { // po restarcie: kto miał u nas klientów
 			maps.Copy(a.clients, st.Clients)
 		}

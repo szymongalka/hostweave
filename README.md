@@ -23,6 +23,11 @@ Na każdym kolejnym (dla publicznego dodaj `--endpoint IP`):
 
     ./hostweave join TOKEN --name dom
 
+Nieudane `join` powtórz z tym samym tokenem. Host usunięty przez `hostweave remove` wróci do sieci
+po `hostweave leave` i nowym zaproszeniu.
+
+Aktualizacja: skopiuj nowy plik na host i wykonaj `./hostweave upgrade`. Hosty aktualizuj po kolei.
+
 Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
 
 ## Zasady działania
@@ -144,6 +149,7 @@ bo usługi startują przed dodatkowymi dyskami.
 - `bin/hostweave` - program; link `/usr/local/bin/hostweave`
 - `data/` - klucz hosta, wspólny sekret, rejestr adresów i ustawienia panelu, dostępne tylko dla roota
 - `etc/bird.conf` - generowany; link `/etc/bird/bird.conf`, obok poprzednia wersja `bird.conf.przed-hostweave`
+- `etc/sysctl.conf` - link `/etc/sysctl.d/99-hostweave.conf`; dzięki niemu Incus startuje także bez sieci Hostweave
 - `systemd/` - usługi `hostweave` i `hostweave-net`; linki w `/etc/systemd/system/`
 
 ## Współpraca

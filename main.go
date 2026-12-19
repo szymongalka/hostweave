@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -51,6 +52,8 @@ const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
   hostweave user                         użytkownicy i ich grupy
   hostweave user set UŻYTKOWNIK GRUPA... | none
   hostweave confirm | revert             zatwierdź albo cofnij zmianę dostępu
+  hostweave leave                        odłącz ten host i usuń jego klucze
+  ./hostweave upgrade                    zainstaluj tę wersję programu na hoście
   hostweave web                          panel WWW na tym hoście
   hostweave web on|off
   hostweave web cert PLIK.crt            wpuszczaj z tym certyfikatem klienta
@@ -140,6 +143,9 @@ RestartSec=3
 WantedBy=multi-user.target
 `
 
+// Incus nie wstaje, gdy nie może nasłuchiwać na adresie mesh. Awaria Hostweave nie może zatrzymać instancji.
+const sysctlConf = "net.ipv4.ip_nonlocal_bind = 1\n"
+
 // installFiles kopiuje uruchomiony program na miejsce i zakłada katalogi. BIRD czyta z nich bez praw roota.
 func installFiles() error {
 	for _, d := range []string{root, root + "/bin", root + "/etc", root + "/systemd"} {
@@ -171,20 +177,68 @@ func installServices() error {
 	if err := installFiles(); err != nil {
 		return err
 	}
-	for name, body := range map[string]string{"hostweave-net.service": netUnit, "hostweave.service": agentUnit} {
-		file := root + "/systemd/" + name
-		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+	for _, f := range []struct{ file, link, body string }{
+		{"/systemd/hostweave-net.service", "/etc/systemd/system/hostweave-net.service", netUnit},
+		{"/systemd/hostweave.service", "/etc/systemd/system/hostweave.service", agentUnit},
+		{"/etc/sysctl.conf", "/etc/sysctl.d/99-hostweave.conf", sysctlConf},
+	} {
+		if err := writeFile(root+f.file, []byte(f.body), 0o644); err != nil {
 			return err
 		}
-		if err := link(file, "/etc/systemd/system/"+name); err != nil {
+		if err := link(root+f.file, f.link); err != nil {
 			return err
 		}
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"restart", "hostweave-net"}, {"restart", "bird"}, {"restart", "hostweave"}} {
+	if err := sysctl("net.ipv4.ip_nonlocal_bind", "1"); err != nil {
+		return err
+	}
+	if _, err := run("sync"); err != nil { // linki też mają przetrwać utratę zasilania
+		return err
+	}
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {
 		if _, err := runIn(time.Minute, "", "systemctl", args...); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// cmdLeave usuwa Hostweave z tego hosta. Sieci Incusa zostają, bo korzystają z nich instancje.
+func cmdLeave() error {
+	if os.Geteuid() != 0 {
+		return errors.New("uruchom jako root")
+	}
+	var err error
+	if exists("/etc/systemd/system/hostweave.service") {
+		_, err = run("systemctl", "disable", "--now", "hostweave", "hostweave-net")
+	}
+	links, _ := net.Interfaces()
+	for _, l := range links {
+		if l.Name == "wg0" || l.Name == clientDev || l.Name == "mesh0" || strings.HasPrefix(l.Name, "gre-h") {
+			_, e := run("ip", "link", "del", l.Name)
+			err = errors.Join(err, e)
+		}
+	}
+	_, _ = run("nft", "delete", "table", "inet", "hostweave")
+	if bak := birdLink + ".przed-hostweave"; exists(bak) {
+		err = errors.Join(err, os.Rename(bak, birdLink))
+		_, _ = run("birdc", "configure")
+	}
+	if err = errors.Join(err, os.RemoveAll(stateDir)); err != nil {
+		return err
+	}
+	fmt.Println("Ten host nie należy już do sieci. Jeśli jest nadal na liście, wykonaj na innym: hostweave remove NAZWA")
+	return nil
+}
+
+func cmdUpgrade() error {
+	if _, err := loadAgent(); err != nil {
+		return err
+	}
+	if err := installServices(); err != nil {
+		return err
+	}
+	fmt.Println("Zaktualizowano.")
 	return nil
 }
 
@@ -232,11 +286,25 @@ func finish(l Local, st State) error {
 	if err := writeJSON("local.json", l); err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(stateDir, "join.json"))
 	if err := installServices(); err != nil {
 		return fmt.Errorf("host należy już do sieci, ale usługi nie ruszyły: %w\nUsuń przyczynę i wykonaj: systemctl restart hostweave-net bird hostweave", err)
 	}
 	fmt.Printf("Gotowe. Ten host to %s (%s).\n", st.Hosts[l.ID].Name, hostIP(l.ID))
 	return nil
+}
+
+// joinKey zapamiętuje klucz do końca dołączania. Gdy zapraszający już nas przyjął, a odpowiedź zginęła,
+// ponowienie z tym samym tokenem dokończy sprawę.
+func joinKey() (priv, pub string, err error) {
+	var k [2]string
+	if readJSON("join.json", &k) == nil {
+		return k[0], k[1], nil
+	}
+	if priv, pub, err = genKey(); err != nil {
+		return "", "", err
+	}
+	return priv, pub, writeJSON("join.json", [2]string{priv, pub})
 }
 
 func cmdJoin(token, name, endpoint string) (err error) {
@@ -251,7 +319,7 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	if err := prepare(name); err != nil {
 		return err
 	}
-	priv, pub, err := genKey()
+	priv, pub, err := joinKey()
 	if err != nil {
 		return err
 	}
@@ -271,8 +339,10 @@ func cmdJoin(token, name, endpoint string) (err error) {
 	tmp := &Agent{}
 	for i := range 8 {
 		// Gdy zapraszający nas przyjął, ale odpowiedź zginęła, zna już tylko docelowy klucz.
-		if err = ensureWG(t.ID, []string{t.Key, priv}[i%2]); err != nil {
-			return err
+		if i > 0 {
+			if err = ensureWG(t.ID, []string{t.Key, priv}[i%2]); err != nil {
+				return err
+			}
 		}
 		if err = tmp.call(underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
 			break
@@ -283,7 +353,7 @@ func cmdJoin(token, name, endpoint string) (err error) {
 		time.Sleep(time.Second)
 	}
 	if err != nil {
-		return fmt.Errorf("host zapraszający %s nie odpowiada: %w", t.Endpoint, err)
+		return fmt.Errorf("host zapraszający %s nie odpowiada albo zaproszenie wygasło lub zostało już użyte: %w", t.Endpoint, err)
 	}
 	st := newState()
 	st.merge(r.Snap.State)
@@ -581,6 +651,10 @@ func main() {
 		err = cmdGroup(args)
 	case "user":
 		err = cmdUser(args)
+	case "leave":
+		err = cmdLeave()
+	case "upgrade":
+		err = cmdUpgrade()
 	case "web":
 		err = cmdWeb(args, webOIDC{Issuer: *issuer, ClientID: *clientID, User: *user, URL: *panelURL}, *secretFile)
 	case "confirm":

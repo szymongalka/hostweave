@@ -336,7 +336,6 @@ func cmdJoin(token, name, endpoint string) (err error) {
 		return err
 	}
 	var r joinResp
-	tmp := &Agent{}
 	for i := range 8 {
 		// Gdy zapraszający nas przyjął, ale odpowiedź zginęła, zna już tylko docelowy klucz.
 		if i > 0 {
@@ -344,7 +343,7 @@ func cmdJoin(token, name, endpoint string) (err error) {
 				return err
 			}
 		}
-		if err = tmp.call(underlayIP(t.Inviter), "/join", joinReq{name, pub, ep}, &r); err == nil {
+		if err = meshCall(underlayIP(t.Inviter), "", "/join", joinReq{name, pub, ep}, &r); err == nil {
 			break
 		}
 		if !strings.Contains(err.Error(), "http") {
@@ -667,7 +666,7 @@ func main() {
 			if cmd == "agent" {
 				err = a.run()
 			} else {
-				err = ensureNetwork(a.local, a.state, nil)
+				err = a.netUp()
 			}
 		}
 	default:

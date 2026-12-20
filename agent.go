@@ -45,7 +45,7 @@ type Agent struct {
 	acls      map[string]aclMark // używa ich tylko główna pętla
 	aclsSaved map[string]aclMark
 	api       http.Handler // endpointy gniazda, wspólne z panelem
-	web       *panel       // używa go tylko główna pętla
+	web       webServer    // używa go tylko główna pętla
 }
 
 // View to dane dla TUI i CLI; nie zawiera sekretów.
@@ -277,13 +277,18 @@ func (a *Agent) publish(insts []Instance) {
 
 var meshHTTP = &http.Client{Timeout: 5 * time.Second}
 
+// call rozmawia z agentem innego hosta.
 func (a *Agent) call(addr, path string, in, out any) error {
+	return meshCall(addr, a.local.Secret, path, in, out)
+}
+
+func meshCall(addr, secret, path string, in, out any) error {
 	b, _ := json.Marshal(in)
 	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, apiPort, path), bytes.NewReader(pack(b)))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", a.local.Secret)
+	req.Header.Set("Authorization", secret)
 	req.Header.Set("Content-Encoding", "gzip")
 	resp, err := meshHTTP.Do(req)
 	if err != nil {
@@ -365,7 +370,7 @@ func (a *Agent) run() error {
 			a.gossip()
 		}
 		a.network()
-		a.setErr("panel", a.syncWeb())
+		a.setErr("panel", a.web.sync(hostIP(a.local.ID), a.api))
 		select {
 		case <-tick.C:
 		case <-a.kick:
@@ -376,6 +381,9 @@ func (a *Agent) run() error {
 }
 
 // --- zaproszenia i dołączanie
+
+// netUp zestawia sieć z zapisanego stanu, zanim wystartuje Incus i agent.
+func (a *Agent) netUp() error { return ensureNetwork(a.local, a.state, nil) }
 
 func (a *Agent) invite() (string, error) {
 	a.mu.Lock()

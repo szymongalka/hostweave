@@ -175,26 +175,28 @@ func newPanel(cfg webConfig, cert tls.Certificate, api http.Handler) *panel {
 	return p
 }
 
-// syncWeb włącza, wyłącza i odświeża panel po zmianie konfiguracji. Woła ją tylko główna pętla.
-func (a *Agent) syncWeb() error {
+// webServer to działający panel albo nic, gdy jest wyłączony.
+type webServer struct{ cur *panel }
+
+// sync włącza, wyłącza i odświeża panel po zmianie konfiguracji.
+func (s *webServer) sync(ip string, api http.Handler) error {
 	c, err := loadWeb()
-	if a.web != nil {
+	if s.cur != nil {
 		select {
-		case err := <-a.web.failed: // następny obieg spróbuje od nowa
-			_ = a.web.srv.Close()
-			a.web = nil
+		case err := <-s.cur.failed: // następny obieg spróbuje od nowa
+			_ = s.cur.srv.Close()
+			s.cur = nil
 			return err
 		default:
 		}
-		if err != nil || !reflect.DeepEqual(c, a.web.cfg) {
-			_ = a.web.srv.Close()
-			a.web = nil
+		if err != nil || !reflect.DeepEqual(c, s.cur.cfg) {
+			_ = s.cur.srv.Close()
+			s.cur = nil
 		}
 	}
-	if err != nil || !c.On || a.web != nil {
+	if err != nil || !c.On || s.cur != nil {
 		return err
 	}
-	ip := hostIP(a.local.ID)
 	cert, err := serverCert(ip)
 	if err != nil {
 		return err
@@ -203,9 +205,9 @@ func (a *Agent) syncWeb() error {
 	if err != nil {
 		return err
 	}
-	p := newPanel(c, cert, a.api)
+	p := newPanel(c, cert, api)
 	go func() { p.failed <- p.srv.ServeTLS(l, "", "") }()
-	a.web = p
+	s.cur = p
 	return nil
 }
 

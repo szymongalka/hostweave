@@ -377,30 +377,31 @@ func TestPanelConfig(t *testing.T) {
 
 // Panel, który nie może ruszyć albo przestał działać, zgłasza błąd, a agent próbuje dalej.
 func TestPanelFailure(t *testing.T) {
-	a := testAgent(t)
-	a.local.ID = 999 // nieistniejący adres
-	if err := a.syncWeb(); err != nil || a.web != nil {
+	stateDirForTest(t)
+	var s webServer
+	sync := func() error { return s.sync("100.64.0.999", http.NotFoundHandler()) } // nieistniejący adres
+	if err := sync(); err != nil || s.cur != nil {
 		t.Fatal("panel domyślnie ma być wyłączony", err)
 	}
 	if err := writeJSON("web.json", webConfig{On: true}); err != nil {
 		t.Fatal(err)
 	}
-	if a.syncWeb() == nil || a.web != nil {
+	if sync() == nil || s.cur != nil {
 		t.Fatal("brak błędu nasłuchu")
 	}
-	a.web = newPanel(webConfig{On: true}, tls.Certificate{}, http.NotFoundHandler())
-	if err := a.syncWeb(); err != nil || a.web == nil {
+	s.cur = newPanel(webConfig{On: true}, tls.Certificate{}, http.NotFoundHandler())
+	if err := sync(); err != nil || s.cur == nil {
 		t.Fatal("panel bez zmian ma działać dalej", err)
 	}
-	a.web.failed <- io.ErrUnexpectedEOF
-	if a.syncWeb() != io.ErrUnexpectedEOF || a.web != nil {
+	s.cur.failed <- io.ErrUnexpectedEOF
+	if sync() != io.ErrUnexpectedEOF || s.cur != nil {
 		t.Fatal("awaria panelu nie została zgłoszona")
 	}
-	a.web = newPanel(webConfig{On: true}, tls.Certificate{}, http.NotFoundHandler())
+	s.cur = newPanel(webConfig{On: true}, tls.Certificate{}, http.NotFoundHandler())
 	if err := os.WriteFile(filepath.Join(stateDir, "web.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if a.syncWeb() == nil || a.web != nil {
+	if sync() == nil || s.cur != nil {
 		t.Fatal("panel działa mimo błędnej konfiguracji")
 	}
 }

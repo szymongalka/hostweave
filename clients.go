@@ -47,14 +47,20 @@ type clientReq struct {
 const (
 	clientDev   = "wgc0"
 	clientProto = 201 // po tym BIRD poznaje trasy klientów
+)
+
+const (
 	clientStale = 190 * time.Second
 	internalNet = "100.96.0.0/12"
 	externalNet = "100.112.0.0/12"
 )
 
 var (
-	labelRE       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
-	domainRE      = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
+	labelRE  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+	domainRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$`)
+)
+
+var (
 	errLastPublic = errors.New("to jedyny host publiczny; bez niego sieć się rozpadnie")
 	errNoClient   = errors.New("nie ma takiego klienta")
 )

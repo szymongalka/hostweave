@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package panel
+
+import (
+	"cmp"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"hostweave/internal/system"
+)
+
+// Config to ustawienia panelu na tym hoście; nie są replikowane.
+type Config struct {
+	On    bool
+	Certs []Cert
+	OIDC  *OIDC
+}
+
+type Cert struct{ Name, Fingerprint string }
+
+type OIDC struct {
+	Issuer, ClientID, Secret string
+	User                     string // jedyny wpuszczany: sub albo potwierdzony e-mail
+	URL                      string // adres, pod którym panel widzi przeglądarka
+}
+
+func (c Config) Valid() error {
+	if c.OIDC == nil {
+		return nil
+	}
+	if u, err := url.Parse(c.OIDC.Issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("wystawca OIDC musi mieć adres https")
+	}
+	if u, err := Origin(c.OIDC.URL); err != nil || u != c.OIDC.URL {
+		return errors.New("adres panelu podaj bez ścieżki, np. https://panel.example.com")
+	}
+	if c.OIDC.ClientID == "" || c.OIDC.User == "" {
+		return errors.New("OIDC wymaga --client-id i --user")
+	}
+	return nil
+}
+
+// Origin zapisuje adres panelu tak, jak przeglądarka podaje go w nagłówku Origin.
+func Origin(s string) (string, error) {
+	u, err := url.Parse(strings.TrimSuffix(s, "/"))
+	if err != nil || u.Scheme != "https" || u.Host == "" || "https://"+u.Host != strings.TrimSuffix(s, "/") {
+		return "", errors.New("nieprawidłowy adres panelu")
+	}
+	return "https://" + strings.ToLower(strings.TrimSuffix(u.Host, ":443")), nil
+}
+
+func LoadConfig() (Config, error) {
+	var c Config
+	if err := system.ReadJSON("web.json", &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return c, err
+	}
+	return c, c.Valid()
+}
+
+func Fingerprint(c *x509.Certificate) string {
+	sum := sha256.Sum256(c.Raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// ServerCert wczytuje certyfikat panelu, a gdy go nie ma lub nie pasuje do adresu, tworzy nowy.
+func ServerCert(ip string) (tls.Certificate, error) {
+	path := filepath.Join(system.StateDir, "web.pem")
+	if b, err := os.ReadFile(path); err == nil {
+		c, err := tls.X509KeyPair(b, b)
+		if err == nil && c.Leaf.VerifyHostname(ip) == nil && time.Now().Before(c.Leaf.NotAfter) {
+			return c, nil
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	t := &x509.Certificate{
+		Subject:               pkix.Name{CommonName: "Hostweave " + ip},
+		IPAddresses:           []net.IP{net.ParseIP(ip)},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().AddDate(10, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, t, t, key.Public(), key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	k, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	b := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: k})...)
+	if err := system.WriteFile(path, b, 0o600); err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.X509KeyPair(b, b)
+}
+
+func ReadCert(path string) (Cert, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return Cert{}, err
+	}
+	p, _ := pem.Decode(b)
+	if p == nil || p.Type != "CERTIFICATE" {
+		return Cert{}, fmt.Errorf("%s nie jest certyfikatem PEM", path)
+	}
+	c, err := x509.ParseCertificate(p.Bytes)
+	if err != nil {
+		return Cert{}, err
+	}
+	if time.Now().After(c.NotAfter) {
+		return Cert{}, errors.New("ten certyfikat już wygasł")
+	}
+	return Cert{cmp.Or(c.Subject.CommonName, filepath.Base(path)), Fingerprint(c)}, nil
+}
+
+// ReadSecret czyta sekret z pliku albo ze standardowego wejścia, żeby nie było go widać w liście procesów.
+func ReadSecret(path string) (string, error) {
+	var b []byte
+	var err error
+	switch path {
+	case "":
+		return "", nil
+	case "-":
+		b, err = io.ReadAll(os.Stdin)
+	default:
+		b, err = os.ReadFile(path)
+	}
+	s := strings.TrimSpace(string(b))
+	if err == nil && s == "" {
+		err = errors.New("sekret jest pusty")
+	}
+	return s, err
+}

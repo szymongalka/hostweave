@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"hostweave/internal/agent"
+	"hostweave/internal/mesh"
+	"hostweave/internal/panel"
+	"hostweave/internal/system"
+)
+
+const webUsage = `użycie:
+  hostweave web                           stan panelu
+  hostweave web on|off
+  hostweave web cert PLIK.crt             wpuszczaj z tym certyfikatem klienta
+  hostweave web cert remove ODCISK
+  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file PLIK|-]
+  hostweave web oidc off`
+
+func printWeb(c panel.Config, ip string) error {
+	if c.On {
+		cert, err := panel.ServerCert(ip)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Panel: włączony, https://%s:%d\nOdcisk SHA-256 certyfikatu panelu: %s\n", ip, panel.WebPort, panel.Fingerprint(cert.Leaf))
+	} else {
+		fmt.Println("Panel: wyłączony")
+	}
+	for _, k := range c.Certs {
+		fmt.Printf("Certyfikat klienta: %s  %s\n", k.Fingerprint, k.Name)
+	}
+	if o := c.OIDC; o != nil {
+		fmt.Printf("OIDC: %s, użytkownik %s, adres panelu %s\n", o.Issuer, o.User, o.URL)
+	}
+	if len(c.Certs) == 0 && c.OIDC == nil {
+		fmt.Println("Nikt się nie zaloguje, dopóki nie dodasz certyfikatu klienta albo OIDC.")
+	}
+	return nil
+}
+
+// cmdWeb zmienia tylko plik na tym hoście; agent sam zauważa zmianę.
+func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
+	a, err := agent.Load()
+	if err != nil {
+		return err
+	}
+	var c panel.Config // także błędną konfigurację trzeba móc poprawić
+	if err := system.ReadJSON("web.json", &c); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	ip := mesh.HostIP(a.Local.ID)
+	switch cmd := strings.Join(args, " "); {
+	case cmd == "":
+		return printWeb(c, ip)
+	case cmd == "on", cmd == "off":
+		if c.On = cmd == "on"; c.On { // certyfikat powstaje, zanim agent zobaczy zmianę
+			if _, err := panel.ServerCert(ip); err != nil {
+				return err
+			}
+		}
+	case cmd == "oidc off":
+		c.OIDC = nil
+	case cmd == "oidc":
+		if o.URL, err = panel.Origin(o.URL); err != nil {
+			return errors.New(webUsage)
+		}
+		if o.Secret, err = panel.ReadSecret(secretFile); err != nil {
+			return err
+		}
+		c.OIDC = &o
+	case len(args) == 2 && args[0] == "cert":
+		k, err := panel.ReadCert(args[1])
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == k.Fingerprint }) {
+			return errors.New("ten certyfikat jest już dodany")
+		}
+		c.Certs = append(c.Certs, k)
+	case len(args) == 3 && args[0] == "cert" && args[1] == "remove":
+		n := len(c.Certs)
+		c.Certs = slices.DeleteFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == strings.ToLower(args[2]) })
+		if len(c.Certs) == n {
+			return errors.New("nie ma certyfikatu o takim odcisku; pełne odciski pokazuje hostweave web")
+		}
+	default:
+		return errors.New(webUsage)
+	}
+	if err := c.Valid(); err != nil {
+		return err
+	}
+	if err := system.WriteJSON("web.json", c); err != nil {
+		return err
+	}
+	fmt.Println("Zapisano. Agent zastosuje zmianę w kilka sekund i zakończy otwarte sesje panelu.")
+	return printWeb(c, ip)
+}

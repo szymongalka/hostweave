@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package panel udostępnia API agenta i interfejs WWW po zalogowaniu.
+package panel
+
+import (
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+
+	"hostweave/internal/api"
+)
+
+const (
+	WebPort       = 7443
+	sessionTTL    = 8 * time.Hour
+	sessionCookie = "__Host-hostweave"
+	loginCookie   = "__Host-hostweave-login"
+	webCSP        = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+		"connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+
+type session struct {
+	name    string
+	expires time.Time
+}
+
+// panel żyje tak długo, jak jego konfiguracja; każda jej zmiana kończy wszystkie sesje.
+type panel struct {
+	cfg      Config
+	mux      *http.ServeMux
+	client   *http.Client // do rozmów z wystawcą OIDC
+	srv      *http.Server
+	failed   chan error
+	mu       sync.Mutex
+	sessions map[string]session
+	provider *oidc.Provider
+}
+
+func newPanel(cfg Config, cert tls.Certificate, handler http.Handler) *panel {
+	p := &panel{cfg: cfg, mux: http.NewServeMux(), client: &http.Client{Timeout: 10 * time.Second}, failed: make(chan error, 1), sessions: map[string]session{}}
+	p.mux.HandleFunc("GET /api/session", p.session)
+	p.mux.Handle("/api/", http.StripPrefix("/api", p.guard(handler)))
+	p.mux.HandleFunc("GET /auth/oidc", p.login)
+	p.mux.HandleFunc("GET /auth/callback", p.callback)
+	p.mux.HandleFunc("POST /auth/logout", p.logout)
+	p.mux.HandleFunc("/", static)
+	p.srv = api.NewServer(p)
+	p.srv.WriteTimeout = time.Minute
+	p.srv.MaxHeaderBytes = 64 << 10
+	p.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
+	if len(cfg.Certs) > 0 { // bez tego przeglądarka nie pyta o certyfikat; odcisk sprawdza who
+		p.srv.TLSConfig.ClientAuth = tls.RequestClientCert
+	}
+	return p
+}
+
+// Server to działający panel albo nic, gdy jest wyłączony.
+type Server struct{ cur *panel }
+
+// Sync włącza, wyłącza i odświeża panel po zmianie konfiguracji.
+func (s *Server) Sync(ip string, handler http.Handler) error {
+	c, err := LoadConfig()
+	if s.cur != nil {
+		select {
+		case err := <-s.cur.failed: // następny obieg spróbuje od nowa
+			_ = s.cur.srv.Close()
+			s.cur = nil
+			return err
+		default:
+		}
+		if err != nil || !reflect.DeepEqual(c, s.cur.cfg) {
+			_ = s.cur.srv.Close()
+			s.cur = nil
+		}
+	}
+	if err != nil || !c.On || s.cur != nil {
+		return err
+	}
+	cert, err := ServerCert(ip)
+	if err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", ip, WebPort))
+	if err != nil {
+		return err
+	}
+	p := newPanel(c, cert, handler)
+	go func() { p.failed <- p.srv.ServeTLS(l, "", "") }()
+	s.cur = p
+	return nil
+}
+
+func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", webCSP)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Hostweave") != "1" || !p.sameOrigin(r)) {
+		http.Error(w, "żądanie spoza panelu", http.StatusForbidden)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	p.mux.ServeHTTP(w, r)
+}
+
+// sameOrigin: za proxy liczy się adres z konfiguracji, bo Host może wskazywać na sam agent.
+func (p *panel) sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	return o == "https://"+r.Host || (p.cfg.OIDC != nil && o == p.cfg.OIDC.URL)
+}
+
+// who rozpoznaje zalogowanego. Certyfikat pochodzi wyłącznie z tego połączenia TLS, nigdy z nagłówka.
+func (p *panel) who(r *http.Request) (login, name string) {
+	now := time.Now()
+	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+		c := r.TLS.PeerCertificates[0]
+		i := slices.IndexFunc(p.cfg.Certs, func(k Cert) bool { return k.Fingerprint == Fingerprint(c) })
+		if i >= 0 && now.After(c.NotBefore) && now.Before(c.NotAfter) {
+			return "certyfikat", p.cfg.Certs[i].Name
+		}
+	}
+	if k, err := r.Cookie(sessionCookie); err == nil {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if s, ok := p.sessions[k.Value]; ok && now.Before(s.expires) {
+			return "OIDC", s.name
+		}
+	}
+	return "", ""
+}
+
+func (p *panel) guard(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if login, _ := p.who(r); login == "" {
+			http.Error(w, "wymagane logowanie", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func (p *panel) session(w http.ResponseWriter, r *http.Request) {
+	hasOIDC := p.cfg.OIDC != nil
+	login, name := p.who(r)
+	if login == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(struct{ OIDC bool }{hasOIDC})
+		return
+	}
+	api.Reply(w, struct {
+		Login, Name string
+		OIDC        bool
+	}{login, name, hasOIDC}, nil)
+}
+
+func setCookie(w http.ResponseWriter, name, value string, age time.Duration, mode http.SameSite) {
+	c := &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: int(age.Seconds()), HttpOnly: true, Secure: true, SameSite: mode}
+	if value == "" {
+		c.MaxAge = -1
+	}
+	http.SetCookie(w, c)
+}
+
+func (p *panel) logout(w http.ResponseWriter, r *http.Request) {
+	if k, err := r.Cookie(sessionCookie); err == nil {
+		p.mu.Lock()
+		delete(p.sessions, k.Value)
+		p.mu.Unlock()
+	}
+	setCookie(w, sessionCookie, "", 0, http.SameSiteStrictMode)
+	api.Reply(w, true, nil)
+}

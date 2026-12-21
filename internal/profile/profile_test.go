@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package profile
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"hostweave/internal/mesh"
+)
+
+func TestProfile(t *testing.T) {
+	c := mesh.Client{IP: "100.96.0.5", Name: "bardzo-dlugi-laptop", User: "anna", Keepalive: 25}
+	h := mesh.Host{ID: 7, Name: "frankfurt-nad-menem", PubKey: testKey, Endpoint: "203.0.113.5:51820"}
+	if n := strings.TrimSuffix(filepath.Base(Path(c, h)), ".conf"); len(n) > 15 {
+		t.Fatal(n)
+	}
+	plain := Text(c, h, mesh.Settings{Search: []string{"app.example.com"}}, testKey)
+	if strings.Contains(plain, "DNS") || !strings.Contains(plain, "Endpoint = 203.0.113.5:51821\n") {
+		t.Fatal(plain)
+	}
+	if s := Text(c, h, mesh.Settings{DNS: []string{"100.80.0.5"}, Search: []string{"app.example.com"}}, testKey); !strings.Contains(s, "\nDNS = 100.80.0.5, app.example.com\n") {
+		t.Fatal(s)
+	}
+	dir := t.TempDir()
+	files, err := Write(dir, c, []mesh.Host{h}, mesh.Settings{}, testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(files[0]); st.Mode().Perm() != 0o600 {
+		t.Fatal(st.Mode())
+	}
+	if _, err := Write(dir, c, []mesh.Host{h}, mesh.Settings{}, testKey); err == nil {
+		t.Fatal("nadpisano istniejący profil")
+	}
+}
+
+const testKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

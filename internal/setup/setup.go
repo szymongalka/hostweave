@@ -37,13 +37,15 @@ func Leave() error {
 			err = errors.Join(err, e)
 		}
 	}
-	_, _ = system.Run("nft", "delete", "table", "inet", "hostweave")
+	_, e := system.Run("nft", "destroy", "table", "inet", "hostweave")
+	err = errors.Join(err, e)
 	if bak := network.BirdLink + ".przed-hostweave"; system.Exists(bak) {
 		err = errors.Join(err, os.Rename(bak, network.BirdLink))
 		_, _ = system.Run("birdc", "configure")
 	}
-	if err = errors.Join(err, os.RemoveAll(system.StateDir)); err != nil {
-		return err
+	err = errors.Join(err, os.RemoveAll(system.StateDir))
+	if _, e := system.Run("sync"); errors.Join(err, e) != nil { // klucze nie mogą wrócić po utracie zasilania
+		return errors.Join(err, e)
 	}
 	fmt.Println("Ten host nie należy już do sieci. Jeśli jest nadal na liście, wykonaj na innym: hostweave remove NAZWA")
 	return nil
@@ -62,7 +64,7 @@ func Upgrade() error {
 
 func prepare(name string) error {
 	if _, err := os.Stat(system.StateDir + "/local.json"); err == nil {
-		return errors.New("ten host już należy do sieci")
+		return errors.New("ten host już należy do sieci; przerwaną instalację dokończy ./hostweave upgrade")
 	}
 	if !mesh.NameRE.MatchString(name) {
 		return errors.New("nazwa może zawierać litery bez polskich znaków, cyfry, kropkę i myślnik")
@@ -133,6 +135,11 @@ func Join(token, name, endpoint string) (err error) {
 	ep, err := mesh.NormEndpoint(endpoint)
 	if err != nil {
 		return err
+	}
+	if system.Exists(filepath.Join(system.StateDir, "join.json")) { // poprzednią próbę przerwano w trakcie rozmowy
+		if out, _ := system.Run("ip", "-4", "-o", "addr", "show", "dev", "wg0"); strings.Contains(out, " 169.254.0.") {
+			_, _ = system.Run("ip", "link", "del", "wg0")
+		}
 	}
 	if err := prepare(name); err != nil {
 		return err

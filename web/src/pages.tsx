@@ -90,7 +90,7 @@ export const Instances = () => {
   const [target, setTarget] = useState("");
   const instances = instanceRows(view);
   // Po przeniesieniu panel pokazuje tę samą instancję na nowym hoście.
-  const picked = selected && (instances.find((i) => i.key === selected.key) ?? instances.find((i) => i.Name === selected.Name && i.Project === selected.Project));
+  const picked = selected && (instances.find((i) => i.key === selected.key) ?? instances.find((i) => i.host === +target && i.Name === selected.Name && i.Project === selected.Project));
   const job = picked && instanceJobs(view, picked).at(-1);
   const moving = !!job && !job.Done;
   const select = (i?: Row) => {
@@ -193,12 +193,17 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
   const host = locations.find((h) => h.ID === id) ?? locations.at(0);
   const text = host ? clientConfig(client, host, view.State.Settings, privateKey) : "";
   useEffect(() => {
-    if (text) void QRCode.toDataURL(text, { margin: 1, width: 480 }).then(setQr);
+    let current = true;
+    setQr("");
+    if (text) void QRCode.toDataURL(text, { margin: 1, width: 480 }).then((code) => current && setQr(code));
+    return () => {
+      current = false;
+    };
   }, [text]);
   const download = (file: string) => {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     Object.assign(document.createElement("a"), { href: url, download: file }).click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000); // Safari pobiera plik dopiero po chwili
   };
   return (
     <Aside title={`Konfiguracja: ${clientLabel(client)}`} close={close}>

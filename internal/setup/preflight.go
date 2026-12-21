@@ -60,7 +60,7 @@ func preflight() error {
 	}
 	links, _ := net.Interfaces()
 	for _, l := range links {
-		if l.Name == "wg0" || l.Name == network.ClientDev || strings.HasPrefix(l.Name, "gre-h") {
+		if l.Name == "wg0" || l.Name == "mesh0" || l.Name == network.ClientDev || strings.HasPrefix(l.Name, "gre-h") {
 			bad = append(bad, "interfejs "+l.Name+" już istnieje")
 		}
 	}
@@ -71,6 +71,11 @@ func preflight() error {
 			continue
 		}
 		c.Close()
+	}
+	if l, err := net.Listen("tcp4", fmt.Sprintf(":%d", mesh.APIPort)); err != nil {
+		bad = append(bad, fmt.Sprintf("port TCP %d jest zajęty", mesh.APIPort))
+	} else {
+		l.Close()
 	}
 	for name, p := range mesh.Pools {
 		var cur struct{ Config map[string]string }

@@ -90,7 +90,7 @@ func installServices() error {
 	if _, err := system.Run("sync"); err != nil { // linki też mają przetrwać utratę zasilania
 		return err
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"stop", "hostweave"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {
 		if _, err := system.RunIn(time.Minute, "", "systemctl", args...); err != nil {
 			return err
 		}

@@ -42,8 +42,17 @@ export const Store = ({ children }: { children: ReactNode }) => {
     setLink(latest.current);
   };
   const lost = (e: unknown) => {
-    if (e instanceof Unauthorized) update({ out: true, expired: latest.current.expired || !!latest.current.view, view: undefined, offline: false, oidc: e.oidc ?? latest.current.session?.OIDC ?? false });
-    else update({ offline: true });
+    if (e instanceof Unauthorized) {
+      pending.current?.abort(); // spóźniona odpowiedź nie może przywrócić widoku po wylogowaniu
+      pending.current = undefined;
+      update({ out: true, expired: latest.current.expired || !!latest.current.view, view: undefined, offline: false, oidc: e.oidc ?? latest.current.session?.OIDC ?? false });
+      return;
+    }
+    // Bez nowych danych czas płynie dalej: hosty się starzeją, a próba zmian mija.
+    const { view, skew, now: before } = latest.current;
+    const now = Date.now() + skew;
+    const Age = view && Object.fromEntries(Object.entries(view.Age).map(([id, age]) => [id, age + (now - before) / 1000]));
+    update({ offline: true, now, view: view && { ...view, Age: Age! } });
   };
 
   const announce = (view: View) => {
@@ -102,12 +111,11 @@ export const Store = ({ children }: { children: ReactNode }) => {
     try {
       const result = await parse<T>(await post(`/api/${path}`, body));
       toast.success(done, undefined, "Gotowe");
-      await refresh();
+      void refresh().finally(() => setBusy(false)); // wynik oddajemy od razu, bo może to być jedyny klucz klienta
       return result;
     } catch (e) {
       if (e instanceof Unauthorized) lost(e);
       else toast.failure("Nie udało się", e);
-    } finally {
       setBusy(false);
     }
   };

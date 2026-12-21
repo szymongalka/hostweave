@@ -105,7 +105,9 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 		"core.bgp_asn":      strconv.Itoa(mesh.ASN(id)),
 		"core.bgp_routerid": fmt.Sprintf("169.254.2.%d", id), // inny niż w BIRD
 	}
-	if srv.Config["core.https_address"] == "" {
+	// Adres sprzed ponownego dołączenia należy już do innego hosta albo do nikogo.
+	a := srv.Config["core.https_address"]
+	if a == "" || strings.HasPrefix(a, "100.64.0.") && !strings.HasPrefix(a, mesh.HostIP(id)+":") {
 		want["core.https_address"] = mesh.HostIP(id) + ":8443"
 	}
 	if d := diff(srv.Config, want); len(d) > 0 {

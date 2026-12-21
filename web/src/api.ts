@@ -42,7 +42,7 @@ export async function request(path: string, init?: RequestInit) {
 }
 
 export const post = (path: string, body: unknown = null) =>
-  request(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Hostweave": "1" }, body: JSON.stringify(body) });
+  request(path, { method: "POST", signal: AbortSignal.timeout(30_000), headers: { "Content-Type": "application/json", "X-Hostweave": "1" }, body: JSON.stringify(body) });
 
 const exact = (_: string, value: unknown, context?: { source: string }) => (typeof value === "number" && !Number.isSafeInteger(value) ? (context?.source ?? value) : value);
 

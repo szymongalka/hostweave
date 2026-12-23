@@ -3,7 +3,8 @@
 ## Zasady działania
 
 - Nowe instancje tworzysz w webui w sieci `net0` (wspólna) albo `pub0` (izolowana, 172.16.0.0/16).
-  Agent w kilka sekund przypina im adres unikalny w całej sieci. Adres możesz też wpisać sam.
+  Agent w kilka sekund przypina im adres unikalny w całej sieci. Adres możesz też wpisać sam:
+  w `net0` od 100.72.1.0 do 100.95.255.254, w `pub0` od 172.16.1.0 do 172.16.255.254. Inny agent zastąpi.
 - Jeśli wpisany adres jest zajęty, nowsza instancja dostaje inny. Działająca zacznie go używać po restarcie.
 - Webui działa pod `https://100.64.0.N:8443`, o ile Incus nie miał wcześniej innego adresu.
 - Agent nie pośredniczy w ruchu. Gdy nie działa, sieć działa dalej.

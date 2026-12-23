@@ -115,16 +115,17 @@ func finish(l network.Local, st mesh.State) error {
 }
 
 // joinKey zapamiętuje klucz do końca dołączania. Gdy zapraszający już nas przyjął, a odpowiedź zginęła,
-// ponowienie z tym samym tokenem dokończy sprawę.
-func joinKey() (priv, pub string, err error) {
-	var k [2]string
-	if system.ReadJSON("join.json", &k) == nil {
-		return k[0], k[1], nil
+// ponowienie z tym samym tokenem dokończy sprawę. Inny token to inny host, więc dostaje nowy klucz.
+func joinKey(t mesh.Token) (priv, pub string, err error) {
+	var last struct{ Token, Private, Public string }
+	if system.ReadJSON("join.json", &last) == nil && last.Token == t.Key {
+		return last.Private, last.Public, nil
 	}
 	if priv, pub, err = network.GenKey(); err != nil {
 		return "", "", err
 	}
-	return priv, pub, system.WriteJSON("join.json", [2]string{priv, pub})
+	last.Token, last.Private, last.Public = t.Key, priv, pub
+	return priv, pub, system.WriteJSON("join.json", last)
 }
 
 func Join(token, name, endpoint string) (err error) {
@@ -144,7 +145,7 @@ func Join(token, name, endpoint string) (err error) {
 	if err := prepare(name); err != nil {
 		return err
 	}
-	priv, pub, err := joinKey()
+	priv, pub, err := joinKey(t)
 	if err != nil {
 		return err
 	}

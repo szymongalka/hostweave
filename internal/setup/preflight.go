@@ -72,9 +72,12 @@ func preflight() error {
 		}
 		c.Close()
 	}
-	if l, err := net.Listen("tcp4", fmt.Sprintf(":%d", mesh.APIPort)); err != nil {
-		bad = append(bad, fmt.Sprintf("port TCP %d jest zajęty", mesh.APIPort))
-	} else {
+	for _, port := range []int{179, mesh.APIPort} { // na 179 słucha BGP
+		l, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+		if err != nil {
+			bad = append(bad, fmt.Sprintf("port TCP %d jest zajęty", port))
+			continue
+		}
 		l.Close()
 	}
 	for name, p := range mesh.Pools {

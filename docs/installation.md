@@ -5,7 +5,7 @@
 - Debian 13, uprawnienia roota
 - Incus 7.2 lub nowszy (kanał `stable` z https://github.com/zabbly/incus)
 - pakiety: `bird2 wireguard-tools nftables`
-- wolne porty TCP 7946 oraz UDP 51820 i 51821
+- wolne porty TCP 179 i 7946 oraz UDP 51820 i 51821
 - brak innych tras w 100.64.0.0/10 i 172.16.0.0/16 oraz brak FRR
 
 Program sprawdza to przed instalacją i niczego nie zmienia, jeśli coś koliduje.
@@ -37,7 +37,8 @@ Skopiuj nowy plik na host i wykonaj `./hostweave upgrade`. Hosty aktualizuj po k
 
 ## Usunięcie hosta
 
-Na innym hoście wykonaj `hostweave remove dom`, a na usuwanym `hostweave leave`. Drugie polecenie zatrzymuje usługi
+Najpierw przenieś instancje: `remove` zwalnia ich adresy, więc mogą je dostać inne.
+Potem na innym hoście wykonaj `hostweave remove dom`, a na usuwanym `hostweave leave`. Drugie polecenie zatrzymuje usługi
 i usuwa klucze, interfejsy oraz zaporę. Sieci `net0` i `pub0`, adres webui i pliki programu zostają, bo korzysta z nich
 Incus. Po `leave` host może wrócić z nowym zaproszeniem.
 

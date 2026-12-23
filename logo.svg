@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Hostweave">
-  <rect width="48" height="48" rx="8" fill="#E95420"/>
-  <path fill="none" stroke="#fff" stroke-width="4" d="M17 8v18M17 36v4M31 8v4M31 22v18M8 17h4M22 17h18M8 31h18M36 31h4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hostweave">
+  <path fill="#6370E8" d="M10 6h12v18h17v9H22v25H10z"/>
+  <path fill="#8A94A6" d="M54 58H42V45H25v-9h17V6h12z"/>
 </svg>

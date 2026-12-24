@@ -352,8 +352,8 @@ export const Hosts = () => {
         <MainTable
           responsive
           sortable
-          headers={head("Nazwa", "Rodzaj", "Adres", "Instancje", "Stan")}
-          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Nazwa: [h.Name, h.Name], Rodzaj: [hostKind(h), hostKind(h)], Adres: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instancje: [count(h), count(h)], Stan: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
+          headers={head("Nazwa", "Rodzaj", "Adres", "Instancje", "Wersja", "Stan")}
+          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Nazwa: [h.Name, h.Name], Rodzaj: [hostKind(h), hostKind(h)], Adres: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instancje: [count(h), count(h)], Wersja: [view.Status[h.ID]?.Version || "—", view.Status[h.ID]?.Version], Stan: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
         />
       </Page>
       {picked && (

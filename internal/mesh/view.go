@@ -54,6 +54,17 @@ func (v View) ClientState(c Client) (state, via string, seen int64) {
 	return "rozłączony", v.State.Hosts[id].Name, seen
 }
 
+// Mixed zwraca prawdę, gdy dostępne hosty mają różne wersje programu.
+func (v View) Mixed() bool {
+	seen := map[string]bool{}
+	for _, h := range v.State.Active() {
+		if !v.Stale(h.ID) {
+			seen[v.Status[h.ID].Version] = true
+		}
+	}
+	return len(seen) > 1
+}
+
 func Ago(t int64) string {
 	if t == 0 {
 		return "nigdy"

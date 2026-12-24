@@ -287,6 +287,9 @@ func (m model) footer() []string {
 			add(sBad, "! "+h.Name+": "+e)
 		}
 	}
+	if m.v.Mixed() {
+		add(sWarn, "! Hosty mają różne wersje programu: hostweave status")
+	}
 	if len(foot) > 6 {
 		foot = foot[len(foot)-6:]
 	}

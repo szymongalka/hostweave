@@ -13,6 +13,7 @@ import (
 	"hostweave/internal/incus"
 	"hostweave/internal/mesh"
 	"hostweave/internal/network"
+	"hostweave/internal/version"
 )
 
 // addresses pilnuje, by każda karta miała przypięty adres unikalny w całej sieci.
@@ -111,7 +112,7 @@ func (a *Agent) holds(host int, mac string) bool {
 
 func (a *Agent) publish(insts []mesh.Instance) {
 	peers, _ := network.Peers("wg0")
-	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Instances: insts}
+	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Instances: insts, Version: version.String()}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if insts == nil {

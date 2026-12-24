@@ -17,7 +17,7 @@ const instance = (Name: string, IP: string, Type = "container", Status = "Runnin
   Status,
   Nics: [{ Device: "eth0", Network: IP.startsWith("172") ? "pub0" : "net0", IP, Current: Status === "Running" ? IP : "" }],
 });
-const status = (Paths: Status["Paths"], Instances: Instance[], Errors: string[] | null = null): Status => ({ Paths, Instances, Jobs: null, Clients: {}, Policy: 0, Errors });
+const status = (Paths: Status["Paths"], Instances: Instance[], Errors: string[] | null = null): Status => ({ Paths, Instances, Jobs: null, Clients: {}, Policy: 0, Errors, Version: "26.12.0 (0a1b2c3)" });
 
 const state = {
   Hosts: Object.fromEntries([host(1, "waw-1", "198.51.100.11:51820"), host(2, "fra-1", "203.0.113.20:51820"), host(3, "dom"), host(4, "biuro")].map((h) => [h.ID, h])),

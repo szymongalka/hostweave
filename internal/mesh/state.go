@@ -52,6 +52,7 @@ type Status struct {
 	Clients   map[string]ClientStat // klucz: adres klienta
 	Policy    int64                 // wersja konfiguracji dostępu wdrożona na tym hoście
 	Errors    []string
+	Version   string // wersja programu na tym hoście
 }
 
 type Instance struct {

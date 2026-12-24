@@ -14,7 +14,7 @@ export type Nic = { Device: string; Network: string; IP: string; Current: string
 export type Instance = { Name: string; Project: string; Type: string; Status: string; Nics: Nic[] | null };
 export type Job = { ID: string; Text: string; Done: boolean; Error: boolean; Started: number };
 export type ClientStat = { Claim: number; Handshake: number };
-export type Status = { Paths: Record<number, number> | null; Instances: Instance[] | null; Jobs: Job[] | null; Clients: Record<string, ClientStat> | null; Policy: Stamp; Errors: List };
+export type Status = { Paths: Record<number, number> | null; Instances: Instance[] | null; Jobs: Job[] | null; Clients: Record<string, ClientStat> | null; Policy: Stamp; Errors: List; Version: string };
 export type View = {
   Self: number;
   State: { Hosts: Record<number, Host>; Clients: Record<string, Client>; Access: Access; Settings: Settings };

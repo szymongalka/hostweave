@@ -110,7 +110,7 @@ export const App = () => {
         <span>Hosty online: {hosts.filter((h) => !stale(view, h.ID)).length}/{hosts.length}</span>
         <span>Zapora włączona: {policy.Locked.length}/{hosts.length}</span>
         <span>Logowanie: {session.Login} ({session.Name})</span>
-        <span className="about">Licencja AGPL-3.0</span>
+        <span className="about">{brand.name} {view.Status[view.Self]?.Version}, licencja AGPL-3.0</span>
       </AppStatus>
     </Application>
   );

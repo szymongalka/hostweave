@@ -16,6 +16,7 @@ import (
 	"hostweave/internal/panel"
 	"hostweave/internal/setup"
 	"hostweave/internal/tui"
+	"hostweave/internal/version"
 )
 
 const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
@@ -47,6 +48,7 @@ const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
   hostweave user set UŻYTKOWNIK GRUPA... | none
   hostweave confirm | revert             zatwierdź albo cofnij zmianę dostępu
   hostweave leave                        odłącz ten host i usuń jego klucze
+  hostweave version                      wersja programu
   ./hostweave upgrade                    zainstaluj tę wersję programu na hoście
   hostweave web                          panel WWW na tym hoście
   hostweave web on|off
@@ -153,6 +155,8 @@ func main() {
 		err = cmdGroup(args)
 	case "user":
 		err = cmdUser(args)
+	case "version":
+		fmt.Println(version.String())
 	case "leave":
 		err = setup.Leave()
 	case "upgrade":

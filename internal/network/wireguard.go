@@ -16,11 +16,11 @@ import (
 	"hostweave/internal/system"
 )
 
-// Local to ustawienia tylko tego hosta; nie są replikowane.
+// Local holds the settings of this host only; they are not replicated.
 type Local struct {
 	ID         int
 	PrivateKey string
-	Secret     string // wspólny sekret agentów
+	Secret     string // secret shared by the agents
 }
 
 func GenKey() (priv, pub string, err error) {
@@ -32,7 +32,7 @@ func GenKey() (priv, pub string, err error) {
 	return e(k.Bytes()), e(k.PublicKey().Bytes()), nil
 }
 
-// ready mówi, czy interfejs jest włączony i ma ten adres; pusty addr pomija adres.
+// ready reports whether the interface is up and has the address; an empty addr skips the address check.
 func ready(dev, addr string) bool {
 	i, err := net.InterfaceByName(dev)
 	if err != nil || i.Flags&net.FlagUp == 0 {
@@ -75,7 +75,7 @@ func Peers(dev string) (map[string]Peer, error) {
 	return res, nil
 }
 
-// wgAddr obejmuje wszystkie hosty, więc jądro samo utrzymuje trasę do nich przez wg0.
+// wgAddr covers all hosts, so the kernel keeps the route to them through wg0.
 func wgAddr(id int) string { return mesh.UnderlayIP(id) + "/24" }
 
 func EnsureWG(id int, priv string) error {
@@ -113,7 +113,7 @@ func EnsurePeer(id int, pub, endpoint string, cur Peer) error {
 	return err
 }
 
-// observedEndpoint zwraca zewnętrzny adres hosta za NAT widziany przez host publiczny.
+// observedEndpoint returns the external address of a host behind NAT as seen by a public host.
 func observedEndpoint(id int, st mesh.State, status map[int]mesh.Status) string {
 	best, bestSeq := "", int64(0)
 	for _, h := range st.Active() {

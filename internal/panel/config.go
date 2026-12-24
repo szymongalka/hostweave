@@ -26,7 +26,7 @@ import (
 	"hostweave/internal/system"
 )
 
-// Config to ustawienia panelu na tym hoście; nie są replikowane.
+// Config holds the panel settings of this host; they are not replicated.
 type Config struct {
 	On    bool
 	Certs []Cert
@@ -37,8 +37,8 @@ type Cert struct{ Name, Fingerprint string }
 
 type OIDC struct {
 	Issuer, ClientID, Secret string
-	User                     string // jedyny wpuszczany: sub albo potwierdzony e-mail
-	URL                      string // adres, pod którym panel widzi przeglądarka
+	User                     string // the only one let in: sub or a verified email
+	URL                      string // address of the panel in the browser
 }
 
 func (c Config) Valid() error {
@@ -46,22 +46,22 @@ func (c Config) Valid() error {
 		return nil
 	}
 	if u, err := url.Parse(c.OIDC.Issuer); err != nil || u.Scheme != "https" || u.Host == "" {
-		return errors.New("wystawca OIDC musi mieć adres https")
+		return errors.New("the OIDC issuer needs an https address")
 	}
 	if u, err := Origin(c.OIDC.URL); err != nil || u != c.OIDC.URL {
-		return errors.New("adres panelu podaj bez ścieżki, np. https://panel.example.com")
+		return errors.New("give the panel address without a path, for example https://panel.example.com")
 	}
 	if c.OIDC.ClientID == "" || c.OIDC.User == "" {
-		return errors.New("OIDC wymaga --client-id i --user")
+		return errors.New("OIDC needs --client-id and --user")
 	}
 	return nil
 }
 
-// Origin zapisuje adres panelu tak, jak przeglądarka podaje go w nagłówku Origin.
+// Origin writes the panel address the way browsers send it in the Origin header.
 func Origin(s string) (string, error) {
 	u, err := url.Parse(strings.TrimSuffix(s, "/"))
 	if err != nil || u.Scheme != "https" || u.Host == "" || "https://"+u.Host != strings.TrimSuffix(s, "/") {
-		return "", errors.New("nieprawidłowy adres panelu")
+		return "", errors.New("invalid panel address")
 	}
 	return "https://" + strings.ToLower(strings.TrimSuffix(u.Host, ":443")), nil
 }
@@ -79,7 +79,7 @@ func Fingerprint(c *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ServerCert wczytuje certyfikat panelu, a gdy go nie ma lub nie pasuje do adresu, tworzy nowy.
+// ServerCert loads the panel certificate, or creates one if it is missing or does not match the address.
 func ServerCert(ip string) (tls.Certificate, error) {
 	path := filepath.Join(system.StateDir, "web.pem")
 	if b, err := os.ReadFile(path); err == nil {
@@ -123,19 +123,19 @@ func ReadCert(path string) (Cert, error) {
 	}
 	p, _ := pem.Decode(b)
 	if p == nil || p.Type != "CERTIFICATE" {
-		return Cert{}, fmt.Errorf("%s nie jest certyfikatem PEM", path)
+		return Cert{}, fmt.Errorf("%s is not a PEM certificate", path)
 	}
 	c, err := x509.ParseCertificate(p.Bytes)
 	if err != nil {
 		return Cert{}, err
 	}
 	if time.Now().After(c.NotAfter) {
-		return Cert{}, errors.New("ten certyfikat już wygasł")
+		return Cert{}, errors.New("this certificate has expired")
 	}
 	return Cert{cmp.Or(c.Subject.CommonName, filepath.Base(path)), Fingerprint(c)}, nil
 }
 
-// ReadSecret czyta sekret z pliku albo ze standardowego wejścia, żeby nie było go widać w liście procesów.
+// ReadSecret reads the secret from a file or standard input, so that it does not show in the process list.
 func ReadSecret(path string) (string, error) {
 	var b []byte
 	var err error
@@ -149,7 +149,7 @@ func ReadSecret(path string) (string, error) {
 	}
 	s := strings.TrimSpace(string(b))
 	if err == nil && s == "" {
-		err = errors.New("sekret jest pusty")
+		err = errors.New("the secret is empty")
 	}
 	return s, err
 }

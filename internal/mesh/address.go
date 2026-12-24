@@ -20,8 +20,8 @@ const (
 	PhoneKeepalive = 25
 	NetMain        = "net0"
 	NetPub         = "pub0"
-	Heartbeat      = 12 * time.Second // znak życia, gdy nic się nie zmienia
-	Silence        = 30 * time.Second // po tym czasie host uznajemy za niedostępny
+	Heartbeat      = 12 * time.Second // sign of life when nothing changes
+	Silence        = 30 * time.Second // a host silent for longer is considered unavailable
 	tombstoneTTL   = 30 * 24 * time.Hour
 )
 
@@ -44,7 +44,7 @@ func TunnelIP(id int) string { return fmt.Sprintf("169.254.1.%d", id) }
 
 func ASN(id int) int { return 4200000000 + id }
 
-// LeaseOf zwraca adres, który karta już ma w rejestrze.
+// LeaseOf returns the address the NIC already has in the registry.
 func (s *State) LeaseOf(key, network string) string {
 	for ip, l := range s.Leases {
 		if l.Key == key && !l.Deleted && PoolOf(ip) == network {
@@ -77,11 +77,11 @@ func toU32(a netip.Addr) uint32 {
 	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
-// Alloc losuje wolny adres ze wspólnej puli całej sieci.
+// Alloc picks a random free address from the pool shared by the network.
 func (s *State) Alloc(network, key string) (string, error) {
 	p, ok := Pools[network]
 	if !ok {
-		return "", fmt.Errorf("nieznana sieć %s", network)
+		return "", fmt.Errorf("unknown network %s", network)
 	}
 	lo, hi := toU32(p.First), toU32(p.Last)
 	for range 10000 {
@@ -94,5 +94,5 @@ func (s *State) Alloc(network, key string) (string, error) {
 			return ip, nil
 		}
 	}
-	return "", fmt.Errorf("brak wolnych adresów w sieci %s", network)
+	return "", fmt.Errorf("no free addresses in network %s", network)
 }

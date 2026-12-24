@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-// Wszystkie pliki są w jednym katalogu, a system ma do nich tylko linki.
+// All files live in one directory; the system only has links to them.
 const Root = "/opt/hostweave"
 
 var StateDir = Root + "/data"
@@ -21,12 +21,12 @@ func WriteJSON(name string, v any) error {
 	return WriteFile(filepath.Join(StateDir, name), data, 0o600)
 }
 
-// Link wskazuje target pod ścieżką path i zastępuje to, co tam było.
+// Link makes path point to target and replaces what was there.
 func Link(target, path string) error {
 	if cur, err := os.Readlink(path); err == nil && cur == target {
 		return nil
 	}
-	next := path + ".nowy"
+	next := path + ".new"
 	_ = os.Remove(next)
 	if err := os.Symlink(target, next); err != nil {
 		return err
@@ -47,7 +47,7 @@ func ReadJSON(name string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
-// WriteFile zapisuje atomowo, żeby przerwa w zasilaniu nie zostawiła połowy pliku.
+// WriteFile is atomic, so a power loss cannot leave half a file.
 func WriteFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -76,5 +76,5 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	defer dir.Close()
-	return dir.Sync() // bez tego po utracie zasilania mogłaby wrócić stara wersja
+	return dir.Sync() // without this the old version could come back after a power loss
 }

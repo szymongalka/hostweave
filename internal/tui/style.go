@@ -25,7 +25,7 @@ var (
 	sBox    = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent).Padding(0, 1)
 )
 
-// printable usuwa znaki sterujące, które rozbiłyby układ ekranu.
+// printable removes control characters that would break the layout.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -35,7 +35,7 @@ func printable(s string) string {
 	}, s)
 }
 
-// cell docina i dopełnia tekst do szerokości kolumny.
+// cell truncates and pads text to the column width.
 func cell(s string, w int) string {
 	if w < 1 {
 		return ""
@@ -72,7 +72,7 @@ func line(cols []col, selected bool) string {
 	return "  " + strings.Join(parts, "  ")
 }
 
-// window wybiera n wierszy tak, by zaznaczony był widoczny.
+// window picks n rows so that the selected one is visible.
 func window(rows []string, sel, n int) []string {
 	start := max(0, min(sel-n/2, len(rows)-n))
 	return rows[start:min(len(rows), start+n)]

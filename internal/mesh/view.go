@@ -11,12 +11,12 @@ import (
 	"time"
 )
 
-// View to dane dla TUI i CLI; nie zawiera sekretów.
+// View is the data for the TUI and the CLI; it contains no secrets.
 type View struct {
 	Self   int
 	State  State
 	Status map[int]Status
-	Age    map[int]int // sekundy od ostatniej wiadomości
+	Age    map[int]int // seconds since the last message
 }
 
 func (v View) ClientByName(name string) (Client, error) {
@@ -28,14 +28,14 @@ func (v View) ClientByName(name string) (Client, error) {
 	}
 	switch len(found) {
 	case 0:
-		return Client{}, fmt.Errorf("nie ma klienta %s", name)
+		return Client{}, fmt.Errorf("no such client: %s", name)
 	case 1:
 		return found[0], nil
 	}
-	return Client{}, fmt.Errorf("%s ma kilku użytkowników; podaj UŻYTKOWNIK/NAZWA", name)
+	return Client{}, fmt.Errorf("%s belongs to several users; use USER/NAME", name)
 }
 
-// ClientState opisuje, czy i przez który host klient jest połączony.
+// ClientState tells whether the client is connected and through which host.
 func (v View) ClientState(c Client) (state, via string, seen int64) {
 	for _, s := range v.Status {
 		seen = max(seen, s.Clients[c.IP].Handshake)
@@ -43,18 +43,18 @@ func (v View) ClientState(c Client) (state, via string, seen int64) {
 	id, _ := ClientOwner(c.IP, v.Status)
 	switch {
 	case c.Disabled:
-		return "wyłączony", "", seen
+		return "disabled", "", seen
 	case id == 0:
-		return "nigdy", "", 0
+		return "never", "", 0
 	case v.Stale(id):
-		return "nieznany", v.State.Hosts[id].Name, seen
+		return "unknown", v.State.Hosts[id].Name, seen
 	case time.Since(time.Unix(v.Status[id].Clients[c.IP].Handshake, 0)) < ClientStale:
-		return "połączony", v.State.Hosts[id].Name, seen
+		return "connected", v.State.Hosts[id].Name, seen
 	}
-	return "rozłączony", v.State.Hosts[id].Name, seen
+	return "disconnected", v.State.Hosts[id].Name, seen
 }
 
-// Mixed zwraca prawdę, gdy dostępne hosty mają różne wersje programu.
+// Mixed reports whether the available hosts run different versions.
 func (v View) Mixed() bool {
 	seen := map[string]bool{}
 	for _, h := range v.State.Active() {
@@ -67,37 +67,37 @@ func (v View) Mixed() bool {
 
 func Ago(t int64) string {
 	if t == 0 {
-		return "nigdy"
+		return "never"
 	}
 	d := time.Since(time.Unix(t, 0))
 	switch {
 	case d < 2*time.Minute:
-		return fmt.Sprintf("%d s temu", max(0, int(d.Seconds())))
+		return fmt.Sprintf("%d s ago", max(0, int(d.Seconds())))
 	case d < 2*time.Hour:
-		return fmt.Sprintf("%d min temu", int(d.Minutes()))
+		return fmt.Sprintf("%d min ago", int(d.Minutes()))
 	case d < 48*time.Hour:
-		return fmt.Sprintf("%d godz. temu", int(d.Hours()))
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
 	}
-	return fmt.Sprintf("%d dni temu", int(d.Hours()/24))
+	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
 }
 
-// LockText opisuje zaporę hosta od strony internetu.
+// LockText describes the host firewall on the internet side.
 func (v View) LockText(id int) string {
 	_, ver := v.State.Access.At(time.Now())
 	switch {
 	case v.Stale(id):
-		return "nieznana, host nie odpowiada"
+		return "unknown, host not responding"
 	case v.Status[id].Policy != ver:
-		return "w trakcie zmiany"
+		return "changing"
 	case v.Policy().IsLocked(id):
-		return "włączona"
+		return "on"
 	}
-	return "wyłączona"
+	return "off"
 }
 
 func (v View) RuleHost(r Rule) string {
 	if r.Host == 0 {
-		return "wszystkie"
+		return "all"
 	}
 	return v.State.Hosts[r.Host].Name
 }
@@ -108,21 +108,21 @@ func (v View) HostByName(name string) (int, error) {
 			return h.ID, nil
 		}
 	}
-	return 0, fmt.Errorf("nie ma hosta %s", name)
+	return 0, fmt.Errorf("no such host: %s", name)
 }
 
 func (v View) PathText(id int) string {
 	if id == v.Self {
-		return "ten host"
+		return "this host"
 	}
 	via, ok := v.Status[v.Self].Paths[id]
 	switch {
 	case !ok:
-		return "brak łączności"
+		return "unreachable"
 	case via == id:
-		return "bezpośrednio"
+		return "direct"
 	default:
-		return "przez " + v.State.Hosts[via].Name
+		return "via " + v.State.Hosts[via].Name
 	}
 }
 
@@ -153,11 +153,11 @@ func (r Row) IPs() string {
 func (r Row) Note() string {
 	for _, n := range r.In.Nics {
 		if n.Current != "" && n.IP != n.Current {
-			return "nowy adres po restarcie instancji"
+			return "new address after instance restart"
 		}
 	}
 	if len(r.In.Nics) == 0 {
-		return "poza wspólną siecią"
+		return "outside the shared network"
 	}
 	return ""
 }
@@ -178,7 +178,7 @@ func (v View) Policy() Policy {
 	return p
 }
 
-// TrialLeft zwraca, ile sekund zostało na potwierdzenie zmiany; 0 = nic nie czeka.
+// TrialLeft returns the seconds left to confirm a change; 0 = nothing is waiting.
 func (v View) TrialLeft() int {
 	acc := v.State.Access
 	if acc.Prev == nil {

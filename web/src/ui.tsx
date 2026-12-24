@@ -2,6 +2,7 @@
 
 import { AppMain, Button, Modal, Notification, SearchBox, SidePanel } from "@canonical/react-components";
 import { type ReactNode, useEffect, useState } from "react";
+import { language, t } from "./i18n";
 import { Icon } from "./Icon";
 import { useStore } from "./store";
 
@@ -16,8 +17,8 @@ const LinkBar = () => {
   const { now, skew, offline } = useStore();
   if (!offline) return null;
   return (
-    <Notification severity="negative" title="Brak połączenia z agentem">
-      Widoczne dane pochodzą z {new Date(now - skew).toLocaleTimeString("pl-PL")}.
+    <Notification severity="negative" title={t("No connection to the agent")}>
+      {t("The data shown is from %s.", new Date(now - skew).toLocaleTimeString(language))}
     </Notification>
   );
 };
@@ -34,13 +35,13 @@ const TrialBar = ({ until }: { until: number }) => {
   return (
     <Notification
       severity="caution"
-      title={<>Zmiany działają na próbę, cofną się za <span role="timer">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span></>}
+      title={<>{t("The changes are on trial and will be reverted in")} <span role="timer">{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}</span></>}
       actions={[
-        <Button key="confirm" dense appearance="positive" disabled={busy} onClick={() => void change({ Action: "confirm" }, "Zatwierdzono zmiany w dostępie")}>Zatwierdź</Button>,
-        <Button key="revert" dense disabled={busy} onClick={() => void change({ Action: "revert" }, "Cofnięto zmiany w dostępie")}>Cofnij</Button>,
+        <Button key="confirm" dense appearance="positive" disabled={busy} onClick={() => void change({ Action: "confirm" }, t("Access changes confirmed"))}>{t("Confirm")}</Button>,
+        <Button key="revert" dense disabled={busy} onClick={() => void change({ Action: "revert" }, t("Access changes reverted"))}>{t("Revert")}</Button>,
       ]}
     >
-      Sprawdź dostęp w nowym połączeniu. Bez zatwierdzenia cały zestaw zmian wróci do ostatniej zatwierdzonej wersji.
+      {t("Check access in a new connection. Without confirmation all the changes return to the last confirmed version.")}
     </Notification>
   );
 };
@@ -59,7 +60,7 @@ export const Page = ({ title, search, action, children }: { title: string; searc
             <h1 className="p-heading--4 u-no-margin--bottom">{title}</h1>
             {search && (
               <div className="search">
-                <SearchBox placeholder="Szukaj" onChange={search} />
+                <SearchBox placeholder={t("Search")} onChange={search} />
               </div>
             )}
           </div>
@@ -90,7 +91,7 @@ export const Aside = ({ title, close, children }: { title: string; close: () => 
       <SidePanel.Header>
         <SidePanel.HeaderTitle>{title}</SidePanel.HeaderTitle>
         <SidePanel.HeaderControls>
-          <Button appearance="base" className="u-no-margin--bottom" hasIcon aria-label="Zamknij" onClick={close}>
+          <Button appearance="base" className="u-no-margin--bottom" hasIcon aria-label={t("Close")} onClick={close}>
             <Icon name="close" />
           </Button>
         </SidePanel.HeaderControls>
@@ -106,7 +107,7 @@ export const Danger = ({ title, action, close, run, children }: { title: string;
     title={title}
     buttonRow={
       <>
-        <Button onClick={close}>Anuluj</Button>
+        <Button onClick={close}>{t("Cancel")}</Button>
         <Button
           appearance="negative"
           onClick={() => {
@@ -123,14 +124,41 @@ export const Danger = ({ title, action, close, run, children }: { title: string;
   </Modal>
 );
 
-export const head = (...names: string[]) => names.map((content) => ({ content, sortKey: content }));
-export const row = (key: string, selected: boolean, select: () => void, cells: Record<string, [ReactNode, string | number]>) => ({
+const columns = {
+  Access: t("Access"),
+  "Access from": t("Access from"),
+  Action: t("Action"),
+  Address: t("Address"),
+  Description: t("Description"),
+  Devices: t("Devices"),
+  Firewall: t("Firewall"),
+  Group: t("Group"),
+  Groups: t("Groups"),
+  Host: t("Host"),
+  Instances: t("Instances"),
+  Kind: t("Kind"),
+  "Last seen": t("Last seen"),
+  Name: t("Name"),
+  Network: t("Network"),
+  Port: t("Port"),
+  State: t("State"),
+  Targets: t("Targets"),
+  Type: t("Type"),
+  User: t("User"),
+  Users: t("Users"),
+  Version: t("Version"),
+  "Via host": t("Via host"),
+};
+type Column = keyof typeof columns;
+
+export const head = (...names: Column[]) => names.map((name) => ({ content: columns[name], sortKey: name }));
+export const row = (key: string, selected: boolean, select: () => void, cells: Partial<Record<Column, [ReactNode, string | number]>>) => ({
   key,
   className: `clickable ${selected ? "is-selected" : ""}`,
   onClick: select,
   columns: Object.entries(cells).map(([name, [content]], i) => ({
     content: i ? content : <Button appearance="link" className="u-no-margin--bottom u-no-padding--top">{content}</Button>,
-    "aria-label": name,
+    "aria-label": columns[name as Column],
     role: i ? "cell" : "rowheader",
   })),
   sortData: Object.fromEntries(Object.entries(cells).map(([name, [, sort]]) => [name, sort])),

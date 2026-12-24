@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Hostweave łączy samodzielne hosty Incus w jedną sieć: WireGuard, GRE, eBGP i wspólne adresy.
+// Hostweave joins standalone Incus hosts into one network: WireGuard, GRE, eBGP and shared addresses.
 package main
 
 import (
@@ -12,6 +12,7 @@ import (
 
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/panel"
 	"hostweave/internal/setup"
@@ -19,46 +20,46 @@ import (
 	"hostweave/internal/version"
 )
 
-const usage = `hostweave - wspólna sieć dla samodzielnych hostów Incus
+const usage = `hostweave - a shared network for standalone Incus hosts
 
-  hostweave                              interfejs tekstowy (TUI)
-  hostweave init --name N --endpoint IP  utwórz sieć na pierwszym, publicznym hoście
-  hostweave invite                       wypisz jednorazowy token dla nowego hosta (ważny godzinę)
+  hostweave                              text interface (TUI)
+  hostweave init --name N --endpoint IP  create the network on the first, public host
+  hostweave invite                       print a one-time token for a new host (valid for one hour)
   hostweave join TOKEN --name N [--endpoint IP]
-                                       dołącz ten host; --endpoint tylko dla hosta publicznego
-  hostweave status [--json]              stan sieci
-  hostweave move [Z_HOSTA:]INSTANCJA HOST [--project P]
-                                       przenieś instancję z zachowaniem adresu
-  hostweave remove HOST                  usuń host z sieci
-  hostweave client                       lista klientów WireGuard
-  hostweave client add NAZWA --user U    dodaj klienta i zapisz profil dla każdego hosta publicznego
-      [--external] [--phone] [--ip ADRES] [--out KATALOG] [--qr]
-  hostweave client rekey|enable|disable|remove KLIENT
-  hostweave dns [SERWERY|off] [--search DOMENY]
-                                       DNS wpisywany do profili klientów
-  hostweave endpoint IP|none             zmień publiczny adres tego hosta
-  hostweave firewall                     zapora i otwarte porty wszystkich hostów
-  hostweave firewall on|off [HOST]       zamknij od strony internetu wszystko poza WireGuard
-  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|SIEĆ] [--note OPIS]
-  hostweave firewall close NR
-  hostweave group                        grupy dostępu
-  hostweave group set NAZWA MIEJSCE...   np. all, hosts:22, instances, 100.80.0.5:443
-  hostweave group remove NAZWA
-  hostweave user                         użytkownicy i ich grupy
-  hostweave user set UŻYTKOWNIK GRUPA... | none
-  hostweave confirm | revert             zatwierdź albo cofnij zmianę dostępu
-  hostweave leave                        odłącz ten host i usuń jego klucze
-  hostweave version                      wersja programu
-  ./hostweave upgrade                    zainstaluj tę wersję programu na hoście
-  hostweave web                          panel WWW na tym hoście
+                                       join this host; --endpoint only for a public host
+  hostweave status [--json]              network state
+  hostweave move [FROM_HOST:]INSTANCE HOST [--project P]
+                                       move an instance and keep its address
+  hostweave remove HOST                  remove a host from the network
+  hostweave client                       list of WireGuard clients
+  hostweave client add NAME --user U     add a client and save a profile for each public host
+      [--external] [--phone] [--ip ADDRESS] [--out DIR] [--qr]
+  hostweave client rekey|enable|disable|remove CLIENT
+  hostweave dns [SERVERS|off] [--search DOMAINS]
+                                       DNS written to client profiles
+  hostweave endpoint IP|none             change the public address of this host
+  hostweave firewall                     firewall and open ports of all hosts
+  hostweave firewall on|off [HOST]       close everything except WireGuard to the internet
+  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|NETWORK] [--note NOTE]
+  hostweave firewall close NO
+  hostweave group                        access groups
+  hostweave group set NAME TARGET...     e.g. all, hosts:22, instances, 100.80.0.5:443
+  hostweave group remove NAME
+  hostweave user                         users and their groups
+  hostweave user set USER GROUP... | none
+  hostweave confirm | revert             confirm or revert an access change
+  hostweave leave                        disconnect this host and remove its keys
+  hostweave version                      program version
+  ./hostweave upgrade                    install this version of the program on the host
+  hostweave web                          web panel on this host
   hostweave web on|off
-  hostweave web cert PLIK.crt            wpuszczaj z tym certyfikatem klienta
-  hostweave web cert remove ODCISK
-  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file PLIK|-]
+  hostweave web cert FILE.crt            let in clients with this certificate
+  hostweave web cert remove FINGERPRINT
+  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file FILE|-]
   hostweave web oidc off
 `
 
-// parse pozwala podawać opcje także po argumentach.
+// parse also accepts options after the arguments.
 func parse(fs *flag.FlagSet, args []string) []string {
 	var pos []string
 	for {
@@ -79,31 +80,31 @@ func main() {
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	host, _ := os.Hostname()
-	name := fs.String("name", host, "nazwa hosta")
-	endpoint := fs.String("endpoint", "", "publiczny adres IP")
-	project := fs.String("project", "default", "projekt Incusa")
-	asJSON := fs.Bool("json", false, "wynik w JSON")
-	user := fs.String("user", "", "właściciel urządzenia; w OIDC sub albo e-mail administratora")
-	ip := fs.String("ip", "", "stały adres klienta")
-	out := fs.String("out", "", "katalog na profile")
-	onHost := fs.String("host", "", "host reguły albo all")
-	from := fs.String("from", "internet", "skąd wolno się łączyć")
-	note := fs.String("note", "", "opis reguły")
-	search := fs.String("search", "", "domeny wyszukiwania")
-	external := fs.Bool("external", false, "klient zewnętrzny")
-	phone := fs.Bool("phone", false, "telefon: rzadsze podtrzymywanie połączenia")
-	asQR := fs.Bool("qr", false, "pokaż kody QR zamiast zapisywać pliki")
-	issuer := fs.String("issuer", "", "wystawca OIDC")
-	clientID := fs.String("client-id", "", "identyfikator panelu u wystawcy OIDC")
-	panelURL := fs.String("url", "", "adres panelu w przeglądarce, np. https://panel.example.com")
-	secretFile := fs.String("secret-file", "", "plik z sekretem OIDC; - oznacza standardowe wejście")
+	name := fs.String("name", host, i18n.T("host name"))
+	endpoint := fs.String("endpoint", "", i18n.T("public IP address"))
+	project := fs.String("project", "default", i18n.T("Incus project"))
+	asJSON := fs.Bool("json", false, i18n.T("output in JSON"))
+	user := fs.String("user", "", i18n.T("owner of the device; for OIDC the sub or e-mail of the administrator"))
+	ip := fs.String("ip", "", i18n.T("fixed client address"))
+	out := fs.String("out", "", i18n.T("directory for profiles"))
+	onHost := fs.String("host", "", i18n.T("host of the rule, or all"))
+	from := fs.String("from", "internet", i18n.T("where connections are allowed from"))
+	note := fs.String("note", "", i18n.T("rule description"))
+	search := fs.String("search", "", i18n.T("search domains"))
+	external := fs.Bool("external", false, i18n.T("external client"))
+	phone := fs.Bool("phone", false, i18n.T("phone: less frequent keepalive"))
+	asQR := fs.Bool("qr", false, i18n.T("show QR codes instead of saving files"))
+	issuer := fs.String("issuer", "", i18n.T("OIDC issuer"))
+	clientID := fs.String("client-id", "", i18n.T("client ID of the panel at the OIDC issuer"))
+	panelURL := fs.String("url", "", i18n.T("panel address in the browser, e.g. https://panel.example.com"))
+	secretFile := fs.String("secret-file", "", i18n.T("file with the OIDC secret; - means standard input"))
 	var args []string
 	if len(os.Args) > 2 {
 		args = parse(fs, os.Args[2:])
 	}
 	need := func(n int) {
 		if len(args) != n {
-			fmt.Fprint(os.Stderr, usage)
+			fmt.Fprint(os.Stderr, i18n.T(usage))
 			os.Exit(2)
 		}
 	}
@@ -115,7 +116,7 @@ func main() {
 		need(0)
 		err = setup.Init(*name, *endpoint)
 	case "join":
-		if len(args) == 1 && args[0] == "-" { // token ze stdin nie trafia do historii powłoki
+		if len(args) == 1 && args[0] == "-" { // a token from stdin stays out of the shell history
 			b, _ := io.ReadAll(os.Stdin)
 			args[0] = string(b)
 		}
@@ -164,9 +165,9 @@ func main() {
 	case "web":
 		err = cmdWeb(args, panel.OIDC{Issuer: *issuer, ClientID: *clientID, User: *user, URL: *panelURL}, *secretFile)
 	case "confirm":
-		err = change(mesh.Change{Action: cmd}, "Zmiana zatwierdzona.")
+		err = change(mesh.Change{Action: cmd}, i18n.T("Change confirmed."))
 	case "revert":
-		err = change(mesh.Change{Action: cmd}, "Przywrócono poprzednią konfigurację.")
+		err = change(mesh.Change{Action: cmd}, i18n.T("Previous configuration restored."))
 	case "agent", "net-up":
 		var a *agent.Agent
 		if a, err = agent.Load(); err == nil {
@@ -177,13 +178,13 @@ func main() {
 			}
 		}
 	default:
-		fmt.Print(usage)
+		fmt.Print(i18n.T(usage))
 		if cmd != "help" && cmd != "--help" && cmd != "-h" {
 			os.Exit(2)
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Błąd:", err)
+		fmt.Fprintln(os.Stderr, i18n.T("Error:"), i18n.Text(err.Error()))
 		os.Exit(1)
 	}
 }

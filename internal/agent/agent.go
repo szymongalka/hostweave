@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package agent utrzymuje host w sieci: uzgadnia stan z innymi hostami i wdraża go lokalnie.
+// Package agent keeps the host in the network: it syncs state with other hosts and applies it locally.
 package agent
 
 import (
@@ -32,22 +32,22 @@ type Agent struct {
 	errs      map[string]string
 	saved     string
 	started   time.Time
-	told      string // co ostatnio wysłano pozostałym hostom
+	told      string // what was last sent to the other hosts
 	toldAt    time.Time
-	applied   int64 // wdrożona wersja konfiguracji dostępu
+	applied   int64 // applied access policy version
 	netMu     sync.Mutex
 	kick      chan struct{}
 	clients   map[string]mesh.ClientStat
-	acls      map[string]aclMark // używa ich tylko główna pętla
+	acls      map[string]aclMark // used only by the main loop
 	aclsSaved map[string]aclMark
-	api       http.Handler // endpointy gniazda, wspólne z panelem
-	web       panel.Server // używa go tylko główna pętla
+	api       http.Handler // socket endpoints, shared with the panel
+	web       panel.Server // used only by the main loop
 }
 
 func Load() (*Agent, error) {
 	a := &Agent{state: mesh.NewState(), status: map[int]mesh.Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]mesh.ClientStat{}, acls: map[string]aclMark{}, kick: make(chan struct{}, 1)}
 	if err := system.ReadJSON("local.json", &a.Local); err != nil {
-		return nil, fmt.Errorf("ten host nie należy jeszcze do sieci (hostweave init lub join): %w", err)
+		return nil, fmt.Errorf("this host is not in a network yet (hostweave init or join): %w", err)
 	}
 	if err := system.ReadJSON("state.json", &a.state); err != nil {
 		return nil, err
@@ -81,11 +81,11 @@ func (a *Agent) save() {
 		return
 	}
 	if err := system.WriteJSON("state.json", a.state); err != nil {
-		log.Print("zapis stanu: ", err)
-		a.errs["zapis"] = "zapis stanu, zmiany nie przetrwają restartu: " + err.Error()
+		log.Print("saving state: ", err)
+		a.errs["save"] = "state not saved, changes will not survive a restart: " + err.Error()
 		return
 	}
-	delete(a.errs, "zapis")
+	delete(a.errs, "save")
 	a.saved = string(b)
 }
 
@@ -94,27 +94,27 @@ func (a *Agent) network() {
 	defer a.netMu.Unlock()
 	a.settle()
 	s := a.snapshot()
-	a.setErr("sieć", network.Ensure(a.Local, s.State, s.Status))
+	a.setErr("network", network.Ensure(a.Local, s.State, s.Status))
 	a.mu.Lock()
 	if a.applied != network.LastPolicy {
 		a.applied = network.LastPolicy
-		a.poke() // pozostałe hosty czekają na to przy zatwierdzaniu
+		a.poke() // other hosts wait for this when confirming
 	}
 	a.mu.Unlock()
 }
 
-// call rozmawia z agentem innego hosta.
+// call talks to the agent of another host.
 func (a *Agent) call(addr, path string, in, out any) error {
 	return api.Peer(addr, a.Local.Secret, path, in, out)
 }
 
 func (a *Agent) Run() error {
 	a.network()
-	a.setErr("incus-konfiguracja", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
+	a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
 	if err := a.serve(); err != nil {
 		return err
 	}
-	a.gossip() // najpierw poznajemy rezerwacje innych, potem przydzielamy własne
+	a.gossip() // learn the leases of others before assigning our own
 	go a.trackClients()
 	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
 	for {
@@ -129,10 +129,10 @@ func (a *Agent) Run() error {
 		case <-tick.C:
 		case <-a.kick:
 		case <-slow.C:
-			a.setErr("incus-konfiguracja", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
+			a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
 		}
 	}
 }
 
-// NetUp zestawia sieć z zapisanego stanu, zanim wystartuje Incus i agent.
+// NetUp brings the network up from the saved state before Incus and the agent start.
 func (a *Agent) NetUp() error { return network.Ensure(a.Local, a.state, nil) }

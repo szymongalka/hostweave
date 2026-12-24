@@ -8,12 +8,12 @@ import { sampleAgent } from "./dev";
 export default defineConfig({
   base: "./",
   plugins: [react(), sampleAgent()],
-  // Wersja ESM pozwala pominąć nieużywane komponenty.
+  // The ESM build lets the bundler drop unused components.
   resolve: { alias: [{ find: /^@canonical\/react-components$/, replacement: "@canonical/react-components/dist/esm" }] },
   css: {
     preprocessorOptions: {
       scss: {
-        // react-components musi widzieć te same ustawienia co reszta stylów
+        // react-components must see the same settings as the other styles
         additionalData: readFileSync("src/_settings.scss", "utf-8"),
         silenceDeprecations: ["global-builtin", "import", "if-function"],
       },

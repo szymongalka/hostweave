@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Przykładowy agent dla `npm run dev`. Nie trafia do budowanego panelu.
+// Sample agent for `npm run dev`. It is not part of the built panel.
 import type { Plugin } from "vite";
 import type { Access, Client, ClientReq, Instance, Policy, PolicyReq, Rule, Settings, Status } from "./src/api";
 
@@ -20,17 +20,17 @@ const instance = (Name: string, IP: string, Type = "container", Status = "Runnin
 const status = (Paths: Status["Paths"], Instances: Instance[], Errors: string[] | null = null): Status => ({ Paths, Instances, Jobs: null, Clients: {}, Policy: 0, Errors, Version: "26.12.0 (0a1b2c3)" });
 
 const state = {
-  Hosts: Object.fromEntries([host(1, "waw-1", "198.51.100.11:51820"), host(2, "fra-1", "203.0.113.20:51820"), host(3, "dom"), host(4, "biuro")].map((h) => [h.ID, h])),
-  Clients: Object.fromEntries([client("jan", "laptop", "100.96.10.10", 5), client("jan", "telefon", "100.96.10.11", 25), client("anna", "ksiegowosc", "100.112.10.10", 25), client("piotr", "tablet", "100.112.10.11", 25)].map((c) => [c.IP, c])),
+  Hosts: Object.fromEntries([host(1, "waw-1", "198.51.100.11:51820"), host(2, "fra-1", "203.0.113.20:51820"), host(3, "home"), host(4, "office")].map((h) => [h.ID, h])),
+  Clients: Object.fromEntries([client("jan", "laptop", "100.96.10.10", 5), client("jan", "phone", "100.96.10.11", 25), client("anna", "accounting", "100.112.10.10", 25), client("piotr", "tablet", "100.112.10.11", 25)].map((c) => [c.IP, c])),
   Access: {
     Cur: {
       Locked: [1, 2],
       Rules: [
-        { ID: "1", Host: 0, Proto: "tcp", Ports: "22", From: "203.0.113.0/24", Note: "SSH z biura" },
-        { ID: "2", Host: 1, Proto: "tcp", Ports: "443", From: "internet", Note: "Strona WWW" },
+        { ID: "1", Host: 0, Proto: "tcp", Ports: "22", From: "203.0.113.0/24", Note: "SSH from the office" },
+        { ID: "2", Host: 1, Proto: "tcp", Ports: "443", From: "internet", Note: "Website" },
       ],
-      Groups: { ksiegowosc: ["172.16.1.3:443/tcp"], programisci: ["100.72.1.9:22/tcp", "isolated"] },
-      Users: { anna: ["ksiegowosc"], jan: ["admin"] },
+      Groups: { accounting: ["172.16.1.3:443/tcp"], developers: ["100.72.1.9:22/tcp", "isolated"] },
+      Users: { anna: ["accounting"], jan: ["admin"] },
     },
     Prev: null,
     Until: 0,
@@ -39,10 +39,10 @@ const state = {
   Settings: { DNS: null, Search: null, Updated: 0 } as Settings,
 };
 const statuses: Record<number, Status> = {
-  1: status({ 2: 2, 3: 3 }, [instance("baza", "100.72.1.4"), instance("monitoring", "100.72.1.21")]),
-  2: status({ 1: 1, 3: 1 }, [instance("git", "100.72.1.9"), instance("strona", "172.16.1.3", "container", "Running", "uslugi")]),
-  3: status({ 1: 1, 2: 1 }, [instance("kopie", "100.72.1.17", "virtual-machine")], ["ACL: na tym hoście jest już inna lista o nazwie www"]),
-  4: status(null, [instance("testy", "100.72.1.30", "virtual-machine", "Stopped")]),
+  1: status({ 2: 2, 3: 3 }, [instance("database", "100.72.1.4"), instance("monitoring", "100.72.1.21")]),
+  2: status({ 1: 1, 3: 1 }, [instance("git", "100.72.1.9"), instance("website", "172.16.1.3", "container", "Running", "services")]),
+  3: status({ 1: 1, 2: 1 }, [instance("backups", "100.72.1.17", "virtual-machine")], ["ACL: www differs here from the one in the network; rename it or make the content the same"]),
+  4: status(null, [instance("tests", "100.72.1.30", "virtual-machine", "Stopped")]),
 };
 statuses[1].Clients = { "100.96.10.10": { Claim: 2, Handshake: seconds() } };
 statuses[2].Clients = { "100.96.10.11": { Claim: 1, Handshake: seconds() - 7000 } };
@@ -72,7 +72,7 @@ const routes: Record<string, (q: any) => unknown> = {
     settle();
     const { Cur, Prev } = state.Access;
     if (q.Action === "confirm" || q.Action === "revert") {
-      if (!Prev) throw new Error("żadna zmiana nie czeka na potwierdzenie");
+      if (!Prev) throw new Error("no change is waiting for confirmation");
       state.Access = { Cur: q.Action === "confirm" ? Cur : Prev, Prev: null, Until: 0, Updated: stamp() };
       return { ID: "", Until: 0 };
     }
@@ -83,7 +83,7 @@ const routes: Record<string, (q: any) => unknown> = {
   },
   "POST /client": (q: ClientReq) => {
     if (q.Action === "add") {
-      if (Object.values(state.Clients).some((c) => !c.Deleted && c.User === q.User && c.Name === q.Name)) throw new Error(`klient ${q.User}/${q.Name} już istnieje`);
+      if (Object.values(state.Clients).some((c) => !c.Deleted && c.User === q.User && c.Name === q.Name)) throw new Error(`client ${q.User}/${q.Name} already exists`);
       const ip = `100.${q.External ? 112 : 96}.20.${Object.keys(state.Clients).length + 1}`;
       return (state.Clients[ip] = { ...client(q.User!, q.Name!, ip, q.Keepalive!), PubKey: q.PubKey! });
     }
@@ -95,20 +95,20 @@ const routes: Record<string, (q: any) => unknown> = {
   },
   "POST /move": (q: { Name: string; Project: string; From: number; To: number }) => {
     const text = `${q.Name} → ${state.Hosts[q.To].Name}`;
-    const job = { ID: `${q.Project}/${q.Name}@${stamp()}`, Text: `${text}: kopiowanie danych`, Done: false, Error: false, Started: seconds() };
+    const job = { ID: `${q.Project}/${q.Name}@${stamp()}`, Text: `${text}: copying data`, Done: false, Error: false, Started: seconds() };
     const from = statuses[q.From];
     from.Jobs = [...(from.Jobs ?? []), job];
     setTimeout(() => {
       const moved = from.Instances!.find((i) => i.Name === q.Name && i.Project === q.Project)!;
       from.Instances = from.Instances!.filter((i) => i !== moved);
       statuses[q.To].Instances!.push(moved);
-      Object.assign(job, { Done: true, Text: `${text}: gotowe w 5 s` });
+      Object.assign(job, { Done: true, Text: `${text}: done in 5 s` });
     }, 5000);
     return { ...job };
   },
   "POST /dns": (s: Settings) => {
     const bad = s.DNS?.find((d) => !/^[\d.]+$/.test(d));
-    if (bad) throw new Error(`"${bad}" nie jest adresem IPv4`);
+    if (bad) throw new Error(`"${bad}" is not an IPv4 address`);
     state.Settings = { ...s, Updated: stamp() };
     return true;
   },
@@ -117,7 +117,7 @@ const routes: Record<string, (q: any) => unknown> = {
     delete statuses[id];
     return true;
   },
-  "POST /invite": () => ({ Token: `hostweave1.${"przyklad".repeat(28)}` }),
+  "POST /invite": () => ({ Token: `hostweave1.${"example".repeat(32)}` }),
 };
 
 export const sampleAgent = (): Plugin => ({
@@ -144,7 +144,7 @@ export const sampleAgent = (): Plugin => ({
       if (!login) return reply(401, JSON.stringify({ OIDC: true }));
       if (path === "/api/session") return reply(200, JSON.stringify({ Login: "OIDC", Name: "jan@example.com", OIDC: true }));
       const route = routes[`${req.method} ${path.slice(4)}`];
-      if (!route || (req.method === "POST" && req.headers["x-hostweave"] !== "1")) return reply(404, "nie ma takiego zasobu");
+      if (!route || (req.method === "POST" && req.headers["x-hostweave"] !== "1")) return reply(404, "no such resource");
       let body = "";
       for await (const part of req) body += part;
       try {

@@ -32,19 +32,19 @@ func TestNews(t *testing.T) {
 	a := testAgent(t)
 	a.status[1] = mesh.Status{Seq: 1}
 	if !a.news() || a.news() {
-		t.Fatal("bez zmian wysyłamy raz")
+		t.Fatal("without changes send once")
 	}
 	a.status[1] = mesh.Status{Seq: 2, Clients: map[string]mesh.ClientStat{"100.96.0.5": {Rx: 5}}}
 	if a.news() {
-		t.Fatal("licznik klienta nie jest zmianą")
+		t.Fatal("a client counter is not a change")
 	}
 	a.status[1] = mesh.Status{Seq: 3, Policy: 7}
 	if !a.news() {
-		t.Fatal("wdrożenie polityki trzeba zgłosić od razu")
+		t.Fatal("an applied policy must be reported at once")
 	}
 	a.toldAt = a.toldAt.Add(-mesh.Heartbeat)
 	if !a.news() {
-		t.Fatal("brak znaku życia")
+		t.Fatal("no sign of life")
 	}
 }
 
@@ -55,11 +55,11 @@ func TestJoinRetry(t *testing.T) {
 	a.state.Hosts[2] = mesh.Host{ID: 2, PubKey: temp, Pending: true, Inviter: 1, Expires: time.Now().Add(time.Hour).Unix()}
 	for range 2 {
 		if _, err := a.join(2, api.JoinReq{Name: "krk", PubKey: pub}); err != nil {
-			t.Fatal("ponowienie po zgubionej odpowiedzi:", err)
+			t.Fatal("retry after a lost reply:", err)
 		}
 	}
 	if _, err := a.join(2, api.JoinReq{Name: "krk", PubKey: temp}); err == nil {
-		t.Fatal("zaproszenie użyte drugi raz")
+		t.Fatal("invite used twice")
 	}
 }
 
@@ -78,13 +78,13 @@ func TestInvitesFromTwoHosts(t *testing.T) {
 func TestLastPublicHostStays(t *testing.T) {
 	a := testAgent(t)
 	a.Local.ID = 2
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "dom", PubKey: testKey}
+	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "home", PubKey: testKey}
 	if a.removeHost(1) == nil || a.state.Hosts[1].Deleted {
-		t.Fatal("usunięto jedyny host publiczny")
+		t.Fatal("removed the only public host")
 	}
 }
 
-// Po restarcie agenta klient, który przeszedł na nas ze śpieszącego się hosta, zostaje u nas.
+// After an agent restart, a client that moved here from a host with a fast clock stays here.
 func TestClaimSurvivesRestart(t *testing.T) {
 	const ip = "100.96.0.5"
 	a := testAgent(t)

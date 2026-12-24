@@ -22,9 +22,9 @@ func TestJoinKey(t *testing.T) {
 	}
 	first := key("a")
 	if key("a") != first {
-		t.Fatal("ponowienie z tym samym tokenem zmieniło klucz")
+		t.Fatal("a retry with the same token changed the key")
 	}
 	if key("b") == first {
-		t.Fatal("dwa zaproszenia dostały ten sam klucz hosta")
+		t.Fatal("two invites got the same host key")
 	}
 }

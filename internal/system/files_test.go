@@ -9,7 +9,7 @@ import (
 
 func TestLinkReplacesFile(t *testing.T) {
 	path := t.TempDir() + "/bird.conf"
-	if err := os.WriteFile(path, []byte("stara"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, target := range []string{"/a", "/b", "/b"} {

@@ -10,7 +10,7 @@ import (
 )
 
 const netUnit = `[Unit]
-Description=hostweave: interfejsy sieci (przed Incusem i BIRD)
+Description=hostweave: network interfaces (before Incus and BIRD)
 Wants=network-online.target
 After=network-online.target
 Before=incus.service incus-startup.service bird.service
@@ -38,10 +38,10 @@ RestartSec=3
 WantedBy=multi-user.target
 `
 
-// Incus nie wstaje, gdy nie może nasłuchiwać na adresie mesh. Awaria Hostweave nie może zatrzymać instancji.
+// Incus does not start when it cannot listen on the mesh address. A Hostweave failure must not stop instances.
 const sysctlConf = "net.ipv4.ip_nonlocal_bind = 1\n"
 
-// installFiles kopiuje uruchomiony program na miejsce i zakłada katalogi. BIRD czyta z nich bez praw roota.
+// installFiles copies the running program into place and creates the directories. BIRD reads them without root.
 func installFiles() error {
 	for _, d := range []string{system.Root, system.Root + "/bin", system.Root + "/etc", system.Root + "/systemd"} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -87,7 +87,7 @@ func installServices() error {
 	if err := system.Sysctl("net.ipv4.ip_nonlocal_bind", "1"); err != nil {
 		return err
 	}
-	if _, err := system.Run("sync"); err != nil { // linki też mają przetrwać utratę zasilania
+	if _, err := system.Run("sync"); err != nil { // the links must survive a power loss too
 		return err
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"stop", "hostweave"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {

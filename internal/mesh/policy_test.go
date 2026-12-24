@@ -19,7 +19,7 @@ func TestTargets(t *testing.T) {
 	}
 	for _, in := range []string{"", "0.0.0.0/0", "192.168.1.1", "100.0.0.0/8", "172.16.0.0/12", "all:", "all:0", "all:80/icmp", "all:80 accept", "fd00::1", "::ffff:100.80.0.5", "100.80.0.5 } accept #"} {
 		if got, err := ParseTarget(in); err == nil {
-			t.Errorf("przyjęto %q jako %s", in, got)
+			t.Errorf("accepted %q as %s", in, got)
 		}
 	}
 }

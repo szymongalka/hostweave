@@ -29,7 +29,7 @@ import (
 	"hostweave/internal/system"
 )
 
-// testPanel uruchamia panel na 127.0.0.1. Zwraca też przeglądarkę: klienta z ciasteczkami i opcjonalnym certyfikatem.
+// testPanel runs the panel on 127.0.0.1. It also returns a browser: a client with cookies and an optional certificate.
 func testPanel(t *testing.T, cfg Config, cert *tls.Certificate) (*panel, string, *http.Client) {
 	t.Helper()
 	stateDirForTest(t)
@@ -46,7 +46,7 @@ func testPanel(t *testing.T, cfg Config, cert *tls.Certificate) (*panel, string,
 		cfg.OIDC.URL = base
 	}
 	handler := http.NewServeMux()
-	handler.HandleFunc("GET /view", func(w http.ResponseWriter, _ *http.Request) { api.Reply(w, "widok", nil) })
+	handler.HandleFunc("GET /view", func(w http.ResponseWriter, _ *http.Request) { api.Reply(w, "view", nil) })
 	handler.HandleFunc("POST /dns", api.Handle(func(mesh.Settings) (bool, error) { return true, nil }))
 	p := newPanel(cfg, sc, handler)
 	go func() { _ = p.srv.ServeTLS(l, "", "") }()
@@ -77,7 +77,7 @@ func ask(t *testing.T, c *http.Client, method, target, body string, head ...stri
 func clientCert(t *testing.T) (tls.Certificate, string) {
 	t.Helper()
 	stateDirForTest(t)
-	c, err := ServerCert("192.0.2.1") // rodzaj certyfikatu nie ma znaczenia, liczy się odcisk
+	c, err := ServerCert("192.0.2.1") // the kind of certificate does not matter, the fingerprint does
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestPanelCertificate(t *testing.T) {
 	bad, _ := clientCert(t)
 	cfg := Config{Certs: []Cert{{"laptop", fp}}}
 
-	for name, cert := range map[string]*tls.Certificate{"bez certyfikatu": nil, "zły odcisk": &bad} {
+	for name, cert := range map[string]*tls.Certificate{"no certificate": nil, "wrong fingerprint": &bad} {
 		_, base, c := testPanel(t, cfg, cert)
 		if code, body := ask(t, c, "GET", base+"/api/session", ""); code != 401 || body != `{"OIDC":false}` {
 			t.Error(name, code, body)
@@ -105,10 +105,10 @@ func TestPanelCertificate(t *testing.T) {
 	}
 
 	_, base, c := testPanel(t, cfg, &good)
-	if code, body := ask(t, c, "GET", base+"/api/session", ""); code != 200 || body != `{"Login":"certyfikat","Name":"laptop","OIDC":false}` {
+	if code, body := ask(t, c, "GET", base+"/api/session", ""); code != 200 || body != `{"Login":"certificate","Name":"laptop","OIDC":false}` {
 		t.Fatal(code, body)
 	}
-	if code, body := ask(t, c, "GET", base+"/api/view", ""); code != 200 || body != `"widok"` {
+	if code, body := ask(t, c, "GET", base+"/api/view", ""); code != 200 || body != `"view"` {
 		t.Fatal(code, body)
 	}
 	for _, x := range []struct {
@@ -129,7 +129,7 @@ func TestPanelCertificate(t *testing.T) {
 	}
 }
 
-// issuer to wystawca OIDC, który zawsze loguje tę samą osobę.
+// issuer is an OIDC issuer that always logs in the same person.
 type issuer struct {
 	*httptest.Server
 	key              *rsa.PrivateKey
@@ -154,12 +154,12 @@ func newIssuer(t *testing.T) *issuer {
 	})
 	mux.HandleFunc("GET /auth", func(w http.ResponseWriter, r *http.Request) {
 		s.nonce, s.challenge = r.FormValue("nonce"), r.FormValue("code_challenge")
-		http.Redirect(w, r, r.FormValue("redirect_uri")+"?code=kod&state="+url.QueryEscape(r.FormValue("state")), http.StatusFound)
+		http.Redirect(w, r, r.FormValue("redirect_uri")+"?code=code&state="+url.QueryEscape(r.FormValue("state")), http.StatusFound)
 	})
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		sum := sha256.Sum256([]byte(r.FormValue("code_verifier")))
-		if r.FormValue("code") != "kod" || b64(sum[:]) != s.challenge {
-			http.Error(w, "zły kod", http.StatusBadRequest)
+		if r.FormValue("code") != "code" || b64(sum[:]) != s.challenge {
+			http.Error(w, "wrong code", http.StatusBadRequest)
 			return
 		}
 		c := map[string]any{"iss": s.URL, "aud": "hostweave", "exp": time.Now().Add(time.Minute).Unix(), "nonce": s.nonce, "sub": "123"}
@@ -186,14 +186,14 @@ func TestPanelOIDC(t *testing.T) {
 		ok         bool
 	}{
 		{"sub", "123", nil, true},
-		{"e-mail", mail, map[string]any{"email": mail, "email_verified": true}, true},
-		{"niepotwierdzony e-mail", mail, map[string]any{"email": mail, "email_verified": false}, false},
-		{"e-mail bez informacji o potwierdzeniu", mail, map[string]any{"email": mail}, false},
-		{"inny użytkownik", "456", map[string]any{"email": mail, "email_verified": true}, false},
-		{"zły nonce", "123", map[string]any{"nonce": "inny"}, false},
-		{"inny odbiorca", "123", map[string]any{"aud": "inny"}, false},
-		{"inny wystawca", "123", map[string]any{"iss": "https://example.com"}, false},
-		{"przeterminowany", "123", map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}, false},
+		{"email", mail, map[string]any{"email": mail, "email_verified": true}, true},
+		{"unverified email", mail, map[string]any{"email": mail, "email_verified": false}, false},
+		{"email without verification status", mail, map[string]any{"email": mail}, false},
+		{"another user", "456", map[string]any{"email": mail, "email_verified": true}, false},
+		{"wrong nonce", "123", map[string]any{"nonce": "other"}, false},
+		{"another audience", "123", map[string]any{"aud": "other"}, false},
+		{"another issuer", "123", map[string]any{"iss": "https://example.com"}, false},
+		{"expired", "123", map[string]any{"exp": time.Now().Add(-time.Hour).Unix()}, false},
 	} {
 		s.claims = x.claims
 		p, base, c := testPanel(t, Config{OIDC: &OIDC{Issuer: s.URL, ClientID: "hostweave", User: x.user}}, nil)
@@ -221,8 +221,8 @@ func TestPanelSession(t *testing.T) {
 		return code
 	}
 
-	if code, _ := ask(t, c, "GET", base+"/auth/callback?code=kod&state=x", ""); code != 403 {
-		t.Fatal("callback bez rozpoczętego logowania:", code)
+	if code, _ := ask(t, c, "GET", base+"/auth/callback?code=code&state=x", ""); code != 403 {
+		t.Fatal("callback without a started login:", code)
 	}
 	follow := c.CheckRedirect
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -235,14 +235,14 @@ func TestPanelSession(t *testing.T) {
 	if q := to.Query(); q.Get("redirect_uri") != base+"/auth/callback" || q.Get("code_challenge_method") != "S256" {
 		t.Fatal(to)
 	}
-	if code, _ := ask(t, c, "GET", base+"/auth/callback?code=kod&state=zly", ""); code != 403 || session() != 401 {
-		t.Fatal("przyjęto zły state")
+	if code, _ := ask(t, c, "GET", base+"/auth/callback?code=code&state=wrong", ""); code != 403 || session() != 401 {
+		t.Fatal("accepted a wrong state")
 	}
 	c.CheckRedirect = follow
 
 	ask(t, c, "GET", base+"/auth/oidc", "")
 	if session() != 200 {
-		t.Fatal("logowanie nie działa")
+		t.Fatal("login does not work")
 	}
 	p.mu.Lock()
 	for k, v := range p.sessions {
@@ -251,21 +251,21 @@ func TestPanelSession(t *testing.T) {
 	}
 	p.mu.Unlock()
 	if session() != 401 {
-		t.Fatal("sesja nie wygasła")
+		t.Fatal("the session did not expire")
 	}
 
 	ask(t, c, "GET", base+"/auth/oidc", "")
 	u, _ := url.Parse(base)
 	old := c.Jar.Cookies(u)
 	if code, _ := ask(t, c, "POST", base+"/auth/logout", ""); code != 403 || session() != 200 {
-		t.Fatal("wylogowanie bez nagłówka")
+		t.Fatal("logout without the header")
 	}
 	if code, _ := ask(t, c, "POST", base+"/auth/logout", "", "X-Hostweave", "1", "Origin", base); code != 200 {
 		t.Fatal(code)
 	}
 	c.Jar.SetCookies(u, old)
 	if session() != 401 || len(p.sessions) != 0 {
-		t.Fatal("stare ciasteczko działa po wylogowaniu")
+		t.Fatal("an old cookie works after logout")
 	}
 }
 
@@ -277,7 +277,7 @@ func TestPanelCookies(t *testing.T) {
 	}
 }
 
-// Za proxy nagłówek Host może być dowolny, a adres panelu pochodzi z konfiguracji.
+// Behind a proxy the Host header can be anything; the panel address comes from the configuration.
 func TestPanelBehindProxy(t *testing.T) {
 	p := newPanel(Config{OIDC: &OIDC{URL: "https://panel.example.com"}}, tls.Certificate{}, http.NotFoundHandler())
 	for origin, want := range map[string]int{"https://panel.example.com": 200, "https://example.com": 403, "http://panel.example.com": 403} {
@@ -293,8 +293,8 @@ func TestPanelBehindProxy(t *testing.T) {
 }
 
 func TestPanelFiles(t *testing.T) {
-	dist := fstest.MapFS{"index.html": {Data: []byte("start")}, "assets/a.js": {Data: []byte("skrypt")}}
-	for path, want := range map[string]string{"/": "start", "/klienci/1": "start", "/assets": "start", "/assets/a.js": "skrypt"} {
+	dist := fstest.MapFS{"index.html": {Data: []byte("start")}, "assets/a.js": {Data: []byte("script")}}
+	for path, want := range map[string]string{"/": "start", "/clients/1": "start", "/assets": "start", "/assets/a.js": "script"} {
 		w := httptest.NewRecorder()
 		serveFiles(dist, w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 || w.Body.String() != want {
@@ -304,7 +304,7 @@ func TestPanelFiles(t *testing.T) {
 	w := httptest.NewRecorder()
 	serveFiles(dist, w, httptest.NewRequest("GET", "/assets/b.js", nil))
 	if w.Code != 404 {
-		t.Error("brakujący skrypt:", w.Code)
+		t.Error("missing script:", w.Code)
 	}
 	w = httptest.NewRecorder()
 	serveFiles(fstest.MapFS{}, w, httptest.NewRequest("GET", "/", nil))
@@ -315,39 +315,39 @@ func TestPanelFiles(t *testing.T) {
 	newPanel(Config{}, tls.Certificate{}, http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"} {
 		if w.Header().Get(h) == "" {
-			t.Error("brak nagłówka", h)
+			t.Error("missing header", h)
 		}
 	}
 }
 
-// Panel, który nie może ruszyć albo przestał działać, zgłasza błąd, a agent próbuje dalej.
+// A panel that cannot start or has stopped reports an error, and the agent keeps trying.
 func TestPanelFailure(t *testing.T) {
 	stateDirForTest(t)
 	var s Server
-	sync := func() error { return s.Sync("100.64.0.999", http.NotFoundHandler()) } // nieistniejący adres
+	sync := func() error { return s.Sync("100.64.0.999", http.NotFoundHandler()) } // address that does not exist
 	if err := sync(); err != nil || s.cur != nil {
-		t.Fatal("panel domyślnie ma być wyłączony", err)
+		t.Fatal("the panel should be off by default", err)
 	}
 	if err := system.WriteJSON("web.json", Config{On: true}); err != nil {
 		t.Fatal(err)
 	}
 	if sync() == nil || s.cur != nil {
-		t.Fatal("brak błędu nasłuchu")
+		t.Fatal("no listen error")
 	}
 	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler())
 	if err := sync(); err != nil || s.cur == nil {
-		t.Fatal("panel bez zmian ma działać dalej", err)
+		t.Fatal("an unchanged panel should keep running", err)
 	}
 	s.cur.failed <- io.ErrUnexpectedEOF
 	if sync() != io.ErrUnexpectedEOF || s.cur != nil {
-		t.Fatal("awaria panelu nie została zgłoszona")
+		t.Fatal("a panel failure was not reported")
 	}
 	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler())
 	if err := os.WriteFile(filepath.Join(system.StateDir, "web.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if sync() == nil || s.cur != nil {
-		t.Fatal("panel działa mimo błędnej konfiguracji")
+		t.Fatal("the panel runs despite an invalid configuration")
 	}
 }
 

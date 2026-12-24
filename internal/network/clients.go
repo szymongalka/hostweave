@@ -15,10 +15,10 @@ import (
 
 const (
 	ClientDev   = "wgc0"
-	ClientProto = 201 // po tym BIRD poznaje trasy klientów
+	ClientProto = 201 // how BIRD recognizes client routes
 )
 
-// ensureClients utrzymuje interfejs klientów na hoście publicznym.
+// ensureClients maintains the client interface on a public host.
 func ensureClients(l Local, st mesh.State) error {
 	if h := st.Hosts[l.ID]; h.Endpoint == "" || h.Deleted {
 		if system.LinkExists(ClientDev) {
@@ -32,7 +32,7 @@ func ensureClients(l Local, st mesh.State) error {
 			return err
 		}
 	}
-	if !ready(ClientDev, "") { // włączamy go na końcu, więc włączony jest już skonfigurowany
+	if !ready(ClientDev, "") { // it is brought up last, so when it is up it is configured
 		if _, err := system.RunIn(5*time.Second, l.PrivateKey+"\n", "wg", "set", ClientDev, "listen-port", strconv.Itoa(mesh.ClientPort), "private-key", "/dev/stdin"); err != nil {
 			return err
 		}
@@ -51,7 +51,7 @@ func ensureClients(l Local, st mesh.State) error {
 		}
 	}
 	var errs []error
-	for pub := range cur { // najpierw usuwanie: nowy klucz może przejmować adres starego
+	for pub := range cur { // remove first: a new key may take over the address of an old one
 		if _, ok := want[pub]; !ok {
 			_, err := system.Run("wg", "set", ClientDev, "peer", pub, "remove")
 			errs = append(errs, err)
@@ -66,7 +66,7 @@ func ensureClients(l Local, st mesh.State) error {
 	return errors.Join(errs...)
 }
 
-// ClientRoutes wybiera z /proc/net/route trasy klientów; adres jest tam liczbą szesnastkową od końca.
+// ClientRoutes picks client routes from /proc/net/route, where addresses are hexadecimal in reverse byte order.
 func ClientRoutes(table string) []string {
 	var out []string
 	for line := range strings.Lines(table) {

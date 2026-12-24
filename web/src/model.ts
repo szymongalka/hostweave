@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Access, Client, Host, Instance, Policy, Settings, Stamp, View } from "./api";
+import { t } from "./i18n";
 
-export const adminGroup = "admin"; // wbudowana: cała sieć
+export const adminGroup = "admin"; // built in: the whole network
 
 export const places: [string, string][] = [
-  ["all", "cała sieć"],
-  ["hosts", "hosty"],
-  ["instances", "instancje w net0"],
-  ["isolated", "instancje w pub0"],
-  ["clients", "urządzenia klientów"],
+  ["all", t("whole network")],
+  ["hosts", t("hosts")],
+  ["instances", t("instances in net0")],
+  ["isolated", t("instances in pub0")],
+  ["clients", t("client devices")],
 ];
 
-export const labelHelp = "Do 32 znaków: małe litery bez polskich znaków, cyfry i myślniki (nie na początku ani końcu).";
+export const labelHelp = t("Up to 32 characters: lowercase letters a-z, digits and hyphens (not at the start or end).");
 export const splitList = (s: string) => s.split(/[,\s]+/).filter(Boolean);
 export const hostIP = (id: number) => `100.64.0.${id}`;
 export const webui = (id: number) => `https://${hostIP(id)}:8443/ui/`;
 export const clientLabel = (c: Client) => `${c.User}/${c.Name}`;
-export const clientType = (c: Client) => (+c.IP.split(".")[1] < 112 ? "wewnętrzny" : "zewnętrzny");
+export const clientType = (c: Client) => (+c.IP.split(".")[1] < 112 ? "internal" : "external");
 export const millis = (t: Stamp) => Number(t) / 1e6;
 
 export const stale = (v: View, id: number) => !(v.Age[id] <= 30);
@@ -26,8 +27,8 @@ export const activeHosts = (v: View) => Object.values(v.State.Hosts).filter((h) 
 
 export function path(v: View, from: number, to: number) {
   const via = v.Status[from]?.Paths?.[to];
-  if (!via) return "brak łączności";
-  return via === to ? "bezpośrednio" : `przez ${v.State.Hosts[via]?.Name}`;
+  if (!via) return "unreachable";
+  return via === to ? "direct" : `via ${v.State.Hosts[via]?.Name}`;
 }
 
 export type Row = Instance & { key: string; host: number };
@@ -44,7 +45,7 @@ export const clientList = (v: View) =>
     .filter((c) => !c.Deleted)
     .sort((a, b) => clientLabel(a).localeCompare(clientLabel(b)));
 
-// Klient należy do hosta z najwyższym Claim, tak samo jak w agencie.
+// A client belongs to the host with the highest Claim, same as in the agent.
 export function clientState(v: View, c: Client, now: number) {
   let via = 0;
   let claim = 0;
@@ -56,29 +57,29 @@ export function clientState(v: View, c: Client, now: number) {
     if (stat.Claim > claim) [via, claim] = [+id, stat.Claim];
   }
   const fresh = via > 0 && now / 1000 - v.Status[via].Clients![c.IP].Handshake < 190;
-  const state = c.Disabled ? "Wyłączony" : !via ? "Niepołączony" : stale(v, via) ? "Nieznany" : fresh ? "Połączony" : "Niepołączony";
+  const state = c.Disabled ? "disabled" : !via ? "disconnected" : stale(v, via) ? "unknown" : fresh ? "connected" : "disconnected";
   return { state, seen, via: c.Disabled ? 0 : via };
 }
 
 export function ago(seconds: number, now: number) {
-  if (!seconds) return "nigdy";
+  if (!seconds) return t("never");
   const s = Math.max(0, Math.floor(now / 1000 - seconds));
-  if (s < 120) return `${s} s temu`;
-  if (s < 7200) return `${Math.floor(s / 60)} min temu`;
-  if (s < 172800) return `${Math.floor(s / 3600)} godz. temu`;
-  return `${Math.floor(s / 86400)} dni temu`;
+  if (s < 120) return t("%d s ago", s);
+  if (s < 7200) return t("%d min ago", Math.floor(s / 60));
+  if (s < 172800) return t("%d h ago", Math.floor(s / 3600));
+  return t("%d days ago", Math.floor(s / 86400));
 }
 
 export const nextStamp = (t: Stamp) => String(BigInt(t) + 1n);
 
-// Po terminie próby każdy host sam wraca do poprzedniej wersji i nadaje jej następny numer.
+// When a trial ends, every host returns to the previous version by itself and gives it the next number.
 export function policyAt(a: Access, now: number) {
   const expired = a.Prev && now >= millis(a.Until);
   const { Locked, Rules, Groups, Users } = expired ? a.Prev! : a.Cur;
   return { policy: { Locked: Locked ?? [], Rules: Rules ?? [], Groups: Groups ?? {}, Users: Users ?? {} }, version: expired ? nextStamp(a.Updated) : String(a.Updated) };
 }
 
-// Nazwy podaje użytkownik, więc zwykły odczyt obj[name] trafiłby też w pola takie jak "constructor".
+// Users choose the names, so a plain obj[name] would also reach fields such as "constructor".
 const get = (r: Policy["Groups"], key: string) => (r && Object.hasOwn(r, key) ? r[key] : []);
 
 export const groupNames = (p: Policy) => [adminGroup, ...Object.keys(p.Groups ?? {}).sort()];
@@ -93,10 +94,10 @@ export async function newKeys() {
   return { privateKey: b64(jwk.d!), publicKey: b64(jwk.x!) };
 }
 
-// Nazwa interfejsu w Linuksie może mieć najwyżej 15 znaków.
+// An interface name in Linux can have at most 15 characters.
 export const profileName = (h: Host) => `${h.Name.length > 15 ? `h${h.ID}` : h.Name.toLowerCase()}.conf`;
 
-// Ta sama treść co clientConfig w clients.go.
+// Same content as clientConfig in clients.go.
 export const clientConfig = (c: Client, h: Host, s: Settings, privateKey: string) => `[Interface]
 PrivateKey = ${privateKey}
 Address = ${c.IP}/32

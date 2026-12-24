@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Nazwy pól są takie jak w strukturach agenta; puste listy Go zapisuje jako null.
+import { t } from "./i18n";
+
+// Field names match the structs of the agent; Go writes empty lists as null.
 export type List = string[] | null;
-export type Stamp = number | string; // nanosekundy; string, gdy liczba nie mieści się w Number
+export type Stamp = number | string; // nanoseconds; a string when the number does not fit in Number
 
 export type Host = { ID: number; Name: string; PubKey: string; Endpoint: string; Deleted: boolean; Pending: boolean };
 export type Client = { IP: string; Name: string; User: string; PubKey: string; Keepalive: number; Disabled: boolean; Deleted: boolean };
@@ -28,16 +30,16 @@ export type ClientReq = { Action: string; IP?: string; Name?: string; User?: str
 
 export class Unauthorized extends Error {
   constructor(readonly oidc?: boolean) {
-    super("Sesja wygasła.");
+    super(t("The session has expired."));
   }
 }
 
 export async function request(path: string, init?: RequestInit) {
   const res = await fetch(path, init).catch(() => {
-    throw new Error("Brak odpowiedzi agenta. Sprawdź, czy zmiana została zapisana.");
+    throw new Error(t("No response from the agent. Check whether the change was saved."));
   });
   if (res.status === 401) throw new Unauthorized((await res.json().catch(() => null))?.OIDC);
-  if (!res.ok) throw new Error((await res.text()).trim() || `Błąd serwera (${res.status})`);
+  if (!res.ok) throw new Error((await res.text()).trim() || t("Server error (%d)", res.status));
   return res;
 }
 

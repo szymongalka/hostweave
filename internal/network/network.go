@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package network doprowadza WireGuard, GRE, BIRD i nftables do stanu zgodnego z modelem.
+// Package network brings WireGuard, GRE, BIRD and nftables in line with the model.
 package network
 
 import (
@@ -15,8 +15,8 @@ import (
 	"hostweave/internal/system"
 )
 
-// Ensure doprowadza WireGuard, GRE, firewall i BIRD do stanu zgodnego z rejestrem.
-// Wielokrotne wywołanie nic nie zmienia, jeśli nic się nie zmieniło.
+// Ensure brings WireGuard, GRE, the firewall and BIRD in line with the registry.
+// Calling it again changes nothing if nothing has changed.
 func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 	var errs []error
 	try := func(_ string, err error) {
@@ -24,7 +24,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 			errs = append(errs, err)
 		}
 	}
-	// Zapora idzie pierwsza: ma działać i cofać próby nawet przy zepsutym WireGuardzie.
+	// The firewall goes first: it must work and revert trials even when WireGuard is broken.
 	errs = append(errs, ensureFirewall(l.ID, st), system.Sysctl("net.ipv4.ip_forward", "1"))
 	if !ready("wg0", wgAddr(l.ID)) {
 		if err := EnsureWG(l.ID, l.PrivateKey); err != nil {
@@ -53,7 +53,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 		if ep == "" {
 			ep = observedEndpoint(id, st, status)
 		}
-		// Dwa klucze nie mogą mieć tego samego adresu, więc stary usuwamy najpierw.
+		// Two keys cannot share an address, so remove the old one first.
 		for pub, p := range cur {
 			if pub != h.PubKey && p.Allowed == mesh.UnderlayIP(id)+"/32" {
 				try(system.Run("wg", "set", "wg0", "peer", pub, "remove"))
@@ -66,7 +66,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 		}
 		dev := fmt.Sprintf("gre-h%d", id)
 		tunnels[dev] = true
-		if !ready(dev, "") { // włączamy na końcu, więc przerwane tworzenie dokończy następny obieg
+		if !ready(dev, "") { // brought up last, so the next round finishes an interrupted setup
 			if !system.LinkExists(dev) {
 				try(system.Run("ip", "link", "add", dev, "type", "gre", "local", mesh.UnderlayIP(l.ID), "remote", mesh.UnderlayIP(id), "ttl", "64"))
 			}

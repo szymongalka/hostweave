@@ -17,11 +17,11 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// oauth pobiera opis wystawcy dopiero przy logowaniu, więc jego awaria nie blokuje panelu.
+// oauth fetches the issuer metadata only at login, so an issuer outage does not block the panel.
 func (p *panel) oauth(ctx context.Context) (*oauth2.Config, *oidc.Provider, error) {
 	c := p.cfg.OIDC
 	if c == nil {
-		return nil, nil, errors.New("OIDC nie jest skonfigurowane")
+		return nil, nil, errors.New("OIDC is not configured")
 	}
 	p.mu.Lock()
 	pr := p.provider
@@ -46,11 +46,11 @@ func (p *panel) login(w http.ResponseWriter, r *http.Request) {
 	conf, _, err := p.oauth(oidc.ClientContext(r.Context(), p.client))
 	if err != nil {
 		log.Print("panel, OIDC: ", err)
-		http.Error(w, "logowanie OIDC jest teraz niedostępne", http.StatusBadGateway)
+		http.Error(w, "OIDC login is unavailable right now", http.StatusBadGateway)
 		return
 	}
 	state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
-	// Lax, bo przeglądarka wraca tu z cudzej strony.
+	// Lax, because the browser returns here from another site.
 	setCookie(w, loginCookie, state+"."+nonce+"."+verifier, 10*time.Minute, http.SameSiteLaxMode)
 	http.Redirect(w, r, conf.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 }
@@ -59,8 +59,8 @@ func (p *panel) callback(w http.ResponseWriter, r *http.Request) {
 	name, err := p.finishLogin(r)
 	setCookie(w, loginCookie, "", 0, http.SameSiteLaxMode)
 	if err != nil {
-		log.Printf("panel, odrzucone logowanie OIDC: %q", err.Error())
-		http.Error(w, "Logowanie odrzucone. Szczegóły są w dzienniku agenta.", http.StatusForbidden)
+		log.Printf("panel, OIDC login rejected: %q", err.Error())
+		http.Error(w, "Login rejected. See the agent log for details.", http.StatusForbidden)
 		return
 	}
 	now, id := time.Now(), rand.Text()
@@ -76,18 +76,18 @@ func (p *panel) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// finishLogin sprawdza odpowiedź wystawcy i zwraca nazwę zalogowanego.
+// finishLogin checks the issuer's reply and returns the name of the user.
 func (p *panel) finishLogin(r *http.Request) (string, error) {
 	k, err := r.Cookie(loginCookie)
 	if err != nil {
-		return "", errors.New("logowanie wygasło albo zaczęło się pod innym adresem")
+		return "", errors.New("the login expired or was started at another address")
 	}
 	f := strings.Split(k.Value, ".")
 	if len(f) != 3 || f[0] == "" || f[0] != r.FormValue("state") {
-		return "", errors.New("niezgodny state")
+		return "", errors.New("state mismatch")
 	}
 	if e := r.FormValue("error"); e != "" {
-		return "", errors.New("wystawca odmówił: " + e)
+		return "", fmt.Errorf("the issuer refused: %s", e)
 	}
 	ctx := oidc.ClientContext(r.Context(), p.client)
 	conf, pr, err := p.oauth(ctx)
@@ -104,17 +104,17 @@ func (p *panel) finishLogin(r *http.Request) (string, error) {
 		return "", err
 	}
 	if f[1] == "" || id.Nonce != f[1] {
-		return "", errors.New("niezgodny nonce")
+		return "", errors.New("nonce mismatch")
 	}
 	var c struct {
 		Name, Email string
-		Verified    any `json:"email_verified"` // niektórzy wystawcy wpisują tu tekst; liczy się tylko true
+		Verified    any `json:"email_verified"` // some issuers send text here; only true counts
 	}
 	if err := id.Claims(&c); err != nil {
 		return "", err
 	}
 	if u := p.cfg.OIDC.User; id.Subject != u && (c.Email != u || c.Verified != true) {
-		return "", fmt.Errorf("niedozwolony użytkownik (sub %s, e-mail %s)", id.Subject, c.Email)
+		return "", fmt.Errorf("user not allowed (sub %s, email %s)", id.Subject, c.Email)
 	}
 	return cmp.Or(c.Name, c.Email, id.Subject), nil
 }

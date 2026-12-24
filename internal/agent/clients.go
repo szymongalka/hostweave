@@ -23,12 +23,12 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 	defer a.mu.Unlock()
 	var c mesh.Client
 	if (r.Action == "add" || r.Action == "rekey") && len(a.state.PublicHosts()) == 0 {
-		return c, errors.New("brak hosta publicznego, z którym klient mógłby się połączyć")
+		return c, errors.New("there is no public host for the client to connect to")
 	}
 	if r.Action == "add" {
 		for _, o := range a.state.ClientList() {
 			if o.Name == r.Name && o.User == r.User {
-				return c, fmt.Errorf("klient %s już istnieje", o.Label())
+				return c, fmt.Errorf("client %s already exists", o.Label())
 			}
 		}
 		network, ip := mesh.InternalNet, r.IP
@@ -42,13 +42,13 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 			}
 		}
 		if mesh.ClientNet(ip) != network {
-			return c, fmt.Errorf("adres musi należeć do %s", network)
+			return c, fmt.Errorf("address must belong to %s", network)
 		}
 		if old, ok := a.state.Clients[ip]; ok && old.Deleted {
-			// Host, który nie zna jeszcze usunięcia, przywróciłby stare urządzenie.
-			return c, fmt.Errorf("adres %s należał do usuniętego klienta %s i jest zablokowany; wybierz inny", ip, old.Label())
+			// A host that does not know about the removal yet would restore the old device.
+			return c, fmt.Errorf("address %s belonged to the removed client %s and is blocked; choose another", ip, old.Label())
 		} else if ok {
-			return c, fmt.Errorf("adres %s ma już klient %s", ip, old.Label())
+			return c, fmt.Errorf("address %s is already used by client %s", ip, old.Label())
 		}
 		now := mesh.Stamp(0)
 		c = mesh.Client{IP: ip, Name: r.Name, User: r.User, PubKey: r.PubKey, Keepalive: r.Keepalive, Created: now, Updated: now}
@@ -67,7 +67,7 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 		case "rekey":
 			c.PubKey = r.PubKey
 		default:
-			return c, errors.New("nieznana akcja")
+			return c, errors.New("unknown action")
 		}
 		c.Updated = mesh.Stamp(c.Updated)
 	}
@@ -76,7 +76,7 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 	}
 	for _, o := range a.state.ClientList() {
 		if o.IP != c.IP && o.PubKey == c.PubKey {
-			return c, errors.New("ten klucz ma już inny klient")
+			return c, errors.New("another client already uses this key")
 		}
 	}
 	a.state.Clients[c.IP] = c
@@ -85,14 +85,14 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 	return c, nil
 }
 
-// observe aktualizuje deklaracje po odczycie WireGuarda. Zwraca prawdę, gdy klient do nas przeszedł.
+// observe updates the claims after reading WireGuard. It reports whether a client has moved to this host.
 func observe(self int, stats map[string]mesh.ClientStat, now map[string]mesh.ClientStat, status map[int]mesh.Status) bool {
 	moved := false
 	for ip, n := range now {
 		old, known := stats[ip]
 		n.Claim = old.Claim
 		switch {
-		case !known: // start agenta: bez zgadywania, liczy się czas ostatniego połączenia
+		case !known: // agent start: no guessing, the last handshake counts
 			n.Claim = n.Handshake
 		case n.Handshake > old.Handshake:
 			owner, top := mesh.ClientOwner(ip, status)
@@ -110,10 +110,10 @@ func observe(self int, stats map[string]mesh.ClientStat, now map[string]mesh.Cli
 	return moved
 }
 
-// trackClients ogłasza trasy klientów, którzy łączą się przez ten host.
+// trackClients announces routes for clients connected through this host.
 func (a *Agent) trackClients() {
 	for range time.Tick(time.Second) {
-		a.setErr("klienci", a.trackOnce())
+		a.setErr("clients", a.trackOnce())
 	}
 }
 
@@ -136,7 +136,7 @@ func (a *Agent) trackOnce() error {
 	self := a.Local.ID
 	a.mu.Lock()
 	moved := observe(self, a.clients, now, a.status)
-	if st, ok := a.status[self]; ok && moved { // reszta sieci ma się dowiedzieć od razu
+	if st, ok := a.status[self]; ok && moved { // the rest of the network should know at once
 		st.Clients, st.Seq = maps.Clone(a.clients), mesh.Stamp(st.Seq)
 		a.status[self] = st
 	}
@@ -167,7 +167,7 @@ func (a *Agent) trackOnce() error {
 	for ip := range want {
 		_, err := system.Run("ip", "route", "replace", ip+"/32", "dev", network.ClientDev, "src", mesh.HostIP(self), "proto", strconv.Itoa(network.ClientProto))
 		if err == nil {
-			log.Printf("klient %s łączy się przez ten host", ip)
+			log.Printf("client %s connects through this host", ip)
 		}
 		errs = append(errs, err)
 	}

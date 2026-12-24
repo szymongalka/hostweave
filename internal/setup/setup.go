@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package setup dołącza host do sieci, aktualizuje program i odłącza host.
+// Package setup joins the host to a network, upgrades the program and removes the host.
 package setup
 
 import (
@@ -16,15 +16,16 @@ import (
 
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/network"
 	"hostweave/internal/system"
 )
 
-// Leave usuwa Hostweave z tego hosta. Sieci Incusa zostają, bo korzystają z nich instancje.
+// Leave removes Hostweave from this host. The Incus networks stay because instances use them.
 func Leave() error {
 	if os.Geteuid() != 0 {
-		return errors.New("uruchom jako root")
+		return errors.New("run as root")
 	}
 	var err error
 	if system.Exists("/etc/systemd/system/hostweave.service") {
@@ -39,15 +40,15 @@ func Leave() error {
 	}
 	_, e := system.Run("nft", "destroy", "table", "inet", "hostweave")
 	err = errors.Join(err, e)
-	if bak := network.BirdLink + ".przed-hostweave"; system.Exists(bak) {
+	if bak := network.BirdLink + ".before-hostweave"; system.Exists(bak) {
 		err = errors.Join(err, os.Rename(bak, network.BirdLink))
 		_, _ = system.Run("birdc", "configure")
 	}
 	err = errors.Join(err, os.RemoveAll(system.StateDir))
-	if _, e := system.Run("sync"); errors.Join(err, e) != nil { // klucze nie mogą wrócić po utracie zasilania
+	if _, e := system.Run("sync"); errors.Join(err, e) != nil { // the keys must not come back after a power loss
 		return errors.Join(err, e)
 	}
-	fmt.Println("Ten host nie należy już do sieci. Jeśli jest nadal na liście, wykonaj na innym: hostweave remove NAZWA")
+	fmt.Println(i18n.T("This host is no longer in the network. If it is still listed, run on another host: hostweave remove NAME"))
 	return nil
 }
 
@@ -58,16 +59,16 @@ func Upgrade() error {
 	if err := installServices(); err != nil {
 		return err
 	}
-	fmt.Println("Zaktualizowano.")
+	fmt.Println(i18n.T("Upgraded."))
 	return nil
 }
 
 func prepare(name string) error {
 	if _, err := os.Stat(system.StateDir + "/local.json"); err == nil {
-		return errors.New("ten host już należy do sieci; przerwaną instalację dokończy ./hostweave upgrade")
+		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
 	}
 	if !mesh.NameRE.MatchString(name) {
-		return errors.New("nazwa może zawierać litery bez polskich znaków, cyfry, kropkę i myślnik")
+		return errors.New("name may contain letters a-z, digits, dots and hyphens")
 	}
 	return preflight()
 }
@@ -78,7 +79,7 @@ func Init(name, endpoint string) error {
 		return err
 	}
 	if ep == "" {
-		return errors.New("pierwszy host musi mieć publiczny adres (--endpoint)")
+		return errors.New("the first host needs a public address (--endpoint)")
 	}
 	if err := prepare(name); err != nil {
 		return err
@@ -97,7 +98,7 @@ func Init(name, endpoint string) error {
 }
 
 func finish(l network.Local, st mesh.State) error {
-	for _, f := range []string{"acls.json", "web.json"} { // pozostałości po poprzedniej sieci
+	for _, f := range []string{"acls.json", "web.json"} { // leftovers of a previous network
 		_ = os.Remove(filepath.Join(system.StateDir, f))
 	}
 	if err := system.WriteJSON("state.json", st); err != nil {
@@ -108,14 +109,14 @@ func finish(l network.Local, st mesh.State) error {
 	}
 	_ = os.Remove(filepath.Join(system.StateDir, "join.json"))
 	if err := installServices(); err != nil {
-		return fmt.Errorf("host należy już do sieci, ale usługi nie ruszyły: %w\nUsuń przyczynę i wykonaj: systemctl restart hostweave-net bird hostweave", err)
+		return fmt.Errorf("the host is in the network, but the services did not start: %w\nFix the cause and run: systemctl restart hostweave-net bird hostweave", err)
 	}
-	fmt.Printf("Gotowe. Ten host to %s (%s).\n", st.Hosts[l.ID].Name, mesh.HostIP(l.ID))
+	fmt.Println(i18n.T("Done. This host is %s (%s).", st.Hosts[l.ID].Name, mesh.HostIP(l.ID)))
 	return nil
 }
 
-// joinKey zapamiętuje klucz do końca dołączania. Gdy zapraszający już nas przyjął, a odpowiedź zginęła,
-// ponowienie z tym samym tokenem dokończy sprawę. Inny token to inny host, więc dostaje nowy klucz.
+// joinKey keeps the key until joining ends. If the inviter accepted us but the reply was lost,
+// a retry with the same token completes it. Another token means another host, so it gets a new key.
 func joinKey(t mesh.Token) (priv, pub string, err error) {
 	var last struct{ Token, Private, Public string }
 	if system.ReadJSON("join.json", &last) == nil && last.Token == t.Key {
@@ -137,7 +138,7 @@ func Join(token, name, endpoint string) (err error) {
 	if err != nil {
 		return err
 	}
-	if system.Exists(filepath.Join(system.StateDir, "join.json")) { // poprzednią próbę przerwano w trakcie rozmowy
+	if system.Exists(filepath.Join(system.StateDir, "join.json")) { // the previous attempt was interrupted while talking to the inviter
 		if out, _ := system.Run("ip", "-4", "-o", "addr", "show", "dev", "wg0"); strings.Contains(out, " 169.254.0.") {
 			_, _ = system.Run("ip", "link", "del", "wg0")
 		}
@@ -149,13 +150,13 @@ func Join(token, name, endpoint string) (err error) {
 	if err != nil {
 		return err
 	}
-	// Rozmowa o dołączeniu idzie już przez WireGuard, na jednorazowym kluczu z tokenu.
+	// Joining already goes through WireGuard, with the one-time key from the token.
 	defer func() {
 		if err != nil {
 			_, _ = system.Run("ip", "link", "del", "wg0")
 		}
 	}()
-	if err = network.EnsureWG(t.ID, t.Key); err != nil { // tworzy wg0
+	if err = network.EnsureWG(t.ID, t.Key); err != nil { // creates wg0
 		return err
 	}
 	if err = network.EnsurePeer(t.Inviter, t.InviterKey, t.Endpoint, network.Peer{}); err != nil {
@@ -163,7 +164,7 @@ func Join(token, name, endpoint string) (err error) {
 	}
 	var r api.JoinResp
 	for i := range 8 {
-		// Gdy zapraszający nas przyjął, ale odpowiedź zginęła, zna już tylko docelowy klucz.
+		// If the inviter accepted us but the reply was lost, it only knows the final key.
 		if i > 0 {
 			if err = network.EnsureWG(t.ID, []string{t.Key, priv}[i%2]); err != nil {
 				return err
@@ -173,12 +174,12 @@ func Join(token, name, endpoint string) (err error) {
 			break
 		}
 		if !strings.Contains(err.Error(), "http") {
-			return err // odpowiedź odmowna, ponawianie nic nie da
+			return err // refused, retrying will not help
 		}
 		time.Sleep(time.Second)
 	}
 	if err != nil {
-		return fmt.Errorf("host zapraszający %s nie odpowiada albo zaproszenie wygasło lub zostało już użyte: %w", t.Endpoint, err)
+		return fmt.Errorf("inviting host %s is not responding, or the invite has expired or was already used: %w", t.Endpoint, err)
 	}
 	st := mesh.NewState()
 	st.Merge(r.Snap.State)

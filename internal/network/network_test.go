@@ -24,8 +24,8 @@ func TestFirewallRules(t *testing.T) {
 	st.Settings.DNS = []string{"100.80.0.53"}
 	for ip, c := range map[string]mesh.Client{
 		"100.96.0.5":  {Name: "laptop", User: "anna"},
-		"100.96.0.6":  {Name: "telefon", User: "anna"},
-		"100.96.0.7":  {Name: "stary", User: "anna", Disabled: true},
+		"100.96.0.6":  {Name: "phone", User: "anna"},
+		"100.96.0.7":  {Name: "old", User: "anna", Disabled: true},
 		"100.112.0.5": {Name: "laptop", User: "jan"},
 	} {
 		c.IP = ip
@@ -43,7 +43,7 @@ func TestFirewallRules(t *testing.T) {
 		t.Error(clients)
 	}
 	if strings.Contains(clients, "100.96.0.7") || strings.Contains(clients, "100.112.0.5") || !strings.HasSuffix(strings.TrimSpace(clients), "drop\n  }") {
-		t.Error("dostęp bez uprawnień:\n", clients)
+		t.Error("access without permission:\n", clients)
 	}
 	input := s[strings.Index(s, "chain input"):strings.Index(s, "chain forward")]
 	order := []string{"tcp dport { 179", `iifname "wgc0" ip daddr != 100.64.0.0/13 drop`, `iifname "wgc0" jump clients`, `iifname "eth0" tcp dport 443 accept`, `iifname "eth0" drop`}
@@ -51,23 +51,23 @@ func TestFirewallRules(t *testing.T) {
 	for _, want := range order {
 		i := strings.Index(input, want)
 		if i <= last {
-			t.Errorf("%q w złym miejscu:\n%s", want, input)
+			t.Errorf("%q in the wrong place:\n%s", want, input)
 		}
 		last = i
 	}
 	forward := s[strings.Index(s, "chain forward"):]
 	if strings.Index(forward, `iifname "wgc0" jump clients`) > strings.Index(forward, "ct state established") {
-		t.Error("stare połączenia omijają grupy")
+		t.Error("old connections bypass groups")
 	}
 	if strings.Contains(s, "2001:db8") {
-		t.Error("reguła cudzego hosta")
+		t.Error("a rule of another host")
 	}
 	off := firewallRules(2, st, p, `"eth0"`, false)
 	if strings.Contains(off, `iifname "eth0" drop`) || !strings.Contains(off, `iifname "eth0" ip6 saddr 2001:db8::/32 udp dport 53 accept`) {
-		t.Error("host bez zapory:\n", off)
+		t.Error("host without a firewall:\n", off)
 	}
 	if !strings.Contains(off, `iifname "eth0" ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop`) {
-		t.Error("adresy wewnętrzne dostępne wprost z segmentu WAN")
+		t.Error("internal addresses reachable directly from the WAN segment")
 	}
 }
 
@@ -78,12 +78,12 @@ func TestLockedForward(t *testing.T) {
 		`iifname { "eth0", "eth1" } drop`,
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("brak %q w:\n%s", want, s)
+			t.Errorf("no %q in:\n%s", want, s)
 		}
 	}
 }
 
-// O dostępie klientów VPN do panelu decydują grupy, a od strony internetu nie otwiera go żadna reguła.
+// Groups decide which VPN clients reach the panel, and no rule opens it to the internet.
 func TestPanelFirewall(t *testing.T) {
 	st := mesh.NewState()
 	st.Clients["100.96.0.5"] = mesh.Client{IP: "100.96.0.5", Name: "laptop", User: "anna"}
@@ -100,9 +100,9 @@ func TestPanelFirewall(t *testing.T) {
 	}
 	raw, input, _ := strings.Cut(rest, "chain input")
 	if !strings.Contains(raw, `iifname "eth0" ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop`) {
-		t.Error("panel dostępny od strony internetu:\n", raw)
+		t.Error("panel reachable from the internet:\n", raw)
 	}
 	if strings.Index(input, `iifname "wgc0" jump clients`) > strings.Index(input, "7443") {
-		t.Error("reguła zapory omija grupy:\n", input)
+		t.Error("a firewall rule bypasses groups:\n", input)
 	}
 }

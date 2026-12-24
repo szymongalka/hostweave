@@ -26,8 +26,8 @@ func TestPanelConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	pem := filepath.Join(system.StateDir, "web.pem")
-	secret := filepath.Join(t.TempDir(), "sekret")
-	if err := os.WriteFile(secret, []byte("tajne\n"), 0o600); err != nil {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("hidden\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	good := panel.OIDC{Issuer: "https://sso.example.com", ClientID: "hostweave", User: "123", URL: "https://Panel.example.com:443/"}
@@ -44,7 +44,7 @@ func TestPanelConfig(t *testing.T) {
 		{"oidc", panel.OIDC{Issuer: good.Issuer, ClientID: "hostweave", URL: good.URL}, false},
 		{"oidc", panel.OIDC{Issuer: good.Issuer, ClientID: "hostweave", User: "123", URL: "https://panel.example.com/a"}, false},
 		{"on", panel.OIDC{}, true},
-		{"on teraz", panel.OIDC{}, false},
+		{"on now", panel.OIDC{}, false},
 	}
 	for _, s := range steps {
 		if err := cmdWeb(strings.Fields(s.args), s.oidc, secret); (err == nil) != s.ok {
@@ -52,7 +52,7 @@ func TestPanelConfig(t *testing.T) {
 		}
 	}
 	c, err := panel.LoadConfig()
-	if err != nil || !c.On || len(c.Certs) != 1 || c.Certs[0].Fingerprint != panel.Fingerprint(cert.Leaf) || c.OIDC.Secret != "tajne" || c.OIDC.URL != "https://panel.example.com" {
+	if err != nil || !c.On || len(c.Certs) != 1 || c.Certs[0].Fingerprint != panel.Fingerprint(cert.Leaf) || c.OIDC.Secret != "hidden" || c.OIDC.URL != "https://panel.example.com" {
 		t.Fatal(c, err)
 	}
 	for _, f := range []string{"web.json", "web.pem"} {
@@ -61,7 +61,7 @@ func TestPanelConfig(t *testing.T) {
 		}
 	}
 	if again, _ := panel.ServerCert(mesh.HostIP(1)); panel.Fingerprint(again.Leaf) != panel.Fingerprint(cert.Leaf) {
-		t.Error("certyfikat zmienił się bez powodu")
+		t.Error("the certificate changed for no reason")
 	}
 	for _, args := range []string{"cert remove " + c.Certs[0].Fingerprint, "oidc off", "off"} {
 		if err := cmdWeb(strings.Fields(args), panel.OIDC{}, ""); err != nil {

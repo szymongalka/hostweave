@@ -24,7 +24,7 @@ func TestOlderReservationWins(t *testing.T) {
 	old := Lease{IP: "100.80.0.5", Key: "a", Created: 1, Updated: 1}
 	young := Lease{IP: "100.80.0.5", Key: "b", Created: 2, Updated: 99}
 	if mergeLease(young, old).Key != "a" {
-		t.Fatal("nowsza instancja odebrała adres starszej")
+		t.Fatal("a newer instance took the address of an older one")
 	}
 }
 
@@ -37,7 +37,7 @@ func TestAlloc(t *testing.T) {
 			t.Fatal(ip, err)
 		}
 		if l, ok := s.Leases[ip]; ok {
-			t.Fatal("powtórzony adres", l)
+			t.Fatal("duplicate address", l)
 		}
 		s.Leases[ip] = Lease{IP: ip, Key: key}
 	}
@@ -46,7 +46,7 @@ func TestAlloc(t *testing.T) {
 	}
 	for _, ip := range []string{"100.72.0.1", "100.96.0.1", "100.64.0.1", "172.16.0.1", "8.8.8.8", "x"} {
 		if PoolOf(ip) != "" {
-			t.Fatal(ip, "nie powinien być w puli")
+			t.Fatal(ip, "should not be in the pool")
 		}
 	}
 }
@@ -57,8 +57,8 @@ func TestToken(t *testing.T) {
 	if out, err := DecodeToken(EncodeToken(in)); err != nil || out != in {
 		t.Fatal(out, err)
 	}
-	if _, err := DecodeToken("hostweave1.zepsuty"); err == nil {
-		t.Fatal("przyjęto zepsuty token")
+	if _, err := DecodeToken("hostweave1.broken"); err == nil {
+		t.Fatal("accepted a broken token")
 	}
 }
 
@@ -66,11 +66,11 @@ func TestRemovedHostStaysRemoved(t *testing.T) {
 	live := Host{ID: 2, PubKey: testKey, Endpoint: "203.0.113.9:51820", Updated: 90}
 	gone := Host{ID: 2, PubKey: testKey, Deleted: true, Updated: 50}
 	if !mergeHost(live, gone).Deleted || !mergeHost(gone, live).Deleted {
-		t.Fatal("usunięty host wrócił")
+		t.Fatal("a removed host came back")
 	}
 }
 
-// Nowa instancja przejmuje adres usuniętej; host, który przespał usunięcie, nie może tego odwrócić.
+// A new instance takes over the address of a deleted one; a host that missed the deletion cannot undo this.
 func TestLeaseReuseAnyOrder(t *testing.T) {
 	old := Lease{IP: "100.80.0.5", Key: "a", Created: 10, Updated: 10}
 	gone := old

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package tui to interfejs tekstowy.
+// Package tui is the text interface.
 package tui
 
 import (
@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
 
@@ -37,7 +38,7 @@ type (
 	}
 )
 
-// question to okno potwierdzenia; run wykonuje się po naciśnięciu t.
+// question is a confirmation dialog; yes starts with the key that runs it.
 type question struct {
 	title, body, yes string
 	run              tea.Cmd
@@ -51,12 +52,12 @@ type model struct {
 	cur     [tabCount]int
 	w, h    int
 	mode    string // "", "move", "ask", "token", "client", "rule", "group", "groups", "profile"
-	busy    bool   // czekamy na odpowiedź agenta
+	busy    bool   // waiting for the agent
 	pick    int
-	hosts   []mesh.Host // hosty do wyboru w otwartym oknie; stałe, żeby odświeżenie nie zmieniło celu
+	hosts   []mesh.Host // hosts offered in the open dialog; fixed, so that a refresh cannot change the target
 	subject mesh.Row
-	user    string   // użytkownik, którego grupy są edytowane
-	groups  []string // grupy do wyboru, stałe jak hosts
+	user    string   // user whose groups are being edited
+	groups  []string // groups offered, fixed like hosts
 	marked  []string
 	ask     question
 	form    form
@@ -79,12 +80,12 @@ func do(text, path string, in any) tea.Cmd {
 	}
 }
 
-// propose wysyła zmianę polityki, która cofnie się sama, jeśli nikt jej nie zatwierdzi.
+// propose sends a policy change that reverts itself unless someone confirms it.
 func propose(what string, q mesh.Change) tea.Cmd {
-	return do("Czeka na zatwierdzenie: "+what, "/policy", q)
+	return do(i18n.T("Waiting for confirmation: %s", what), "/policy", q)
 }
 
-// trialEnd mówi, jak zakończyła się próba między dwoma odświeżeniami.
+// trialEnd says how a trial ended between two refreshes.
 func trialEnd(old, now mesh.View) (text string, expired bool) {
 	was := old.State.Access
 	if was.Prev == nil {
@@ -92,14 +93,14 @@ func trialEnd(old, now mesh.View) (text string, expired bool) {
 	}
 	_, ver := now.State.Access.At(time.Now())
 	switch {
-	case ver == was.Updated+1: // taki numer nadaje tylko samoczynne cofnięcie
-		return "Zmiana dostępu nie została zatwierdzona na czas. Przywrócono poprzednią konfigurację.", true
+	case ver == was.Updated+1: // only an automatic revert gives this number
+		return i18n.T("The access change was not confirmed in time. Previous configuration restored."), true
 	case now.State.Access.Prev != nil:
 		return "", false
 	case now.State.Access.Cur.Equal(was.Cur):
-		return "Zmiana dostępu została zatwierdzona.", false
+		return i18n.T("The access change was confirmed."), false
 	}
-	return "Zmiana dostępu została cofnięta. Przywrócono poprzednią konfigurację.", false
+	return i18n.T("The access change was reverted. Previous configuration restored."), false
 }
 
 func issue(text string, r api.ClientReq, hosts []mesh.Host) tea.Cmd {
@@ -125,10 +126,10 @@ func (m model) ids(tab int) []string {
 		}
 	case tabAccess:
 		for _, u := range m.v.UserNames() {
-			out = append(out, "użytkownik "+u)
+			out = append(out, "user "+u)
 		}
 		for _, g := range m.v.Policy().GroupNames() {
-			out = append(out, "grupa "+g)
+			out = append(out, "group "+g)
 		}
 	default:
 		for _, h := range m.v.State.Active() {
@@ -136,7 +137,7 @@ func (m model) ids(tab int) []string {
 		}
 		if tab == tabFirewall {
 			for _, r := range m.v.Policy().RuleList() {
-				out = append(out, "reguła "+r.ID)
+				out = append(out, "rule "+r.ID)
 			}
 		}
 	}
@@ -194,7 +195,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, nil
 		}
-		// Kursor zostaje na tym samym elemencie, nawet gdy lista się przesunie.
+		// The cursor stays on the same item even when the list shifts.
 		old := m
 		m.v, m.loaded = msg.v, true
 		if text, expired := trialEnd(old.v, m.v); text != "" {
@@ -212,14 +213,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doneMsg:
 		m.busy = false
 		if msg.err != nil && m.form.fields != nil {
-			m.form.err = msg.err.Error()
+			m.form.err = i18n.Text(msg.err.Error())
 			return m, fetch
 		}
 		m.closeDialog()
 		m.note, m.noteBad = msg.text, msg.err != nil
 		switch {
 		case msg.err != nil:
-			m.note = msg.err.Error()
+			m.note = i18n.Text(msg.err.Error())
 		case msg.token != "":
 			m.token, m.mode = msg.token, "token"
 		case msg.profile.key != "":
@@ -282,14 +283,14 @@ func (m model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cur[m.tab] = max(0, min(len(m.ids(m.tab))-1, m.cur[m.tab]+1))
 	case "p", "z":
 		if m.v.TrialLeft() == 0 {
-			m.warn("Żadna zmiana nie czeka na zatwierdzenie.")
+			m.warn(i18n.T("No change is waiting for confirmation."))
 			return m, nil
 		}
 		if k == "p" {
-			return m.send(do("Zmiana dostępu została zatwierdzona.", "/policy", mesh.Change{Action: "confirm"}))
+			return m.send(do(i18n.T("The access change was confirmed."), "/policy", mesh.Change{Action: "confirm"}))
 		}
-		m.confirm("Cofnąć zmianę dostępu?", "Wszystkie hosty od razu wrócą do ostatniej zatwierdzonej konfiguracji.", "cofnij",
-			do("Zmiana dostępu została cofnięta. Przywrócono poprzednią konfigurację.", "/policy", mesh.Change{Action: "revert"}))
+		m.confirm(i18n.T("Revert the access change?"), i18n.T("All hosts will return at once to the last confirmed configuration."), i18n.T("y revert"),
+			do(i18n.T("The access change was reverted. Previous configuration restored."), "/policy", mesh.Change{Action: "revert"}))
 	default:
 		switch m.tab {
 		case tabInstances:
@@ -314,7 +315,7 @@ func (m model) dialogKey(k string) (tea.Model, tea.Cmd) {
 	}
 	switch m.mode {
 	case "ask":
-		if k == "t" {
+		if k == "y" || strings.HasPrefix(m.ask.yes, k+" ") {
 			return m.send(m.ask.run)
 		}
 	case "move":
@@ -325,7 +326,7 @@ func (m model) dialogKey(k string) (tea.Model, tea.Cmd) {
 			m.pick = min(len(m.hosts)-1, m.pick+1)
 		case "enter":
 			r := m.subject
-			return m.send(do("Rozpoczęto przenoszenie "+r.Label(), "/move", api.MoveReq{Name: r.In.Name, Project: r.In.Project, From: r.Host, To: m.hosts[m.pick].ID}))
+			return m.send(do(i18n.T("Started moving %s", r.Label()), "/move", api.MoveReq{Name: r.In.Name, Project: r.In.Project, From: r.Host, To: m.hosts[m.pick].ID}))
 		}
 	case "groups":
 		switch k {
@@ -341,7 +342,7 @@ func (m model) dialogKey(k string) (tea.Model, tea.Cmd) {
 				m.marked = append(slices.Clone(m.marked), g)
 			}
 		case "enter":
-			return m.send(propose("grupy użytkownika "+m.user, mesh.Change{Action: "user", Name: m.user, List: m.marked}))
+			return m.send(propose(i18n.T("groups of user %s", m.user), mesh.Change{Action: "user", Name: m.user, List: m.marked}))
 		}
 	}
 	return m, nil
@@ -351,7 +352,7 @@ func (m model) invite() (tea.Model, tea.Cmd) {
 	return m.send(func() tea.Msg {
 		var r api.InviteResp
 		err := api.Local("POST", "/invite", nil, &r)
-		return doneMsg{text: "Utworzono zaproszenie", token: r.Token, err: err}
+		return doneMsg{text: i18n.T("Invite created"), token: r.Token, err: err}
 	})
 }
 
@@ -365,7 +366,7 @@ func (m model) instanceKey(k string) (tea.Model, tea.Cmd) {
 		m.subject, m.pick = rows[m.cur[m.tab]], 0
 		m.hosts = slices.DeleteFunc(m.v.State.Active(), func(h mesh.Host) bool { return h.ID == m.subject.Host })
 		if len(m.hosts) == 0 {
-			m.warn("Nie ma innego hosta, na który można przenieść instancję.")
+			m.warn(i18n.T("There is no other host to move the instance to."))
 			return m, nil
 		}
 		m.mode = "move"
@@ -383,11 +384,11 @@ func (m model) hostKey(k string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if h.ID == m.v.Self {
-			m.warn("Tego hosta można usunąć tylko z innego hosta sieci.")
+			m.warn(i18n.T("This host can only be removed from another host of the network."))
 			return m, nil
 		}
-		m.confirm("Usunąć host "+h.Name+" z sieci?", "Jego instancje stracą łączność z resztą, a ich adresy zostaną zwolnione.", "usuń",
-			do("Usunięto host "+h.Name, "/remove", h.ID))
+		m.confirm(i18n.T("Remove host %s from the network?", h.Name), i18n.T("Its instances will lose contact with the rest and their addresses will be released."), i18n.T("y remove"),
+			do(i18n.T("Removed host %s", h.Name), "/remove", h.ID))
 	case "t":
 		return m.invite()
 	}
@@ -397,7 +398,7 @@ func (m model) hostKey(k string) (tea.Model, tea.Cmd) {
 func (m model) clientKey(k string) (tea.Model, tea.Cmd) {
 	hosts := m.v.State.PublicHosts()
 	if (k == "a" || k == "r") && len(hosts) == 0 {
-		m.warn("Brak hosta publicznego, z którym klient mógłby się połączyć.")
+		m.warn(i18n.T("There is no public host for the client to connect to."))
 		return m, nil
 	}
 	if k == "a" {
@@ -411,15 +412,15 @@ func (m model) clientKey(k string) (tea.Model, tea.Cmd) {
 	switch k {
 	case "w":
 		if c.Disabled {
-			return m.send(do("Włączono klienta "+c.Label(), "/client", api.ClientReq{Action: "enable", IP: c.IP}))
+			return m.send(do(i18n.T("Enabled client %s", c.Label()), "/client", api.ClientReq{Action: "enable", IP: c.IP}))
 		}
-		return m.send(do("Wyłączono klienta "+c.Label(), "/client", api.ClientReq{Action: "disable", IP: c.IP}))
+		return m.send(do(i18n.T("Disabled client %s", c.Label()), "/client", api.ClientReq{Action: "disable", IP: c.IP}))
 	case "r":
-		m.confirm("Wydać nowy klucz klientowi "+c.Label()+"?", "Dotychczasowe profile tego urządzenia od razu przestaną działać.", "wydaj",
-			issue("Wydano nowy klucz klientowi "+c.Label(), api.ClientReq{Action: "rekey", IP: c.IP}, hosts))
+		m.confirm(i18n.T("Replace the key of client %s?", c.Label()), i18n.T("The current profiles of this device will stop working at once."), i18n.T("y replace"),
+			issue(i18n.T("Replaced the key of client %s", c.Label()), api.ClientReq{Action: "rekey", IP: c.IP}, hosts))
 	case "x":
-		m.confirm("Usunąć klienta "+c.Label()+"?", "Urządzenie straci dostęp do sieci, a adres "+c.IP+" pozostanie zablokowany.", "usuń",
-			do("Usunięto klienta "+c.Label(), "/client", api.ClientReq{Action: "remove", IP: c.IP}))
+		m.confirm(i18n.T("Remove client %s?", c.Label()), i18n.T("The device will lose access to the network and address %s will stay blocked.", c.IP), i18n.T("y remove"),
+			do(i18n.T("Removed client %s", c.Label()), "/client", api.ClientReq{Action: "remove", IP: c.IP}))
 	}
 	return m, nil
 }
@@ -430,7 +431,7 @@ func (m model) accessKey(k string) (tea.Model, tea.Cmd) {
 	case "g":
 		u, ok := m.selectedUser()
 		if !ok {
-			m.warn("Wybierz użytkownika z listy u góry.")
+			m.warn(i18n.T("Select a user from the list at the top."))
 			return m, nil
 		}
 		m.mode, m.pick, m.user = "groups", 0, u
@@ -441,16 +442,16 @@ func (m model) accessKey(k string) (tea.Model, tea.Cmd) {
 		g, ok := m.selectedGroup()
 		switch {
 		case !ok:
-			m.warn("Wybierz grupę z listy na dole.")
+			m.warn(i18n.T("Select a group from the list at the bottom."))
 		case g == mesh.AdminGroup:
-			m.warn("Grupa " + mesh.AdminGroup + " jest wbudowana i zawsze obejmuje całą sieć.")
+			m.warn(i18n.T("Group %s is built in and always covers the whole network.", mesh.AdminGroup))
 		case k == "e":
 			m.mode, m.form = "group", groupForm(g, p.Groups[g])
 		case len(p.Members(g)) > 0:
-			m.warn("Najpierw odbierz grupę " + g + " użytkownikom: " + strings.Join(p.Members(g), ", "))
+			m.warn(i18n.T("First take group %s away from these users: %s", g, strings.Join(p.Members(g), ", ")))
 		default:
-			m.confirm("Usunąć grupę "+g+"?", "Żaden użytkownik jej nie ma, więc nikt nie straci dostępu.", "usuń",
-				propose("usunięcie grupy "+g, mesh.Change{Action: "group-remove", Name: g}))
+			m.confirm(i18n.T("Remove group %s?", g), i18n.T("No user has it, so nobody will lose access."), i18n.T("y remove"),
+				propose(i18n.T("removing group %s", g), mesh.Change{Action: "group-remove", Name: g}))
 		}
 	}
 	return m, nil
@@ -463,33 +464,33 @@ func (m model) firewallKey(k string) (tea.Model, tea.Cmd) {
 		if !onHost {
 			h = m.v.State.Hosts[m.v.Self]
 		}
-		m.hosts = append([]mesh.Host{{Name: "wszystkie"}}, m.v.State.Active()...)
+		m.hosts = append([]mesh.Host{{Name: i18n.T("all")}}, m.v.State.Active()...)
 		m.mode, m.form = "rule", ruleForm(m.hosts, h.ID)
 	case "x":
 		r, ok := m.selectedRule()
 		if !ok {
-			m.warn("Wybierz regułę z listy portów.")
+			m.warn(i18n.T("Select a rule from the list of ports."))
 			return m, nil
 		}
 		port := r.Ports + "/" + r.Proto
-		m.confirm("Zamknąć port "+port+"?", "Host: "+m.v.RuleHost(r)+", dostęp z: "+r.From+".", "zamknij",
-			propose("zamknięcie portu "+port, mesh.Change{Action: "close", Rule: mesh.Rule{ID: r.ID}}))
+		m.confirm(i18n.T("Close port %s?", port), i18n.T("Host: %s, access from: %s.", m.ruleHost(r), r.From), i18n.T("y close"),
+			propose(i18n.T("closing port %s", port), mesh.Change{Action: "close", Rule: mesh.Rule{ID: r.ID}}))
 	case "b":
 		if !onHost {
-			m.warn("Wybierz host z listy u góry.")
+			m.warn(i18n.T("Select a host from the list at the top."))
 			return m, nil
 		}
 		if m.v.Stale(h.ID) {
-			m.warn("Host " + h.Name + " nie odpowiada, więc zmiany nie da się sprawdzić.")
+			m.warn(i18n.T("Host %s is not responding, so the change cannot be checked.", h.Name))
 			return m, nil
 		}
 		if m.v.Policy().IsLocked(h.ID) {
-			m.confirm("Wyłączyć zaporę na "+h.Name+"?", "Usługi hosta staną się dostępne z internetu niezależnie od reguł.", "wyłącz",
-				propose("wyłączenie zapory na "+h.Name, mesh.Change{Action: "unlock", Host: h.ID}))
+			m.confirm(i18n.T("Turn off the firewall on %s?", h.Name), i18n.T("Services of the host will be reachable from the internet regardless of the rules."), i18n.T("y turn off"),
+				propose(i18n.T("turning off the firewall on %s", h.Name), mesh.Change{Action: "unlock", Host: h.ID}))
 			return m, nil
 		}
-		m.confirm("Włączyć zaporę na "+h.Name+"?", "Z internetu dostępne będą tylko WireGuard i porty z reguł. SSH i webui będą działać przez VPN.\nBez zatwierdzenia w ciągu 2 minut zmiana sama się cofnie.", "włącz",
-			propose("włączenie zapory na "+h.Name, mesh.Change{Action: "lock", Host: h.ID}))
+		m.confirm(i18n.T("Turn on the firewall on %s?", h.Name), i18n.T("Only WireGuard and the ports in the rules will be reachable from the internet. SSH and webui will work over the VPN.\nUnless confirmed within 2 minutes, the change reverts itself."), i18n.T("y turn on"),
+			propose(i18n.T("turning on the firewall on %s", h.Name), mesh.Change{Action: "lock", Host: h.ID}))
 	}
 	return m, nil
 }

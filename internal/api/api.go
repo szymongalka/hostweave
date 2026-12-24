@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package api łączy agenta z poleceniami, panelem i agentami innych hostów.
+// Package api connects the agent with the commands, the panel and the agents of other hosts.
 package api
 
 import (
@@ -76,25 +76,25 @@ func Reply(w http.ResponseWriter, v any, err error) {
 }
 
 func Decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
-	const limit = 64 << 20 // także po rozpakowaniu
+	const limit = 64 << 20 // also after unpacking
 	var v T
 	body := http.MaxBytesReader(w, r.Body, limit)
 	if r.Header.Get("Content-Encoding") == "gzip" {
 		z, err := gzip.NewReader(body)
 		if err != nil {
-			http.Error(w, "nieprawidłowe dane", http.StatusBadRequest)
+			http.Error(w, "invalid data", http.StatusBadRequest)
 			return v, false
 		}
 		body = http.MaxBytesReader(w, z, limit)
 	}
 	if err := json.NewDecoder(body).Decode(&v); err != nil {
-		http.Error(w, "nieprawidłowe dane", http.StatusBadRequest)
+		http.Error(w, "invalid data", http.StatusBadRequest)
 		return v, false
 	}
 	return v, true
 }
 
-// Handle obsługuje żądanie funkcją, której wystarcza jego treść.
+// Handle serves a request with a function that only needs its body.
 func Handle[Q, R any](f func(Q) (R, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if q, ok := Decode[Q](w, r); ok {
@@ -108,7 +108,7 @@ func NewServer(h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute}
 }
 
-// Local rozmawia z agentem na tym samym hoście.
+// Local talks to the agent on the same host.
 func Local(method, path string, in, out any) error {
 	c := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", SocketPath)
@@ -117,7 +117,7 @@ func Local(method, path string, in, out any) error {
 	req, _ := http.NewRequest(method, "http://hostweave"+path, bytes.NewReader(b))
 	resp, err := c.Do(req)
 	if err != nil {
-		return fmt.Errorf("agent nie odpowiada (systemctl status hostweave): %w", err)
+		return fmt.Errorf("agent is not responding (systemctl status hostweave): %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -133,7 +133,7 @@ type ClientReq struct {
 	Keepalive                      int
 }
 
-// IssueClient tworzy klucz lokalnie; do agenta trafia tylko część publiczna.
+// IssueClient creates the key locally; only the public part reaches the agent.
 func IssueClient(r ClientReq) (mesh.Client, string, error) {
 	var c mesh.Client
 	priv, pub, err := network.GenKey()

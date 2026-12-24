@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 @import "vanilla-framework/scss/vanilla";
 
-// Te części pobierają czcionki i obrazy z assets.ubuntu.com.
+// These parts download fonts and images from assets.ubuntu.com.
 @mixin vf-b-typography-fontfaces {}
 @mixin vf-p-suru {}
 
@@ -43,7 +43,7 @@ body { overflow: hidden; }
 
 .mono { font-family: unquote($font-monospace); }
 
-// Nawigacja
+// Navigation
 .l-navigation {
   background: $colors--dark-theme--background-default !important;
   color: $color-mid-light !important;
@@ -73,7 +73,7 @@ body { overflow: hidden; }
 .p-side-navigation__link { cursor: pointer; }
 button.p-side-navigation__link { background: none; border: 0; justify-content: flex-start; margin: 0; text-align: left; width: 100%; }
 
-// Strony
+// Pages
 .l-main .row { max-width: none; }
 
 .page-header {
@@ -157,7 +157,7 @@ table {
 .setting { border-bottom: $line; padding: $spv--large 0; }
 .setting:last-child { border: 0; }
 
-// Logowanie
+// Login
 .login {
   align-items: center;
   background: $colors--theme--background-default;
@@ -171,7 +171,7 @@ table {
   button, a { display: block; width: 100%; }
 }
 
-// Pozycje, które się nie mieszczą, przechodzą w całości do niewidocznego wiersza.
+// Items that do not fit wrap as a whole to a hidden line.
 .status-bar {
   align-content: flex-start;
   background: $colors--theme--background-default;

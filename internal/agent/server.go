@@ -28,7 +28,7 @@ func remoteID(r *http.Request) int {
 	return 0
 }
 
-// peer wpuszcza tylko agentów: adres źródłowy gwarantuje klucz WireGuard, dodatkowo sprawdzamy sekret.
+// peer lets in agents only: the WireGuard key proves the source address, and the secret is checked as well.
 func (a *Agent) peer(h func(int, http.ResponseWriter, *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := remoteID(r)
@@ -36,7 +36,7 @@ func (a *Agent) peer(h func(int, http.ResponseWriter, *http.Request)) http.Handl
 		p, ok := a.state.Hosts[id]
 		a.mu.Unlock()
 		if !ok || p.Deleted || p.Pending || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(a.Local.Secret)) != 1 {
-			http.Error(w, "brak dostępu", http.StatusForbidden)
+			http.Error(w, "access denied", http.StatusForbidden)
 			return
 		}
 		h(id, w, r)
@@ -55,14 +55,14 @@ func (a *Agent) serve() error {
 		if s, ok := api.Decode[mesh.Snapshot](w, r); ok {
 			a.absorb(s)
 			b, _ := json.Marshal(a.snapshot())
-			w.Header().Set("Content-Encoding", "gzip") // klient HTTP w Go rozpakowuje sam
+			w.Header().Set("Content-Encoding", "gzip") // the Go HTTP client unpacks it by itself
 			_, _ = w.Write(api.Pack(b))
 		}
 	}))
 	peers.HandleFunc("POST /move", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) {
 		if q, ok := api.Decode[api.MoveReq](w, r); ok {
 			if q.From != a.Local.ID {
-				api.Reply(w, nil, errors.New("instancji nie ma na tym hoście"))
+				api.Reply(w, nil, errors.New("the instance is not on this host"))
 				return
 			}
 			j, err := a.move(q)
@@ -91,7 +91,7 @@ func (a *Agent) serve() error {
 	})
 	loc.HandleFunc("POST /invite", func(w http.ResponseWriter, _ *http.Request) {
 		t, err := a.invite()
-		if err != nil { // ten host jest za NAT: prosimy pierwszy dostępny publiczny
+		if err != nil { // this host is behind NAT: ask the first available public one
 			s := a.snapshot()
 			for _, h := range s.State.Active() {
 				var v api.InviteResp
@@ -117,9 +117,9 @@ func (a *Agent) serve() error {
 		}
 		go func() { log.Fatal(api.NewServer(peers).Serve(tl)) }()
 	}
-	// Gniazdo na końcu: drugi agent odpada wyżej na zajętym porcie i nie zabierze go pierwszemu.
+	// The socket comes last: a second agent fails above on the busy port and cannot take it from the first.
 	_ = os.Remove(api.SocketPath)
-	old := syscall.Umask(0o177) // gniazdo od początku tylko dla roota
+	old := syscall.Umask(0o177) // root only from the start
 	ul, err := net.Listen("unix", api.SocketPath)
 	syscall.Umask(old)
 	if err != nil {

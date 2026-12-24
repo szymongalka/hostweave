@@ -12,16 +12,16 @@ import (
 	"strings"
 )
 
-// Rule otwiera port na hoście. Reguły wyłącznie otwierają, więc ich kolejność nie ma znaczenia.
+// Rule opens a port on a host. Rules only open ports, so their order does not matter.
 type Rule struct {
 	ID           string
-	Host         int    // 0 = wszystkie hosty
-	Proto, Ports string // "tcp" albo "udp"; "443" albo "8000-8100"
-	From         string // "internet" albo CIDR spoza sieci Hostweave
+	Host         int    // 0 = all hosts
+	Proto, Ports string // "tcp" or "udp"; "443" or "8000-8100"
+	From         string // "internet" or a CIDR outside the Hostweave network
 	Note         string
 }
 
-// Porty, na których polega sama sieć; nie da się ich otworzyć regułą.
+// Ports the network itself relies on; no rule can open them.
 var reservedPorts = map[string][]int{"tcp": {179, 1790, APIPort}, "udp": {3784, 3785, 4784}}
 
 func (r Rule) PortRange() (lo, hi int, err error) { return parsePorts(r.Ports) }
@@ -34,7 +34,7 @@ func parsePorts(s string) (lo, hi int, err error) {
 	lo, e1 := strconv.Atoi(a)
 	hi, e2 := strconv.Atoi(b)
 	if e1 != nil || e2 != nil || lo < 1 || hi > 65535 || lo > hi {
-		return 0, 0, fmt.Errorf("nieprawidłowy port %q; podaj np. 443 albo 8000-8100", s)
+		return 0, 0, fmt.Errorf("invalid port %q; use for example 443 or 8000-8100", s)
 	}
 	return lo, hi, nil
 }
@@ -48,36 +48,36 @@ func portText(lo, hi int) string {
 
 func ValidRule(r Rule) error {
 	if r.Host < 0 || r.Host > MaxHosts {
-		return errors.New("nieprawidłowy host")
+		return errors.New("invalid host")
 	}
 	if r.Proto != "tcp" && r.Proto != "udp" {
-		return errors.New("protokół musi być tcp albo udp")
+		return errors.New("protocol must be tcp or udp")
 	}
 	lo, hi, err := r.PortRange()
 	if err != nil {
 		return err
 	}
 	if r.Ports != portText(lo, hi) {
-		return fmt.Errorf("nieprawidłowy zapis portu %q", r.Ports)
+		return fmt.Errorf("port %q is not in canonical form", r.Ports)
 	}
 	for _, p := range reservedPorts[r.Proto] {
 		if p >= lo && p <= hi {
-			return fmt.Errorf("port %d/%s obsługuje samą sieć i pozostaje zamknięty", p, r.Proto)
+			return fmt.Errorf("port %d/%s is used by the network itself and stays closed", p, r.Proto)
 		}
 	}
 	if r.From != "internet" {
 		p, err := netip.ParsePrefix(r.From)
 		switch {
 		case err != nil || p != p.Masked():
-			return fmt.Errorf("nieprawidłowe źródło %q; podaj internet albo sieć, np. 203.0.113.0/24", r.From)
+			return fmt.Errorf("invalid source %q; use internet or a network such as 203.0.113.0/24", r.From)
 		case p.Bits() == 0:
-			return errors.New("cały internet zapisz jako internet")
+			return errors.New("write internet to allow the whole internet")
 		case internal(p):
-			return errors.New("dostęp klientów VPN ustawiają grupy, nie reguły zapory")
+			return errors.New("VPN client access is set by groups, not by firewall rules")
 		}
 	}
 	if len([]rune(r.Note)) > 60 || strings.ContainsFunc(r.Note, func(c rune) bool { return c < ' ' || c == 127 }) {
-		return errors.New("opis może mieć do 60 znaków w jednym wierszu")
+		return errors.New("note must be a single line of up to 60 characters")
 	}
 	return nil
 }
@@ -105,12 +105,12 @@ func (p Policy) RuleList() []Rule {
 	return out
 }
 
-// RulesFor zwraca reguły obowiązujące na danym hoście.
+// RulesFor returns the rules that apply to the host.
 func (p Policy) RulesFor(host int) []Rule {
 	return slices.DeleteFunc(p.RuleList(), func(r Rule) bool { return r.Host != 0 && r.Host != host })
 }
 
-// Nft zamienia regułę na wpis zapory. Wołać tylko dla reguł po validRule.
+// Nft renders the rule for nftables. The rule must have passed ValidRule.
 func (r Rule) Nft(nic string) string {
 	if nic == "" {
 		return ""

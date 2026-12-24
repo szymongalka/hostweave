@@ -15,10 +15,10 @@ func static(w http.ResponseWriter, r *http.Request) {
 	serveFiles(dist, w, r)
 }
 
-// serveFiles zamiast nieznanej ścieżki podaje index.html, bo trasy obsługuje sam panel.
+// serveFiles answers unknown paths with index.html, because the panel handles routes itself.
 func serveFiles(dist fs.FS, w http.ResponseWriter, r *http.Request) {
 	if _, err := fs.Stat(dist, "index.html"); err != nil {
-		http.Error(w, "Ten plik hostweave zbudowano bez panelu.", http.StatusNotFound)
+		http.Error(w, "This hostweave binary was built without the panel.", http.StatusNotFound)
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/")
@@ -31,7 +31,7 @@ func serveFiles(dist fs.FS, w http.ResponseWriter, r *http.Request) {
 		name = "index.html"
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	if asset { // nazwa zawiera skrót treści
+	if asset { // the name contains a content hash
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
 	http.ServeFileFS(w, r, dist, name)

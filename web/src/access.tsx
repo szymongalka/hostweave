@@ -3,6 +3,7 @@
 import { Button, CheckboxInput, Input, MainTable, Notification, Textarea } from "@canonical/react-components";
 import { type FormEvent, useState } from "react";
 import { useLocation } from "react-router-dom";
+import { t } from "./i18n";
 import { Icon } from "./Icon";
 import { adminGroup, clientList, groupNames, groupPlaces, labelHelp, members, places, splitList, userGroups } from "./model";
 import { useStore } from "./store";
@@ -17,7 +18,7 @@ const EditUser = ({ user, devices, close }: { user: string; devices: string[]; c
   const [granting, setGranting] = useState(false);
   const groups = [...picked].sort();
   const save = async () => {
-    const done = groups.length ? `Ustawiono grupy użytkownika ${user}: ${groups.join(", ")}` : `Odebrano grupy użytkownikowi ${user}`;
+    const done = groups.length ? t("Set the groups of user %s: %s", user, groups.join(", ")) : t("Removed all groups of user %s", user);
     if (await change({ Action: "user", Name: user, List: groups }, done)) close();
   };
   const submit = (e: FormEvent) => {
@@ -27,31 +28,31 @@ const EditUser = ({ user, devices, close }: { user: string; devices: string[]; c
   };
   return (
     <>
-      <Aside title={`Użytkownik: ${user}`} close={close}>
-        <Details rows={[["Urządzenia", devices.join(", ") || "brak"]]} />
+      <Aside title={t("User: %s", user)} close={close}>
+        <Details rows={[[t("Devices"), devices.join(", ") || t("none")]]} />
         <form onSubmit={submit}>
           <fieldset>
-            <legend className="p-heading--5">Grupy</legend>
+            <legend className="p-heading--5">{t("Groups")}</legend>
             {groupNames(policy).map((g) => (
               <div key={g} className="choice">
                 <CheckboxInput label={g} checked={picked.includes(g)} onChange={(e) => setPicked(e.currentTarget.checked ? [...picked, g] : picked.filter((o) => o !== g))} />
-                <p className="u-text--muted p-text--small">{g === adminGroup ? "cała sieć" : placeText(groupPlaces(policy, g))}</p>
+                <p className="u-text--muted p-text--small">{g === adminGroup ? t("whole network") : placeText(groupPlaces(policy, g))}</p>
               </div>
             ))}
           </fieldset>
           {!groups.length && (
-            <Notification severity="caution" title="Brak dostępu">
-              Bez grup urządzenia tego użytkownika nie połączą się z żadnym miejscem w sieci.
+            <Notification severity="caution" title={t("No access")}>
+              {t("Without groups the devices of this user cannot connect to anything in the network.")}
             </Notification>
           )}
           <Button type="submit" appearance="positive" disabled={busy || groups.join() === current.join()}>
-            Zapisz na próbę
+            {t("Save on trial")}
           </Button>
         </form>
       </Aside>
       {granting && (
-        <Danger title={`Nadać grupę ${adminGroup} użytkownikowi ${user}?`} action="Nadaj grupę" close={() => setGranting(false)} run={() => void save()}>
-          <p>Wszystkie urządzenia tego użytkownika dostaną dostęp do całej sieci.</p>
+        <Danger title={t("Give the group %s to user %s?", adminGroup, user)} action={t("Give the group")} close={() => setGranting(false)} run={() => void save()}>
+          <p>{t("All devices of this user will get access to the whole network.")}</p>
         </Danger>
       )}
     </>
@@ -69,35 +70,35 @@ const EditGroup = ({ group, close }: { group?: string; close: () => void }) => {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await change({ Action: "group", Name: name, List: splitList(text) }, `${group ? "Zmieniono" : "Utworzono"} grupę ${name}`)) close();
+    if (await change({ Action: "group", Name: name, List: splitList(text) }, group ? t("Changed group %s", name) : t("Created group %s", name))) close();
   };
   const remove = async () => {
-    if (await change({ Action: "group-remove", Name: name }, `Usunięto grupę ${name}`)) close();
+    if (await change({ Action: "group-remove", Name: name }, t("Removed group %s", name))) close();
   };
   return (
     <>
-      <Aside title={group ? `Grupa: ${group}` : "Nowa grupa"} close={close}>
-        {group && <Details rows={[["Użytkownicy", users.join(", ") || "brak"]]} />}
+      <Aside title={group ? t("Group: %s", group) : t("New group")} close={close}>
+        {group && <Details rows={[[t("Users"), users.join(", ") || t("none")]]} />}
         <form onSubmit={submit}>
-          {!group && <Input label="Nazwa" type="text" required value={name} onChange={(e) => setName(e.target.value)} help={labelHelp} error={taken && `Grupa ${name} już istnieje.`} />}
-          <Textarea label="Miejsca" className="mono" rows={5} required spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} help="Po jednym w wierszu. Port jest opcjonalny, np. hosts:22/tcp lub 100.72.1.4:5432." />
-          <Details rows={[...places.map(([k, v]): [string, string] => [k, v]), ["100.72.1.4", "adres lub sieć CIDR"]]} />
+          {!group && <Input label={t("Name")} type="text" required value={name} onChange={(e) => setName(e.target.value)} help={labelHelp} error={taken && t("Group %s already exists.", name)} />}
+          <Textarea label={t("Targets")} className="mono" rows={5} required spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} help={t("One per line. The port is optional, e.g. hosts:22/tcp or 100.72.1.4:5432.")} />
+          <Details rows={[...places.map(([k, v]): [string, string] => [k, v]), ["100.72.1.4", t("address or CIDR network")]]} />
           <div className="panel-actions">
             <Button type="submit" appearance="positive" disabled={busy || taken || splitList(text).join() === current.join()}>
-              Zapisz na próbę
+              {t("Save on trial")}
             </Button>
             {group && (
               <Button type="button" appearance="negative" disabled={busy || users.length > 0} onClick={() => setRemoving(true)}>
-                Usuń grupę
+                {t("Remove group")}
               </Button>
             )}
           </div>
-          {users.length > 0 && <p className="u-text--muted">Aby usunąć grupę, najpierw odbierz ją użytkownikom.</p>}
+          {users.length > 0 && <p className="u-text--muted">{t("To remove the group, first take it away from its users.")}</p>}
         </form>
       </Aside>
       {removing && (
-        <Danger title={`Usunąć grupę ${group}?`} action="Usuń grupę" close={() => setRemoving(false)} run={remove}>
-          <p>Nikt nie korzysta z tej grupy, więc żaden użytkownik nie straci dostępu.</p>
+        <Danger title={t("Remove group %s?", group!)} action={t("Remove group")} close={() => setRemoving(false)} run={remove}>
+          <p>{t("Nobody uses this group, so no user will lose access.")}</p>
         </Danger>
       )}
     </>
@@ -122,40 +123,40 @@ export const AccessPage = () => {
   return (
     <>
       <Page
-        title="Dostęp"
+        title={t("Access")}
         action={
           <Button appearance="positive" hasIcon onClick={() => setPanel({})}>
             <Icon name="plus" />
-            <span>Utwórz grupę</span>
+            <span>{t("Create group")}</span>
           </Button>
         }
       >
-        <p>Grupa określa, z jakimi miejscami w sieci można się łączyć. Przypisana użytkownikowi obejmuje wszystkie jego urządzenia.</p>
-        <h2 className="p-heading--5">Użytkownicy</h2>
+        <p>{t("A group defines which targets in the network can be reached. Assigned to a user, it covers all their devices.")}</p>
+        <h2 className="p-heading--5">{t("Users")}</h2>
         <MainTable
           responsive
-          headers={head("Użytkownik", "Grupy", "Urządzenia")}
+          headers={head("User", "Groups", "Devices")}
           rows={users.map((u) => {
             const groups = userGroups(policy, u).join(", ");
-            return row(u, u === user, () => setPanel({ user: u }), { Użytkownik: [u, u], Grupy: [groups || <State kind="bad">Brak dostępu</State>, groups], Urządzenia: [<span className="wrap">{devices(u).join(", ") || "—"}</span>, devices(u).length] });
+            return row(u, u === user, () => setPanel({ user: u }), { User: [u, u], Groups: [groups || <State kind="bad">{t("No access")}</State>, groups], Devices: [<span className="wrap">{devices(u).join(", ") || "—"}</span>, devices(u).length] });
           })}
-          emptyStateMsg="Brak użytkowników"
+          emptyStateMsg={t("No users")}
         />
-        <h2 className="p-heading--5">Grupy</h2>
+        <h2 className="p-heading--5">{t("Groups")}</h2>
         <MainTable
           responsive
-          headers={head("Grupa", "Miejsca", "Użytkownicy")}
+          headers={head("Group", "Targets", "Users")}
           rows={groupNames(policy).map((g) => {
             const names = members(policy, g).join(", ") || "—";
-            if (g === adminGroup) return { key: g, columns: [{ content: g, role: "rowheader", "aria-label": "Grupa" }, { content: "cała sieć (grupa wbudowana)", "aria-label": "Miejsca" }, { content: names, "aria-label": "Użytkownicy" }] };
-            return row(g, g === group, () => setPanel({ group: g }), { Grupa: [g, g], Miejsca: [placeText(groupPlaces(policy, g)), g], Użytkownicy: [names, names] });
+            if (g === adminGroup) return { key: g, columns: [{ content: g, role: "rowheader", "aria-label": t("Group") }, { content: t("whole network (built-in group)"), "aria-label": t("Targets") }, { content: names, "aria-label": t("Users") }] };
+            return row(g, g === group, () => setPanel({ group: g }), { Group: [g, g], Targets: [placeText(groupPlaces(policy, g)), g], Users: [names, names] });
           })}
         />
       </Page>
-      {/* Klucz zawiera zapisany stan, więc po cofnięciu formularz pokazuje obowiązujące wartości. */}
+      {/* The key contains the saved state, so after a revert the form shows the current values. */}
       {user && <EditUser key={`${user} ${userGroups(policy, user)}`} user={user} devices={devices(user)} close={close} />}
       {group && <EditGroup key={`${group} ${groupPlaces(policy, group)}`} group={group} close={close} />}
-      {adding && <EditGroup key="nowa" close={close} />}
+      {adding && <EditGroup key="new" close={close} />}
     </>
   );
 };

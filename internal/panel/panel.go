@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package panel udostępnia API agenta i interfejs WWW po zalogowaniu.
+// Package panel serves the agent API and the web interface after login.
 package panel
 
 import (
@@ -33,11 +33,11 @@ type session struct {
 	expires time.Time
 }
 
-// panel żyje tak długo, jak jego konfiguracja; każda jej zmiana kończy wszystkie sesje.
+// panel lives as long as its configuration; every change ends all sessions.
 type panel struct {
 	cfg      Config
 	mux      *http.ServeMux
-	client   *http.Client // do rozmów z wystawcą OIDC
+	client   *http.Client // for talking to the OIDC issuer
 	srv      *http.Server
 	failed   chan error
 	mu       sync.Mutex
@@ -57,21 +57,21 @@ func newPanel(cfg Config, cert tls.Certificate, handler http.Handler) *panel {
 	p.srv.WriteTimeout = time.Minute
 	p.srv.MaxHeaderBytes = 64 << 10
 	p.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
-	if len(cfg.Certs) > 0 { // bez tego przeglądarka nie pyta o certyfikat; odcisk sprawdza who
+	if len(cfg.Certs) > 0 { // without this the browser does not offer a certificate; who checks the fingerprint
 		p.srv.TLSConfig.ClientAuth = tls.RequestClientCert
 	}
 	return p
 }
 
-// Server to działający panel albo nic, gdy jest wyłączony.
+// Server is the running panel, or nothing when it is off.
 type Server struct{ cur *panel }
 
-// Sync włącza, wyłącza i odświeża panel po zmianie konfiguracji.
+// Sync starts, stops and reloads the panel when its configuration changes.
 func (s *Server) Sync(ip string, handler http.Handler) error {
 	c, err := LoadConfig()
 	if s.cur != nil {
 		select {
-		case err := <-s.cur.failed: // następny obieg spróbuje od nowa
+		case err := <-s.cur.failed: // the next round tries again
 			_ = s.cur.srv.Close()
 			s.cur = nil
 			return err
@@ -106,27 +106,27 @@ func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Hostweave") != "1" || !p.sameOrigin(r)) {
-		http.Error(w, "żądanie spoza panelu", http.StatusForbidden)
+		http.Error(w, "request from outside the panel", http.StatusForbidden)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	p.mux.ServeHTTP(w, r)
 }
 
-// sameOrigin: za proxy liczy się adres z konfiguracji, bo Host może wskazywać na sam agent.
+// sameOrigin: behind a proxy the configured address counts, because Host may point at the agent itself.
 func (p *panel) sameOrigin(r *http.Request) bool {
 	o := r.Header.Get("Origin")
 	return o == "https://"+r.Host || (p.cfg.OIDC != nil && o == p.cfg.OIDC.URL)
 }
 
-// who rozpoznaje zalogowanego. Certyfikat pochodzi wyłącznie z tego połączenia TLS, nigdy z nagłówka.
+// who identifies the user. The certificate comes only from this TLS connection, never from a header.
 func (p *panel) who(r *http.Request) (login, name string) {
 	now := time.Now()
 	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
 		c := r.TLS.PeerCertificates[0]
 		i := slices.IndexFunc(p.cfg.Certs, func(k Cert) bool { return k.Fingerprint == Fingerprint(c) })
 		if i >= 0 && now.After(c.NotBefore) && now.Before(c.NotAfter) {
-			return "certyfikat", p.cfg.Certs[i].Name
+			return "certificate", p.cfg.Certs[i].Name
 		}
 	}
 	if k, err := r.Cookie(sessionCookie); err == nil {
@@ -142,7 +142,7 @@ func (p *panel) who(r *http.Request) (login, name string) {
 func (p *panel) guard(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if login, _ := p.who(r); login == "" {
-			http.Error(w, "wymagane logowanie", http.StatusUnauthorized)
+			http.Error(w, "login required", http.StatusUnauthorized)
 			return
 		}
 		h.ServeHTTP(w, r)

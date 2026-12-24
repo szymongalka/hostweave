@@ -4,6 +4,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -11,10 +12,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
 
-// field to pole tekstowe albo, gdy ma opts, wybór strzałkami.
+// field is a text field or, when it has opts, a choice made with the arrow keys.
 type field struct {
 	label, hint, text string
 	limit             int
@@ -31,11 +33,11 @@ type form struct {
 }
 
 func clientForm() form {
-	return form{title: "Nowy klient", fields: []field{
-		{label: "Nazwa", hint: "np. laptop", limit: 32},
-		{label: "Użytkownik", hint: "np. jan", limit: 32},
-		{label: "Typ", opts: []string{"wewnętrzny", "zewnętrzny"}},
-		{label: "Urządzenie", opts: []string{"komputer", "telefon"}},
+	return form{title: i18n.T("New client"), fields: []field{
+		{label: i18n.T("Name"), hint: i18n.T("e.g. laptop"), limit: 32},
+		{label: i18n.T("User"), hint: i18n.T("e.g. jan"), limit: 32},
+		{label: i18n.T("Type"), opts: []string{i18n.T("internal"), i18n.T("external")}},
+		{label: i18n.T("Device"), opts: []string{i18n.T("computer"), i18n.T("phone")}},
 	}}
 }
 
@@ -44,24 +46,24 @@ func ruleForm(hosts []mesh.Host, id int) form {
 	for _, h := range hosts {
 		names = append(names, h.Name)
 	}
-	return form{title: "Nowa reguła", at: rulePort, fields: []field{
+	return form{title: i18n.T("New rule"), at: rulePort, fields: []field{
 		{label: "Host", opts: names, pick: max(0, slices.IndexFunc(hosts, func(h mesh.Host) bool { return h.ID == id }))},
-		{label: "Port", hint: "np. 443 albo 8000-8100", limit: 11},
-		{label: "Protokół", opts: []string{"tcp", "udp"}},
-		{label: "Dostęp z", opts: []string{"własny adres lub sieć", "internet"}},
-		{label: "Sieć", hint: "np. 203.0.113.0/24", limit: 43},
-		{label: "Opis", hint: "opcjonalnie", limit: 60},
+		{label: "Port", hint: i18n.T("e.g. 443 or 8000-8100"), limit: 11},
+		{label: i18n.T("Protocol"), opts: []string{"tcp", "udp"}},
+		{label: i18n.T("Access from"), opts: []string{i18n.T("own address or network"), "internet"}},
+		{label: i18n.T("Network"), hint: i18n.T("e.g. 203.0.113.0/24"), limit: 43},
+		{label: i18n.T("Description"), hint: i18n.T("optional"), limit: 60},
 	}}
 }
 
-// groupForm z pustą nazwą tworzy nową grupę, a z nazwą zmienia istniejącą.
+// groupForm creates a new group when name is empty and edits an existing one otherwise.
 func groupForm(name string, places []string) form {
-	f := form{title: "Nowa grupa", fields: []field{
-		{label: "Nazwa", hint: "np. serwis", limit: 32},
-		{label: "Miejsca", hint: "np. instances, hosts:22/tcp", limit: 1000},
+	f := form{title: i18n.T("New group"), fields: []field{
+		{label: i18n.T("Name"), hint: i18n.T("e.g. service"), limit: 32},
+		{label: i18n.T("Targets"), hint: i18n.T("e.g. instances, hosts:22/tcp"), limit: 1000},
 	}}
 	if name != "" {
-		f.title, f.at = "Grupa "+name, groupPlaces
+		f.title, f.at = i18n.T("Group %s", name), groupPlaces
 		f.fields[groupName].text, f.fields[groupName].hidden = name, true
 		f.fields[groupPlaces].text = strings.Join(places, ", ")
 	}
@@ -134,7 +136,7 @@ func (f *form) checkLabel(i int) error {
 		return nil
 	}
 	f.at = i
-	return errors.New(f.fields[i].label + ": wpisz do 32 małych liter bez polskich znaków, cyfr lub myślników; myślnik nie może być na brzegu")
+	return fmt.Errorf("%s: use up to 32 lowercase letters a-z, digits or hyphens; no hyphen at either end", f.fields[i].label)
 }
 
 func (f *form) group(p mesh.Policy) (mesh.Change, error) {
@@ -145,13 +147,13 @@ func (f *form) group(p mesh.Policy) (mesh.Change, error) {
 		}
 		if slices.Contains(p.GroupNames(), q.Name) {
 			f.at = groupName
-			return q, errors.New("grupa " + q.Name + " już istnieje")
+			return q, fmt.Errorf("group %s already exists", q.Name)
 		}
 	}
 	f.at = groupPlaces
 	list, err := mesh.NormTargets(mesh.SplitList(f.fields[groupPlaces].text))
 	if err == nil && len(list) == 0 {
-		err = errors.New("podaj co najmniej jedno miejsce")
+		err = errors.New("give at least one target")
 	}
 	q.List = list
 	return q, err
@@ -177,7 +179,7 @@ func (f *form) rule(hosts []mesh.Host) (mesh.Rule, error) {
 	if own {
 		if _, err := netip.ParsePrefix(r.From); err != nil {
 			f.at = ruleCIDR
-			return r, errors.New("podaj adres albo sieć, np. 203.0.113.0/24")
+			return r, errors.New("give an address or a network, e.g. 203.0.113.0/24")
 		}
 	}
 	return r, mesh.ValidRule(r)
@@ -197,24 +199,24 @@ func (m model) formKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			var r api.ClientReq
 			r, err = m.form.client()
 			if err == nil && len(m.v.State.PublicHosts()) == 0 {
-				err = errors.New("brak hosta publicznego, z którym klient mógłby się połączyć")
+				err = errors.New("no public host for the client to connect to")
 			}
-			text := "Dodano klienta " + r.User + "/" + r.Name + "."
+			text := i18n.T("Added client %s/%s.", r.User, r.Name)
 			if len(m.v.Policy().Users[r.User]) == 0 {
-				text += " Nadaj użytkownikowi grupę w zakładce Dostęp."
+				text += " " + i18n.T("Give the user a group on the Access tab.")
 			}
 			cmd = issue(text, r, m.v.State.PublicHosts())
 		case "rule":
 			var r mesh.Rule
 			r, err = m.form.rule(m.hosts)
-			cmd = propose("otwarcie portu "+r.Ports+"/"+r.Proto, mesh.Change{Action: "open", Rule: r})
+			cmd = propose(i18n.T("opening port %s/%s", r.Ports, r.Proto), mesh.Change{Action: "open", Rule: r})
 		case "group":
 			var q mesh.Change
 			q, err = m.form.group(m.v.Policy())
-			cmd = propose("grupa "+q.Name, q)
+			cmd = propose(i18n.T("group %s", q.Name), q)
 		}
 		if err != nil {
-			m.form.err = err.Error()
+			m.form.err = i18n.Text(err.Error())
 			return m, nil
 		}
 		return m.send(cmd)

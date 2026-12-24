@@ -12,8 +12,8 @@ import (
 )
 
 func TestProfile(t *testing.T) {
-	c := mesh.Client{IP: "100.96.0.5", Name: "bardzo-dlugi-laptop", User: "anna", Keepalive: 25}
-	h := mesh.Host{ID: 7, Name: "frankfurt-nad-menem", PubKey: testKey, Endpoint: "203.0.113.5:51820"}
+	c := mesh.Client{IP: "100.96.0.5", Name: "very-long-laptop", User: "anna", Keepalive: 25}
+	h := mesh.Host{ID: 7, Name: "frankfurt-am-main", PubKey: testKey, Endpoint: "203.0.113.5:51820"}
 	if n := strings.TrimSuffix(filepath.Base(Path(c, h)), ".conf"); len(n) > 15 {
 		t.Fatal(n)
 	}
@@ -33,7 +33,7 @@ func TestProfile(t *testing.T) {
 		t.Fatal(st.Mode())
 	}
 	if _, err := Write(dir, c, []mesh.Host{h}, mesh.Settings{}, testKey); err == nil {
-		t.Fatal("nadpisano istniejący profil")
+		t.Fatal("overwrote an existing profile")
 	}
 }
 

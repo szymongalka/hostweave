@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package profile tworzy konfiguracje WireGuarda dla urządzeń użytkowników.
+// Package profile builds WireGuard configurations for user devices.
 package profile
 
 import (
@@ -36,7 +36,7 @@ PersistentKeepalive = %d
 `, priv, c.IP, mesh.InnerMTU, dns, h.PubKey, netip.AddrPortFrom(host, mesh.ClientPort), c.Keepalive)
 }
 
-// Path nazywa plik od hosta, bo na urządzeniu to nazwa połączenia; w Linuksie ma do 15 znaków.
+// Path names the file after the host, because devices use it as the connection name; Linux allows 15 characters.
 func Path(c mesh.Client, h mesh.Host) string {
 	host := strings.ToLower(h.Name)
 	if len(host) > 15 {
@@ -52,7 +52,7 @@ func Write(dir string, c mesh.Client, hosts []mesh.Host, s mesh.Settings, priv s
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return out, err
 		}
-		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // nie nadpisujemy cudzych plików
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // never overwrite existing files
 		if err != nil {
 			return out, err
 		}
@@ -66,7 +66,7 @@ func Write(dir string, c mesh.Client, hosts []mesh.Host, s mesh.Settings, priv s
 	return out, nil
 }
 
-// QR rysuje kod w terminalu, dwa rzędy modułów w jednym wierszu.
+// QR draws the code in the terminal, two rows of modules per line.
 func QR(text string) (string, error) {
 	c, err := qr.Encode(text, qr.L)
 	if err != nil {

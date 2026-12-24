@@ -16,12 +16,12 @@ import (
 	"hostweave/internal/version"
 )
 
-// addresses pilnuje, by każda karta miała przypięty adres unikalny w całej sieci.
+// addresses keeps every NIC pinned to an address unique in the whole network.
 func (a *Agent) addresses() []mesh.Instance {
 	insts, err := incus.Instances()
 	a.setErr("incus", err)
 	if err != nil {
-		return nil // bez listy instancji nie wolno zwalniać żadnych adresów
+		return nil // without the instance list no address may be released
 	}
 	self := a.Local.ID
 	type pin struct {
@@ -29,7 +29,7 @@ func (a *Agent) addresses() []mesh.Instance {
 		dev, ip string
 	}
 	var pins []pin
-	mine := map[string]string{} // MAC -> adres
+	mine := map[string]string{} // MAC -> address
 	a.mu.Lock()
 	for i := range insts {
 		for j := range insts[i].Nics {
@@ -51,13 +51,13 @@ func (a *Agent) addresses() []mesh.Instance {
 					continue
 				}
 				if old != "" {
-					log.Printf("%s: adres %s jest zajęty lub spoza puli, przydzielam %s", insts[i].Name, old, ip)
+					log.Printf("%s: address %s is taken or outside the pool, assigning %s", insts[i].Name, old, ip)
 				}
 			}
 			l, had := a.state.Leases[ip]
 			had = had && !l.Deleted && l.Key == n.MAC
 			if had && l.Host != self && a.holds(l.Host, n.MAC) {
-				mine[n.MAC] = ip // trwa przenoszenie: rezerwację trzyma jeszcze poprzedni host
+				mine[n.MAC] = ip // move in progress: the previous host still holds the lease
 				continue
 			}
 			if !had || l.Host != self || l.Name != insts[i].Name || l.Project != insts[i].Project {
@@ -88,14 +88,14 @@ func (a *Agent) addresses() []mesh.Instance {
 		if err := incus.PinIP(p.in, p.dev, p.ip); err != nil {
 			perr = errors.Join(perr, fmt.Errorf("%s: %w", p.in.Name, err))
 		} else {
-			log.Printf("%s: przypięto adres %s", p.in.Name, p.ip)
+			log.Printf("%s: pinned address %s", p.in.Name, p.ip)
 		}
 	}
-	a.setErr("adresy", perr)
+	a.setErr("addresses", perr)
 	return insts
 }
 
-// holds mówi, czy świeży status hosta wciąż pokazuje kartę o tym MAC. Wymaga a.mu.
+// holds reports whether a fresh status of the host still shows a NIC with this MAC. It needs a.mu.
 func (a *Agent) holds(host int, mac string) bool {
 	if time.Since(a.seen[host]) > mesh.Silence {
 		return false

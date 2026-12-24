@@ -19,16 +19,16 @@ func TestClientLifecycle(t *testing.T) {
 		t.Fatal(c, err)
 	}
 	if _, err := a.client(api.ClientReq{Action: "add", Name: "laptop", User: "anna", PubKey: testKey}); err == nil {
-		t.Fatal("przyjęto drugiego klienta o tej samej nazwie")
+		t.Fatal("accepted a second client with the same name")
 	}
 	if _, err := a.client(api.ClientReq{Action: "add", Name: "laptop", User: "jan", PubKey: pub}); err == nil {
-		t.Fatal("przyjęto powtórzony klucz")
+		t.Fatal("accepted a duplicate key")
 	}
 	if _, err := a.client(api.ClientReq{Action: "add", Name: "x", User: "jan", PubKey: testKey, IP: c.IP}); err == nil {
-		t.Fatal("przyjęto zajęty adres")
+		t.Fatal("accepted a taken address")
 	}
 	if _, err := a.client(api.ClientReq{Action: "add", Name: "x", User: "jan", PubKey: testKey, IP: "100.96.0.9", External: true}); err == nil {
-		t.Fatal("klient zewnętrzny dostał adres wewnętrzny")
+		t.Fatal("an external client got an internal address")
 	}
 	_, pub2, _ := network.GenKey()
 	n, err := a.client(api.ClientReq{Action: "rekey", IP: c.IP, PubKey: pub2})
@@ -39,14 +39,14 @@ func TestClientLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := a.client(api.ClientReq{Action: "enable", IP: c.IP}); err == nil {
-		t.Fatal("włączono usuniętego klienta")
+		t.Fatal("enabled a removed client")
 	}
-	if _, err := a.client(api.ClientReq{Action: "add", Name: "nowy", User: "jan", PubKey: pub2, IP: c.IP}); err == nil {
-		t.Fatal("wydano ponownie adres usuniętego klienta")
+	if _, err := a.client(api.ClientReq{Action: "add", Name: "new", User: "jan", PubKey: pub2, IP: c.IP}); err == nil {
+		t.Fatal("reused the address of a removed client")
 	}
 }
 
-// Klient przechodzi z hosta 1 na 2 i z powrotem, mimo że zegar hosta 1 spieszy się o godzinę.
+// A client moves from host 1 to 2 and back although the clock of host 1 is an hour fast.
 func TestClientRoaming(t *testing.T) {
 	const ip = "100.96.0.5"
 	t0 := time.Now().Unix()
@@ -59,22 +59,22 @@ func TestClientRoaming(t *testing.T) {
 	owner := func() int { id, _ := mesh.ClientOwner(ip, status); return id }
 	see(1, t0+3600)
 	if owner() != 1 {
-		t.Fatal("pierwsze połączenie")
+		t.Fatal("first connection")
 	}
 	see(2, t0+10)
 	see(1, t0+3600)
 	if owner() != 2 {
-		t.Fatal("po przejściu na host 2 trasa została na hoście 1")
+		t.Fatal("after moving to host 2 the route stayed on host 1")
 	}
 	see(1, t0+3620)
 	see(2, t0+10)
 	if owner() != 1 {
-		t.Fatal("po powrocie na host 1 trasa została na hoście 2")
+		t.Fatal("after returning to host 1 the route stayed on host 2")
 	}
-	stats[1] = map[string]mesh.ClientStat{} // restart agenta nie zmienia właściciela
+	stats[1] = map[string]mesh.ClientStat{} // an agent restart does not change the owner
 	see(1, t0+3620)
 	if owner() != 1 {
-		t.Fatal("restart agenta zgubił klienta")
+		t.Fatal("an agent restart lost the client")
 	}
 }
 
@@ -82,10 +82,10 @@ func TestSettingsReject(t *testing.T) {
 	a := testAgent(t)
 	for _, s := range []mesh.Settings{{DNS: []string{"dns.example.com"}}, {Search: []string{"a b"}}, {Search: []string{"x.example.com\nPostUp=id"}}} {
 		if a.setDNS(s) == nil {
-			t.Fatalf("przyjęto %+v", s)
+			t.Fatalf("accepted %+v", s)
 		}
 	}
 	if err := a.setEndpoint("none"); err == nil {
-		t.Fatal("ostatni host publiczny stracił adres")
+		t.Fatal("the last public host lost its address")
 	}
 }

@@ -17,11 +17,11 @@ const (
 	BirdLink = "/etc/bird/bird.conf"
 )
 
-const birdMark = "# Zarządzane przez hostweave"
+const birdMark = "# Managed by hostweave"
 
 func birdConfig(id int, st mesh.State) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `%s - zmiany ręczne zostaną nadpisane.
+	fmt.Fprintf(&b, `%s - manual changes will be overwritten.
 log syslog all;
 router id %[2]s;
 define INST = [ 100.72.0.0/13{32,32}, 100.80.0.0/12{32,32}, 172.16.0.0/16{32,32} ];
@@ -49,13 +49,13 @@ template bgp mesh { strict bind; direct; hold time 9; keepalive time 3; connect 
 	return b.String()
 }
 
-var birdReload = true // także po starcie, bo poprzedni proces mógł tego nie zdążyć zrobić
+var birdReload = true // also after start, since the previous process may not have got to it
 
 func ensureBird(id int, st mesh.State) error {
 	want := birdConfig(id, st)
 	if old, _ := os.ReadFile(birdConf); string(old) != want {
-		// Sprawdzamy składnię na kopii; działająca konfiguracja zostaje nietknięta przy błędzie.
-		next := birdConf + ".nowy"
+		// Check the syntax on a copy, so that an error leaves the running configuration alone.
+		next := birdConf + ".new"
 		if err := os.WriteFile(next, []byte(want), 0o644); err != nil {
 			return err
 		}
@@ -68,7 +68,7 @@ func ensureBird(id int, st mesh.State) error {
 		birdReload = true
 	}
 	if cur, _ := os.Readlink(BirdLink); cur != birdConf {
-		if bak := BirdLink + ".przed-hostweave"; !system.Exists(bak) && system.Exists(BirdLink) {
+		if bak := BirdLink + ".before-hostweave"; !system.Exists(bak) && system.Exists(BirdLink) {
 			if err := os.Rename(BirdLink, bak); err != nil {
 				return err
 			}
@@ -80,7 +80,7 @@ func ensureBird(id int, st mesh.State) error {
 	}
 	if birdReload {
 		if _, err := system.Run("systemctl", "is-active", "--quiet", "bird"); err != nil {
-			return nil // wczyta ją przy starcie
+			return nil // it reads the file when it starts
 		}
 		if _, err := system.Run("birdc", "configure"); err != nil {
 			return err

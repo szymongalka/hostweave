@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/profile"
 )
@@ -21,15 +22,15 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "list") {
 		w := newTable()
-		fmt.Fprintln(w, "KLIENT\tADRES\tTYP\tSTAN\tPRZEZ\tPOŁĄCZENIE")
+		fmt.Fprintln(w, i18n.T("CLIENT\tADDRESS\tTYPE\tSTATE\tVIA\tCONNECTION"))
 		for _, c := range v.State.ClientList() {
 			state, via, seen := v.ClientState(c)
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Label(), c.IP, c.Group(), state, via, mesh.Ago(seen))
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Label(), c.IP, i18n.Text(c.Group()), i18n.Text(state), via, i18n.Text(mesh.Ago(seen)))
 		}
 		return w.Flush()
 	}
 	if len(args) != 2 {
-		return errors.New("użycie: hostweave client [list | add NAZWA --user U | rekey K | enable K | disable K | remove K]")
+		return errors.New("usage: hostweave client [list | add NAME --user U | rekey K | enable K | disable K | remove K]")
 	}
 	req := api.ClientReq{Action: args[0]}
 	if req.Action == "add" {
@@ -38,7 +39,7 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 			req.Keepalive = mesh.PhoneKeepalive
 		}
 		if user == "" {
-			return errors.New("podaj właściciela urządzenia: --user NAZWA")
+			return errors.New("give the owner of the device: --user NAME")
 		}
 	} else {
 		c, err := v.ClientByName(args[1])
@@ -52,11 +53,11 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 		if err := api.Local("POST", "/client", req, &c); err != nil {
 			return err
 		}
-		fmt.Println("Gotowe:", c.Label())
+		fmt.Println(i18n.T("Done:"), c.Label())
 		return nil
 	}
 	hosts := v.State.PublicHosts()
-	if !asQR { // sprawdzamy przed wydaniem klucza, żeby go nie stracić
+	if !asQR { // checked before the key is issued, so that it is not lost
 		dev := mesh.Client{Name: args[1], User: user}
 		if req.Action == "rekey" {
 			dev = v.State.Clients[req.IP]
@@ -64,7 +65,7 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 		for _, h := range hosts {
 			p := filepath.Join(out, profile.Path(dev, h))
 			if _, err := os.Stat(p); err == nil {
-				return fmt.Errorf("plik %s już istnieje; usuń go albo podaj inny katalog: --out", p)
+				return fmt.Errorf("file %s already exists; remove it or give another directory: --out", p)
 			}
 		}
 	}
@@ -73,9 +74,9 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 		return err
 	}
 	if len(v.Policy().Users[c.User]) == 0 {
-		fmt.Printf("Użytkownik %s nie ma jeszcze dostępu do niczego. Nadaj go: hostweave user set %s GRUPA\n", c.User, c.User)
+		fmt.Println(i18n.T("User %s has no access to anything yet. Grant it: hostweave user set %s GROUP", c.User, c.User))
 	}
-	fmt.Printf("%s ma adres %s. Klucz prywatny jest tylko w profilach poniżej i nie da się go odzyskać.\n", c.Label(), c.IP)
+	fmt.Println(i18n.T("%s has address %s. The private key is only in the profiles below and cannot be recovered.", c.Label(), c.IP))
 	if asQR {
 		for _, h := range hosts {
 			q, err := profile.QR(profile.Text(c, h, v.State.Settings, priv))
@@ -91,7 +92,7 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 		fmt.Println("  " + f)
 	}
 	if err != nil {
-		return fmt.Errorf("klient istnieje, ale nie zapisano wszystkich profili: %w (usuń przeszkodę i wykonaj: hostweave client rekey %s)", err, c.Label())
+		return fmt.Errorf("the client exists, but not all profiles were saved: %w (fix the cause and run: hostweave client rekey %s)", err, c.Label())
 	}
 	return nil
 }
@@ -104,11 +105,11 @@ func cmdDNS(args []string, search string) error {
 	s := v.State.Settings
 	if len(args) == 0 && search == "" {
 		if len(s.DNS) == 0 {
-			fmt.Println("Serwery DNS: nieustawione")
+			fmt.Println(i18n.T("DNS servers: not set"))
 		} else {
-			fmt.Println("Serwery DNS:", strings.Join(s.DNS, ", "))
+			fmt.Println(i18n.T("DNS servers:"), strings.Join(s.DNS, ", "))
 		}
-		fmt.Println("Domeny wyszukiwania:", strings.Join(s.Search, ", "))
+		fmt.Println(i18n.T("Search domains:"), strings.Join(s.Search, ", "))
 		return nil
 	}
 	if len(args) == 1 && args[0] == "off" {
@@ -123,6 +124,6 @@ func cmdDNS(args []string, search string) error {
 	if err := api.Local("POST", "/dns", s, &ok); err != nil {
 		return err
 	}
-	fmt.Println("Zapisano. Nowe ustawienia trafią do nowych profili; w już wydanych trzeba zmienić linię DNS ręcznie.")
+	fmt.Println(i18n.T("Saved. New profiles will use the new settings; in profiles already issued, change the DNS line by hand."))
 	return nil
 }

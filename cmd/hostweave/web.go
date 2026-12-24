@@ -10,17 +10,18 @@ import (
 	"strings"
 
 	"hostweave/internal/agent"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/panel"
 	"hostweave/internal/system"
 )
 
-const webUsage = `użycie:
-  hostweave web                           stan panelu
+const webUsage = `usage:
+  hostweave web                           panel state
   hostweave web on|off
-  hostweave web cert PLIK.crt             wpuszczaj z tym certyfikatem klienta
-  hostweave web cert remove ODCISK
-  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file PLIK|-]
+  hostweave web cert FILE.crt             let in clients with this certificate
+  hostweave web cert remove FINGERPRINT
+  hostweave web oidc --issuer URL --client-id ID --user SUB|E-MAIL --url URL [--secret-file FILE|-]
   hostweave web oidc off`
 
 func printWeb(c panel.Config, ip string) error {
@@ -29,29 +30,29 @@ func printWeb(c panel.Config, ip string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Panel: włączony, https://%s:%d\nOdcisk SHA-256 certyfikatu panelu: %s\n", ip, panel.WebPort, panel.Fingerprint(cert.Leaf))
+		fmt.Println(i18n.T("Panel: on, https://%s:%d\nSHA-256 fingerprint of the panel certificate: %s", ip, panel.WebPort, panel.Fingerprint(cert.Leaf)))
 	} else {
-		fmt.Println("Panel: wyłączony")
+		fmt.Println(i18n.T("Panel: off"))
 	}
 	for _, k := range c.Certs {
-		fmt.Printf("Certyfikat klienta: %s  %s\n", k.Fingerprint, k.Name)
+		fmt.Println(i18n.T("Client certificate: %s  %s", k.Fingerprint, k.Name))
 	}
 	if o := c.OIDC; o != nil {
-		fmt.Printf("OIDC: %s, użytkownik %s, adres panelu %s\n", o.Issuer, o.User, o.URL)
+		fmt.Println(i18n.T("OIDC: %s, user %s, panel address %s", o.Issuer, o.User, o.URL))
 	}
 	if len(c.Certs) == 0 && c.OIDC == nil {
-		fmt.Println("Nikt się nie zaloguje, dopóki nie dodasz certyfikatu klienta albo OIDC.")
+		fmt.Println(i18n.T("Nobody can log in until you add a client certificate or OIDC."))
 	}
 	return nil
 }
 
-// cmdWeb zmienia tylko plik na tym hoście; agent sam zauważa zmianę.
+// cmdWeb only changes a file on this host; the agent notices the change itself.
 func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 	a, err := agent.Load()
 	if err != nil {
 		return err
 	}
-	var c panel.Config // także błędną konfigurację trzeba móc poprawić
+	var c panel.Config // an invalid configuration must be fixable too
 	if err := system.ReadJSON("web.json", &c); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -60,7 +61,7 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 	case cmd == "":
 		return printWeb(c, ip)
 	case cmd == "on", cmd == "off":
-		if c.On = cmd == "on"; c.On { // certyfikat powstaje, zanim agent zobaczy zmianę
+		if c.On = cmd == "on"; c.On { // the certificate is created before the agent sees the change
 			if _, err := panel.ServerCert(ip); err != nil {
 				return err
 			}
@@ -81,14 +82,14 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 			return err
 		}
 		if slices.ContainsFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == k.Fingerprint }) {
-			return errors.New("ten certyfikat jest już dodany")
+			return errors.New("this certificate is already added")
 		}
 		c.Certs = append(c.Certs, k)
 	case len(args) == 3 && args[0] == "cert" && args[1] == "remove":
 		n := len(c.Certs)
 		c.Certs = slices.DeleteFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == strings.ToLower(args[2]) })
 		if len(c.Certs) == n {
-			return errors.New("nie ma certyfikatu o takim odcisku; pełne odciski pokazuje hostweave web")
+			return errors.New("no certificate with this fingerprint; hostweave web shows the full fingerprints")
 		}
 	default:
 		return errors.New(webUsage)
@@ -99,6 +100,6 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 	if err := system.WriteJSON("web.json", c); err != nil {
 		return err
 	}
-	fmt.Println("Zapisano. Agent zastosuje zmianę w kilka sekund i zakończy otwarte sesje panelu.")
+	fmt.Println(i18n.T("Saved. The agent will apply the change within a few seconds and end open panel sessions."))
 	return printWeb(c, ip)
 }

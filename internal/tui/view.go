@@ -10,10 +10,9 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
-
-var statusPL = map[string]string{"Running": "działa", "Stopped": "zatrzymana", "Frozen": "wstrzymana", "Error": "błąd"}
 
 func (m model) View() string {
 	if m.w == 0 {
@@ -25,14 +24,14 @@ func (m model) View() string {
 func (m model) screen() string {
 	if !m.loaded {
 		if m.err != nil {
-			return "\n  " + sBad.Render(cell(m.err.Error(), m.w-4)) + "\n\n  " + sMuted.Render("q wyjście")
+			return "\n  " + sBad.Render(cell(i18n.Text(m.err.Error()), m.w-4)) + "\n\n  " + sMuted.Render(i18n.T("q quit"))
 		}
-		return "\n  Łączenie z agentem…"
+		return "\n  " + i18n.T("Connecting to the agent…")
 	}
 	if m.mode == "profile" {
 		return m.profileView()
 	}
-	tabs := []string{"Instancje", "Klienci", "Dostęp", "Hosty", "Firewall"}
+	tabs := []string{i18n.T("Instances"), i18n.T("Clients"), i18n.T("Access"), i18n.T("Hosts"), "Firewall"}
 	for i, t := range tabs {
 		if i == m.tab {
 			tabs[i] = sTitle.Underline(true).Render(t)
@@ -70,30 +69,30 @@ func (m model) trialBar() []string {
 	}
 	keys := ""
 	if m.mode == "" {
-		keys = "  p zatwierdź  z cofnij teraz"
+		keys = "  " + i18n.T("p confirm  z revert now")
 	}
 	return []string{
-		sTrial.Render(cell(fmt.Sprintf(" Zmiana dostępu działa próbnie, cofnie się za %d s.", left), m.w)),
-		sTrial.Render(cell(" Sprawdź dostęp w nowym połączeniu."+keys, m.w)),
+		sTrial.Render(cell(" "+i18n.T("The access change is on trial and will be reverted in %d s.", left), m.w)),
+		sTrial.Render(cell(" "+i18n.T("Check access over a new connection.")+keys, m.w)),
 	}
 }
 
-// list rysuje tabelę bieżącej zakładki w podanej liczbie wierszy.
+// list draws the table of the current tab in the given number of rows.
 func (m model) list(space int) []string {
 	switch m.tab {
 	case tabInstances:
-		return m.table(m.instanceRows(), m.cur[m.tab], space, "Brak instancji. Utwórz pierwszą w webui Incusa.")
+		return m.table(m.instanceRows(), m.cur[m.tab], space, i18n.T("No instances. Create the first one in the Incus webui."))
 	case tabClients:
-		return m.table(m.clientRows(), m.cur[m.tab], space, "Brak klientów. Naciśnij a, aby dodać pierwszego.")
+		return m.table(m.clientRows(), m.cur[m.tab], space, i18n.T("No clients. Press a to add the first one."))
 	case tabAccess:
-		return m.split(m.userRows(), m.groupRows(), space, "Brak użytkowników. Pojawią się po dodaniu klientów.")
+		return m.split(m.userRows(), m.groupRows(), space, i18n.T("No users. They appear once clients are added."))
 	case tabHosts:
 		return m.table(m.hostRows(), m.cur[m.tab], space, "")
 	}
 	return m.split(m.lockRows(), m.ruleRows(), space, "", m.fixedRule())
 }
 
-// split rysuje dwie tabele ze wspólnym kursorem; fixed to stałe wiersze na początku dolnej.
+// split draws two tables with a shared cursor; fixed holds the constant rows at the start of the lower one.
 func (m model) split(upper, lower [][]col, space int, empty string, fixed ...string) []string {
 	n := len(upper) - 1
 	top := max(1, min(n, (space-4)/2))
@@ -102,7 +101,7 @@ func (m model) split(upper, lower [][]col, space int, empty string, fixed ...str
 	return append(out, slices.Insert(low, 1, fixed...)...)
 }
 
-// table rysuje nagłówek (rows[0]) i przewijane wiersze; sel spoza zakresu niczego nie zaznacza.
+// table draws the header (rows[0]) and scrolled rows; sel out of range selects nothing.
 func (m model) table(rows [][]col, sel, space int, empty string) []string {
 	var body []string
 	for i, r := range rows[1:] {
@@ -114,7 +113,7 @@ func (m model) table(rows [][]col, sel, space int, empty string) []string {
 	return append([]string{line(rows[0], false)}, window(body, max(0, sel), max(1, space-1))...)
 }
 
-// columns dodaje ostatnią kolumnę na resztę szerokości okna.
+// columns adds a last column that takes the rest of the window width.
 func (m model) columns(names []string, widths ...int) []col {
 	rest := m.w - 2
 	for _, w := range widths {
@@ -129,27 +128,24 @@ func (m model) columns(names []string, widths ...int) []col {
 
 func (m model) instanceRows() [][]col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"INSTANCJA", "HOST", "STAN", "ADRES", "UWAGI"}, 20+wide, 12, 10, 15+wide)
+	head := m.columns([]string{i18n.T("INSTANCE"), "HOST", i18n.T("STATE"), i18n.T("ADDRESS"), i18n.T("NOTES")}, 20+wide, 12, 10, 15+wide)
 	rows := [][]col{head}
 	for _, r := range m.v.Rows() {
-		st, ss := statusPL[r.In.Status], sGood
-		if st == "" {
-			st = r.In.Status
-		}
+		st, ss := strings.ToLower(r.In.Status), sGood
 		if r.In.Status != "Running" {
 			ss = sMuted
 		}
 		if m.v.Stale(r.Host) {
-			st, ss = "nieznany", sWarn
+			st, ss = "unknown", sWarn
 		}
-		rows = append(rows, cells(head, col{text: r.Label()}, col{text: m.v.State.Hosts[r.Host].Name}, col{text: st, style: ss}, col{text: r.IPs()}, col{text: r.Note(), style: sWarn}))
+		rows = append(rows, cells(head, col{text: r.Label()}, col{text: m.v.State.Hosts[r.Host].Name}, col{text: i18n.Text(st), style: ss}, col{text: r.IPs()}, col{text: i18n.Text(r.Note()), style: sWarn}))
 	}
 	return rows
 }
 
 func (m model) clientRows() [][]col {
 	wide := max(0, m.w-80) / 4
-	head := m.columns([]string{"KLIENT", "ADRES", "TYP", "STAN", "PRZEZ", "POŁĄCZENIE"}, 14+2*wide, 15, 10, 12, 6+wide)
+	head := m.columns([]string{i18n.T("CLIENT"), i18n.T("ADDRESS"), i18n.T("TYPE"), i18n.T("STATE"), i18n.T("VIA"), i18n.T("CONNECTION")}, 14+2*wide, 15, 10, 12, 6+wide)
 	users := m.v.Policy().Users
 	rows := [][]col{head}
 	for _, c := range m.v.State.ClientList() {
@@ -157,20 +153,20 @@ func (m model) clientRows() [][]col {
 		ss := sMuted
 		switch {
 		case !c.Disabled && len(users[c.User]) == 0:
-			st, ss = "brak dostępu", sWarn
-		case st == "połączony":
+			st, ss = "no access", sWarn
+		case st == "connected":
 			ss = sGood
-		case st == "nieznany":
+		case st == "unknown":
 			ss = sWarn
 		}
-		rows = append(rows, cells(head, col{text: c.Label()}, col{text: c.IP}, col{text: c.Group()}, col{text: st, style: ss}, col{text: via}, col{text: mesh.Ago(seen), style: sMuted}))
+		rows = append(rows, cells(head, col{text: c.Label()}, col{text: c.IP}, col{text: i18n.Text(c.Group())}, col{text: i18n.Text(st), style: ss}, col{text: via}, col{text: i18n.Text(mesh.Ago(seen)), style: sMuted}))
 	}
 	return rows
 }
 
 func (m model) userRows() [][]col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"UŻYTKOWNIK", "URZĄDZENIA", "GRUPY"}, 20+wide, 10)
+	head := m.columns([]string{i18n.T("USER"), i18n.T("DEVICES"), i18n.T("GROUPS")}, 20+wide, 10)
 	devices := map[string]int{}
 	for _, c := range m.v.State.ClientList() {
 		devices[c.User]++
@@ -179,7 +175,7 @@ func (m model) userRows() [][]col {
 	for _, u := range m.v.UserNames() {
 		groups := col{text: strings.Join(m.v.Policy().Users[u], ", ")}
 		if groups.text == "" {
-			groups = col{text: "brak dostępu", style: sWarn}
+			groups = col{text: i18n.T("no access"), style: sWarn}
 		}
 		rows = append(rows, cells(head, col{text: u}, col{text: fmt.Sprint(devices[u])}, groups))
 	}
@@ -188,7 +184,7 @@ func (m model) userRows() [][]col {
 
 func (m model) groupRows() [][]col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"GRUPA", "UŻYTKOWNICY", "DOSTĘP DO"}, 20+wide, 20+wide)
+	head := m.columns([]string{i18n.T("GROUP"), i18n.T("USERS"), i18n.T("ACCESS TO")}, 20+wide, 20+wide)
 	p := m.v.Policy()
 	rows := [][]col{head}
 	for _, g := range p.GroupNames() {
@@ -199,61 +195,68 @@ func (m model) groupRows() [][]col {
 
 func placesText(p mesh.Policy, group string) string {
 	if group == mesh.AdminGroup {
-		return "all (cała sieć, wbudowana)"
+		return i18n.T("all (whole network, built in)")
 	}
 	return strings.Join(p.Groups[group], ", ")
 }
 
 func (m model) hostRows() [][]col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"HOST", "ADRES", "TRASA", "INSTANCJE", "WIDZIANY"}, 14+wide, 12, 20+wide, 9)
+	head := m.columns([]string{"HOST", i18n.T("ADDRESS"), i18n.T("PATH"), i18n.T("INSTANCES"), i18n.T("LAST SEEN")}, 14+wide, 12, 20+wide, 9)
 	rows := [][]col{head}
 	for _, h := range m.v.State.Active() {
 		p, ps := m.v.PathText(h.ID), sGood
-		if p == "brak łączności" {
+		if p == "unreachable" {
 			ps = sBad
-		} else if strings.HasPrefix(p, "przez ") {
+		} else if strings.HasPrefix(p, "via ") {
 			ps = sWarn
 		}
-		seen := "nigdy"
+		seen := i18n.T("never")
 		if a, ok := m.v.Age[h.ID]; ok {
-			seen = fmt.Sprintf("%d s temu", a)
+			seen = i18n.T("%d s ago", a)
 		}
-		rows = append(rows, cells(head, col{text: h.Name}, col{text: mesh.HostIP(h.ID)}, col{text: p, style: ps}, col{text: fmt.Sprint(len(m.v.Status[h.ID].Instances))}, col{text: seen, style: sMuted}))
+		rows = append(rows, cells(head, col{text: h.Name}, col{text: mesh.HostIP(h.ID)}, col{text: i18n.Text(p), style: ps}, col{text: fmt.Sprint(len(m.v.Status[h.ID].Instances))}, col{text: seen, style: sMuted}))
 	}
 	return rows
 }
 
 func (m model) lockRows() [][]col {
 	wide := max(0, m.w-80) / 3
-	head := m.columns([]string{"HOST", "ZAPORA", "UWAGI"}, 16+wide, 26)
+	head := m.columns([]string{"HOST", i18n.T("FIREWALL"), i18n.T("NOTES")}, 16+wide, 26)
 	rows := [][]col{head}
 	for _, h := range m.v.State.Active() {
 		st, ss, note := m.v.LockText(h.ID), sWarn, ""
 		switch {
 		case m.v.Stale(h.ID):
-			st, note = "nieznana", "host nie odpowiada"
-		case st == "włączona":
+			st, note = "state unknown", i18n.T("host not responding")
+		case st == "on":
 			ss = sGood
-		case st == "wyłączona":
-			ss, note = sBad, "porty i tak dostępne z internetu"
+		case st == "off":
+			ss, note = sBad, i18n.T("ports still open to the internet")
 			if h.Endpoint == "" {
-				note = "porty bez ochrony, host za NAT"
+				note = i18n.T("ports unprotected, behind NAT")
 			}
 		}
-		rows = append(rows, cells(head, col{text: h.Name}, col{text: st, style: ss}, col{text: note, style: sWarn}))
+		rows = append(rows, cells(head, col{text: h.Name}, col{text: i18n.Text(st), style: ss}, col{text: note, style: sWarn}))
 	}
 	return rows
 }
 
+func (m model) ruleHost(r mesh.Rule) string {
+	if r.Host == 0 {
+		return i18n.T("all")
+	}
+	return m.v.RuleHost(r)
+}
+
 func (m model) ruleHead() []col {
 	wide := max(0, m.w-80) / 3
-	return m.columns([]string{"HOST", "OTWARTY PORT", "DOSTĘP Z", "OPIS"}, 16+wide, 15, 18+wide)
+	return m.columns([]string{"HOST", i18n.T("OPEN PORT"), i18n.T("ACCESS FROM"), i18n.T("DESCRIPTION")}, 16+wide, 15, 18+wide)
 }
 
 func (m model) fixedRule() string {
 	wg := fmt.Sprintf("%d-%d/udp", mesh.WGPort, mesh.ClientPort)
-	return line(cells(m.ruleHead(), col{text: "wszystkie", style: sMuted}, col{text: wg, style: sMuted}, col{text: "internet", style: sMuted}, col{text: "WireGuard, stała", style: sMuted}), false)
+	return line(cells(m.ruleHead(), col{text: i18n.T("all"), style: sMuted}, col{text: wg, style: sMuted}, col{text: "internet", style: sMuted}, col{text: i18n.T("WireGuard, permanent"), style: sMuted}), false)
 }
 
 func (m model) ruleRows() [][]col {
@@ -264,7 +267,7 @@ func (m model) ruleRows() [][]col {
 		if r.From == "internet" {
 			from = sWarn
 		}
-		rows = append(rows, cells(head, col{text: m.v.RuleHost(r)}, col{text: r.Ports + "/" + r.Proto}, col{text: r.From, style: from}, col{text: r.Note}))
+		rows = append(rows, cells(head, col{text: m.ruleHost(r)}, col{text: r.Ports + "/" + r.Proto}, col{text: r.From, style: from}, col{text: r.Note}))
 	}
 	return rows
 }
@@ -276,25 +279,25 @@ func (m model) footer() []string {
 		for _, j := range m.v.Status[h.ID].Jobs {
 			switch {
 			case j.Error:
-				add(sBad, "✗ "+j.Text)
+				add(sBad, "✗ "+i18n.Text(j.Text))
 			case !j.Done:
-				add(sWarn, "… "+j.Text)
+				add(sWarn, "… "+i18n.Text(j.Text))
 			case time.Now().Unix()-j.Started < 300:
-				add(sGood, "✓ "+j.Text)
+				add(sGood, "✓ "+i18n.Text(j.Text))
 			}
 		}
 		for _, e := range m.v.Status[h.ID].Errors {
-			add(sBad, "! "+h.Name+": "+e)
+			add(sBad, "! "+h.Name+": "+i18n.Text(e))
 		}
 	}
 	if m.v.Mixed() {
-		add(sWarn, "! Hosty mają różne wersje programu: hostweave status")
+		add(sWarn, "! "+i18n.T("Hosts run different versions of the program: hostweave status"))
 	}
 	if len(foot) > 6 {
 		foot = foot[len(foot)-6:]
 	}
 	if m.err != nil {
-		add(sBad, m.err.Error())
+		add(sBad, i18n.Text(m.err.Error()))
 	} else if m.note != "" && m.noteBad {
 		text := lipgloss.NewStyle().Width(m.w - 2).Render(printable(m.note))
 		first, rest, _ := strings.Cut(text, "\n")
@@ -310,34 +313,34 @@ func (m model) footer() []string {
 
 func (m model) keys() string {
 	if m.busy {
-		return "Czekam na odpowiedź agenta…"
+		return i18n.T("Waiting for the agent…")
 	}
 	if m.mode != "" {
 		return ""
 	}
-	s := "tab widok  ↑↓ wybór  "
+	s := i18n.T("tab view  ↑↓ select") + "  "
 	switch m.tab {
 	case tabInstances:
-		s += "m przenieś  t zaproś host"
+		s += i18n.T("m move  t invite host")
 	case tabClients:
-		s += "a dodaj  w włącz/wyłącz  r nowy klucz  x usuń"
+		s += i18n.T("a add  w enable/disable  r replace key  x remove")
 	case tabAccess:
 		if _, ok := m.selectedUser(); ok {
-			s += "g grupy użytkownika  a nowa grupa"
+			s += i18n.T("g user groups  a new group")
 		} else {
-			s += "a nowa grupa  e edytuj  x usuń"
+			s += i18n.T("a new group  e edit  x remove")
 		}
 	case tabHosts:
-		s += "x usuń host  t zaproś host"
+		s += i18n.T("x remove host  t invite host")
 	case tabFirewall:
-		s += "a otwórz port"
+		s += i18n.T("a open port")
 		if _, ok := m.selectedHost(); ok {
-			s += "  b zapora"
+			s += "  " + i18n.T("b firewall")
 		} else {
-			s += "  x zamknij port"
+			s += "  " + i18n.T("x close port")
 		}
 	}
-	return s + "  q wyjście"
+	return s + "  " + i18n.T("q quit")
 }
 
 func (m model) dialog() string {
@@ -351,11 +354,11 @@ func (m model) dialog() string {
 			if i == m.pick {
 				mark = sTitle.Render("› ")
 			}
-			hosts = append(hosts, mark+h.Name+"  "+sMuted.Render(m.v.PathText(h.ID)))
+			hosts = append(hosts, mark+h.Name+"  "+sMuted.Render(i18n.Text(m.v.PathText(h.ID))))
 		}
-		return box.Render(sTitle.Render("Przenieś "+m.subject.Label()+" z "+m.v.State.Hosts[m.subject.Host].Name+" na:") + "\n" +
+		return box.Render(sTitle.Render(i18n.T("Move %s from %s to:", m.subject.Label(), m.v.State.Hosts[m.subject.Host].Name)) + "\n" +
 			strings.Join(window(hosts, m.pick, max(3, m.h-16)), "\n") + "\n" +
-			sMuted.Render("Adres zostaje bez zmian. Instancja zatrzyma się na czas kopiowania.\nenter przenieś  esc anuluj"))
+			sMuted.Render(i18n.T("The address stays the same. The instance is stopped during the copy.\nenter move  esc cancel")))
 	case "groups":
 		var list []string
 		for i, g := range m.groups {
@@ -369,27 +372,27 @@ func (m model) dialog() string {
 			name := cell(g, 20)
 			list = append(list, mark+check+name+"  "+sMuted.Render(cell(placesText(m.v.Policy(), g), w-30)))
 		}
-		return box.Render(sTitle.Render("Grupy użytkownika "+m.user) + "\n" +
+		return box.Render(sTitle.Render(i18n.T("Groups of user %s", m.user)) + "\n" +
 			strings.Join(window(list, m.pick, max(3, m.h-18)), "\n") + "\n" +
-			sMuted.Render("Bez żadnej grupy użytkownik nie ma dostępu do niczego.\nspacja zaznacz  enter zapisz  esc anuluj"))
+			sMuted.Render(i18n.T("Without any group the user has no access to anything.\nspace select  enter save  esc cancel")))
 	case "ask":
-		return box.Render(sBad.Render(m.ask.title) + "\n" + m.ask.body + "\n" + sMuted.Render("t "+m.ask.yes+"  esc anuluj"))
+		return box.Render(sBad.Render(m.ask.title) + "\n" + m.ask.body + "\n" + sMuted.Render(m.ask.yes+"  "+i18n.T("esc cancel")))
 	case "client", "rule", "group":
 		s := m.form.view(w - 2)
 		if m.mode == "rule" && m.form.fields[ruleFrom].pick == fromInternet {
-			s += sWarn.Render("Port będzie publiczny: połączy się z nim każdy w internecie.") + "\n"
+			s += sWarn.Render(i18n.T("The port will be public: anyone on the internet can connect to it.")) + "\n"
 		}
-		keys := "↑↓ pole  ←→ wybór  enter dodaj  esc anuluj"
+		keys := i18n.T("↑↓ field  ←→ choice  enter add  esc cancel")
 		if m.mode == "group" {
-			keys = "↑↓ pole  enter zapisz  esc anuluj"
-			s += sMuted.Render("Miejsca: all, hosts, instances, isolated, clients albo adres w sieci.\nPort po dwukropku: 100.80.0.5:443, hosts:22/tcp. Bez portu wszystkie.") + "\n"
+			keys = i18n.T("↑↓ field  enter save  esc cancel")
+			s += sMuted.Render(i18n.T("Targets: all, hosts, instances, isolated, clients or a network address.\nPort after a colon: 100.80.0.5:443, hosts:22/tcp. No port means all.")) + "\n"
 		}
 		if m.form.err != "" {
 			s += sBad.Render(strings.TrimRight(cell(m.form.err, 3*(w-2)), " ")) + "\n"
 		}
 		return box.Render(s + sMuted.Render(keys))
 	case "token":
-		return box.Render(sTitle.Render("Na nowym hoście wykonaj (ważne godzinę, jednorazowe):") + "\nhostweave join " + m.token + "\n" + sMuted.Render("Do skopiowania wygodniejsze jest polecenie: hostweave invite\nenter zamknij"))
+		return box.Render(sTitle.Render(i18n.T("Run on the new host (valid for one hour, one use):")) + "\nhostweave join " + m.token + "\n" + sMuted.Render(i18n.T("For copying, this command is easier: hostweave invite")+"\n"+i18n.T("enter close")))
 	}
 	return ""
 }

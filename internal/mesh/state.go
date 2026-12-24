@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package mesh zawiera model sieci: hosty, adresy, klientów i reguły dostępu. Nie dotyka systemu.
+// Package mesh is the network model: hosts, addresses, clients and access rules. It does not touch the system.
 package mesh
 
 import (
@@ -11,25 +11,25 @@ import (
 	"time"
 )
 
-// Host to wpis o hoście, replikowany między agentami (wygrywa nowszy).
+// Host is a host entry, replicated between agents (the newer wins).
 type Host struct {
 	ID       int
 	Name     string
 	PubKey   string
-	Endpoint string // publiczny adres:port; puste dla hosta za NAT
+	Endpoint string // public address:port; empty for a host behind NAT
 	Updated  int64
 	Deleted  bool
-	Pending  bool // zaproszenie czekające na dołączenie; PubKey jest wtedy kluczem jednorazowym
+	Pending  bool // invite waiting to be used; PubKey is then a one-time key
 	Inviter  int
 	Expires  int64
 }
 
-// Lease to rezerwacja adresu przez kartę instancji (kluczem jest jej MAC).
+// Lease is an address reserved by an instance NIC (Key is its MAC).
 type Lease struct {
 	IP, Key, Name, Project string
 	Host                   int
 	Created, Updated       int64
-	Over                   int64 // wersja usuniętego wpisu, który ta rezerwacja zastąpiła
+	Over                   int64 // version of the deleted entry this lease replaced
 	Deleted                bool
 }
 
@@ -42,17 +42,17 @@ type State struct {
 	Settings Settings
 }
 
-// Status publikuje wyłącznie jego właściciel; większy Seq jest nowszy.
+// Status is published only by its owner; a higher Seq is newer.
 type Status struct {
 	Seq       int64
-	Endpoints map[int]string // skąd ten host widzi pozostałe
-	Paths     map[int]int    // przez który host prowadzi trasa (ten sam = bezpośrednio)
+	Endpoints map[int]string // where this host sees the others
+	Paths     map[int]int    // which host the route goes through (the same one = direct)
 	Instances []Instance
 	Jobs      []Job
-	Clients   map[string]ClientStat // klucz: adres klienta
-	Policy    int64                 // wersja konfiguracji dostępu wdrożona na tym hoście
+	Clients   map[string]ClientStat // key: client address
+	Policy    int64                 // access policy version applied on this host
 	Errors    []string
-	Version   string // wersja programu na tym hoście
+	Version   string // program version on this host
 }
 
 type Instance struct {
@@ -81,7 +81,7 @@ func NewState() State {
 
 func Stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
 
-// newer wybiera nowszą wersję wpisu. Przy remisie decyduje treść, żeby każdy host wybrał tak samo.
+// newer picks the newer version of an entry. Content breaks a tie, so that every host picks the same one.
 func newer[T any](a, b T, aUpdated, bUpdated int64) T {
 	if aUpdated != bUpdated {
 		if aUpdated > bUpdated {
@@ -97,8 +97,7 @@ func newer[T any](a, b T, aUpdated, bUpdated int64) T {
 	return b
 }
 
-// mergeLease jest przemienne. Przy sporze dwóch instancji wygrywa starsza rezerwacja.
-// mergeHost nie pozwala wrócić usuniętemu hostowi, który o usunięciu jeszcze nie wie.
+// mergeHost keeps a removed host from coming back when it does not know about the removal yet.
 func mergeHost(a, b Host) Host {
 	if a.PubKey == b.PubKey && a.Deleted != b.Deleted {
 		if a.Deleted {
@@ -109,6 +108,7 @@ func mergeHost(a, b Host) Host {
 	return newer(a, b, a.Updated, b.Updated)
 }
 
+// mergeLease is commutative. When two instances claim an address, the older lease wins.
 func mergeLease(a, b Lease) Lease {
 	switch {
 	case a.Over >= b.Updated && a.Over > 0:
@@ -176,10 +176,10 @@ func (s *State) Prune(now time.Time) {
 			delete(s.Leases, ip)
 		}
 	}
-	// Usunięci klienci i ACL zostają, żeby host wracający po długiej przerwie ich nie przywrócił.
+	// Removed clients and ACLs stay, so that a host returning after a long time cannot restore them.
 }
 
-// Active zwraca hosty, które dołączyły i nie zostały usunięte.
+// Active returns the hosts that have joined and have not been removed.
 func (s *State) Active() []Host {
 	var out []Host
 	for id := 1; id <= MaxHosts; id++ {
@@ -190,13 +190,13 @@ func (s *State) Active() []Host {
 	return out
 }
 
-// FreeID pomija tyle wolnych numerów, ile hostów publicznych jest przed zapraszającym,
-// więc dwa hosty zapraszające w tej samej chwili nie wydadzą tego samego.
+// FreeID skips as many free numbers as there are public hosts before the inviter,
+// so two hosts inviting at the same moment do not hand out the same one.
 func (s *State) FreeID(inviter int) (int, error) {
 	skip := slices.IndexFunc(s.PublicHosts(), func(h Host) bool { return h.ID == inviter })
 	for id := 1; id <= MaxHosts; id++ {
 		h, ok := s.Hosts[id]
-		if !ok || (h.Pending && time.Now().Unix() > h.Expires+86400) { // dawno wygasłe zaproszenie
+		if !ok || (h.Pending && time.Now().Unix() > h.Expires+86400) { // invite expired long ago
 			if skip > 0 {
 				skip--
 				continue
@@ -204,5 +204,5 @@ func (s *State) FreeID(inviter int) (int, error) {
 			return id, nil
 		}
 	}
-	return 0, fmt.Errorf("brak wolnych numerów hostów")
+	return 0, fmt.Errorf("no free host numbers")
 }

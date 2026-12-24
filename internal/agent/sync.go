@@ -11,7 +11,7 @@ import (
 	"hostweave/internal/mesh"
 )
 
-// snapshot zwraca głęboką kopię, bezpieczną do użycia bez blokady.
+// snapshot returns a copy that is safe to use without the lock.
 func (a *Agent) snapshot() mesh.Snapshot {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -27,7 +27,7 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 		if a.state.Hosts[id].Deleted {
 			continue
 		}
-		if id == a.Local.ID && a.status[id].Seq == 0 { // po restarcie: kto miał u nas klientów
+		if id == a.Local.ID && a.status[id].Seq == 0 { // after a restart: which clients were ours
 			maps.Copy(a.clients, st.Clients)
 		}
 		if id != a.Local.ID && st.Seq > a.status[id].Seq {
@@ -37,7 +37,7 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 	}
 	a.save()
 	if a.saved != old {
-		a.poke() // cudzą zmianę wdrażamy od razu
+		a.poke() // apply changes from others at once
 	}
 }
 
@@ -51,7 +51,7 @@ func (a *Agent) gossip() {
 		}
 		addr := mesh.UnderlayIP(h.ID)
 		if _, direct := self.Endpoints[h.ID]; known && !direct {
-			addr = mesh.HostIP(h.ID) // droga przez inny host
+			addr = mesh.HostIP(h.ID) // through another host
 		}
 		wg.Go(func() {
 			var r mesh.Snapshot
@@ -63,12 +63,12 @@ func (a *Agent) gossip() {
 	wg.Wait()
 }
 
-// news mówi, czy pozostałe hosty mają się o czymś dowiedzieć już teraz.
+// news reports whether the other hosts should learn something right now.
 func (a *Agent) news() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.status[a.Local.ID]
-	st.Seq, st.Clients = 0, nil // zmieniają się bez przerwy, a przejście klienta zgłasza trackOnce
+	st.Seq, st.Clients = 0, nil // they change all the time, and trackOnce reports client moves
 	b, _ := json.Marshal(st)
 	now := a.saved + string(b)
 	if now == a.told && time.Since(a.toldAt) < mesh.Heartbeat {

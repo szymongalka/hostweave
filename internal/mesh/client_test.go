@@ -24,7 +24,7 @@ func TestRemovedClientStaysRemoved(t *testing.T) {
 	gone := Client{IP: "100.96.0.5", Created: 1, Updated: 2, Deleted: true}
 	rekeyed := Client{IP: "100.96.0.5", Created: 1, Updated: 3, PubKey: testKey}
 	if !mergeClient(gone, rekeyed).Deleted || !mergeClient(rekeyed, gone).Deleted {
-		t.Fatal("zmiana klucza przywróciła usuniętego klienta")
+		t.Fatal("a key change restored a removed client")
 	}
 }
 

@@ -31,30 +31,30 @@ func TestACLSync(t *testing.T) {
 	_, _ = plan(testACL("80"))
 	first := a.state.ACLs["www"]
 	if first.Updated == 0 {
-		t.Fatal("nowy ACL nie trafił do sieci")
+		t.Fatal("a new ACL did not reach the network")
 	}
 	quiet("bez zmian", testACL("80"))
 
 	_, _ = plan(testACL("443"))
 	if c := a.state.ACLs["www"]; c.Updated <= first.Updated || c.Ingress[0]["destination_port"] != "443" {
-		t.Fatal("pominięto edycję", c)
+		t.Fatal("edit missed", c)
 	}
 
 	remote := testACL("8080")
 	remote.Updated = mesh.Stamp(a.state.ACLs["www"].Updated)
 	a.state.ACLs["www"] = remote
-	todo, _ := plan(testACL("443")) // host wrócił ze starą, nieedytowaną treścią
+	todo, _ := plan(testACL("443")) // the host came back with old, unedited content
 	if len(todo) != 1 || a.state.ACLs["www"].Updated != remote.Updated {
-		t.Fatal("stara treść wygrała z siecią", todo)
+		t.Fatal("old content won over the network", todo)
 	}
 	a.acls["www"] = aclMark{testACL("8080-8080").Body(), remote.Updated}
-	quiet("Incus zapisał regułę inaczej", testACL("8080-8080"))
+	quiet("Incus stored the rule differently", testACL("8080-8080"))
 
 	_, _ = plan()
 	if !a.state.ACLs["www"].Deleted {
-		t.Fatal("pominięto usunięcie")
+		t.Fatal("deletion missed")
 	}
-	quiet("usunięty")
+	quiet("deleted")
 }
 
 func TestACLRemovedElsewhere(t *testing.T) {
@@ -63,10 +63,10 @@ func TestACLRemovedElsewhere(t *testing.T) {
 	c := a.state.ACLs["www"]
 	c.Deleted, c.Updated = true, mesh.Stamp(c.Updated)
 	a.state.ACLs["www"] = c
-	for range 2 { // Incus odmawia, dopóki ACL jest używany
+	for range 2 { // Incus refuses while the ACL is in use
 		todo, _ := a.planACLs(map[string]mesh.ACL{"www": testACL("80")})
 		if len(todo) != 1 || !todo[0].Deleted || !a.state.ACLs["www"].Deleted {
-			t.Fatal("usunięcie przepadło", todo)
+			t.Fatal("deletion lost", todo)
 		}
 	}
 }
@@ -77,13 +77,13 @@ func TestACLConflictOnJoin(t *testing.T) {
 	shared.Updated = 5
 	a.state.ACLs["www"] = shared
 	if todo, err := a.planACLs(map[string]mesh.ACL{"www": testACL("22")}); err == nil || len(todo) > 0 || a.state.ACLs["www"].Updated != 5 {
-		t.Fatal("konflikt powinien zostać zgłoszony", todo, err)
+		t.Fatal("the conflict should be reported", todo, err)
 	}
 	if _, err := a.planACLs(map[string]mesh.ACL{"www": testACL("80")}); err != nil || a.acls["www"].Version != 5 {
-		t.Fatal("uzgodniona treść nadal jest konfliktem", err)
+		t.Fatal("matching content is still a conflict", err)
 	}
 	if todo, _ := a.planACLs(nil); len(todo) > 0 || !a.state.ACLs["www"].Deleted {
-		t.Fatal("pominięto usunięcie", todo)
+		t.Fatal("deletion missed", todo)
 	}
 }
 
@@ -94,11 +94,11 @@ func TestACLDeletionBeatsConflict(t *testing.T) {
 	a.state.ACLs["www"] = gone
 	own := map[string]mesh.ACL{"www": testACL("22")}
 	if todo, err := a.planACLs(own); err == nil || len(todo) > 0 || !a.state.ACLs["www"].Deleted {
-		t.Fatal("odrzucona treść wróciła do sieci", todo, err)
+		t.Fatal("rejected content returned to the network", todo, err)
 	}
 	_, _ = a.planACLs(nil)
 	if _, err := a.planACLs(own); err != nil || a.state.ACLs["www"].Deleted {
-		t.Fatal("ACL utworzony ponownie po usunięciu powinien trafić do sieci", err)
+		t.Fatal("an ACL created again after deletion should reach the network", err)
 	}
 }
 
@@ -108,6 +108,6 @@ func TestACLUnread(t *testing.T) {
 	c.Updated = 5
 	a.state.ACLs["www"], a.acls["www"] = c, aclMark{aclUnread, 5}
 	if todo, err := a.planACLs(map[string]mesh.ACL{"www": testACL("80-80")}); err != nil || len(todo) > 0 || a.state.ACLs["www"].Updated != 5 {
-		t.Fatal("własny zapis wzięto za edycję", todo, err)
+		t.Fatal("own write taken for an edit", todo, err)
 	}
 }

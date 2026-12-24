@@ -19,7 +19,7 @@ func (a *Agent) invite() (string, error) {
 	defer a.mu.Unlock()
 	me := a.state.Hosts[a.Local.ID]
 	if me.Endpoint == "" || me.Deleted {
-		return "", errors.New("zaproszenie może wystawić tylko host publiczny")
+		return "", errors.New("only a public host can issue an invite")
 	}
 	id, err := a.state.FreeID(me.ID)
 	if err != nil {
@@ -39,26 +39,26 @@ func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	h := a.state.Hosts[id]
-	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey { // nasza pierwsza odpowiedź nie dotarła
+	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey { // our first reply was lost
 		return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.state.Clone()}}, nil
 	}
 	if !h.Pending || h.Deleted || h.Inviter != a.Local.ID || time.Now().Unix() > h.Expires {
-		return api.JoinResp{}, errors.New("zaproszenie jest nieważne lub zostało już użyte")
+		return api.JoinResp{}, errors.New("the invite is invalid or has already been used")
 	}
 	if !mesh.NameRE.MatchString(r.Name) {
-		return api.JoinResp{}, errors.New("niedozwolona nazwa hosta")
+		return api.JoinResp{}, errors.New("host name is not allowed")
 	}
 	if err := mesh.ValidPeer(r.PubKey, r.Endpoint); err != nil {
 		return api.JoinResp{}, err
 	}
 	for _, o := range a.state.Active() {
 		if strings.EqualFold(o.Name, r.Name) {
-			return api.JoinResp{}, fmt.Errorf("nazwa %s jest już zajęta", r.Name)
+			return api.JoinResp{}, fmt.Errorf("name %s is already taken", r.Name)
 		}
 	}
 	a.state.Hosts[id] = mesh.Host{ID: id, Name: r.Name, PubKey: r.PubKey, Endpoint: r.Endpoint, Updated: mesh.Stamp(h.Updated)}
 	a.save()
-	time.AfterFunc(time.Second, a.poke) // odpowiedź musi wyjść, zanim zmienimy klucz
+	time.AfterFunc(time.Second, a.poke) // the reply must leave before the key changes
 	return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.state.Clone()}}, nil
 }
 
@@ -67,10 +67,10 @@ func (a *Agent) removeHost(id int) error {
 	defer a.mu.Unlock()
 	h, ok := a.state.Hosts[id]
 	if !ok || h.Deleted {
-		return errors.New("nie ma takiego hosta")
+		return errors.New("no such host")
 	}
 	if id == a.Local.ID {
-		return errors.New("nie można usunąć hosta, na którym działa to polecenie")
+		return errors.New("cannot remove the host this command runs on")
 	}
 	if h.Endpoint != "" && len(a.state.PublicHosts()) == 1 {
 		return errLastPublic
@@ -91,19 +91,19 @@ func (a *Agent) removeHost(id int) error {
 }
 
 var (
-	errLastPublic = errors.New("to jedyny host publiczny; bez niego sieć się rozpadnie")
-	errNoClient   = errors.New("nie ma takiego klienta")
+	errLastPublic = errors.New("this is the only public host; the network would fall apart without it")
+	errNoClient   = errors.New("no such client")
 )
 
 func (a *Agent) setDNS(s mesh.Settings) error {
 	for _, d := range s.DNS {
 		if ip, err := netip.ParseAddr(d); err != nil || !ip.Is4() {
-			return fmt.Errorf("%q nie jest adresem IPv4", d)
+			return fmt.Errorf("%q is not an IPv4 address", d)
 		}
 	}
 	for _, d := range s.Search {
 		if !mesh.DomainRE.MatchString(d) {
-			return fmt.Errorf("nieprawidłowa domena %q", d)
+			return fmt.Errorf("invalid domain %q", d)
 		}
 	}
 	a.mu.Lock()

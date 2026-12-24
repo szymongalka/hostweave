@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package incus rozmawia z lokalnym Incusem przez jego gniazdo.
+// Package incus talks to the local Incus through its socket.
 package incus
 
 import (
@@ -28,7 +28,7 @@ var incusHTTP = &http.Client{
 	}},
 }
 
-var ErrNotFound = errors.New("nie znaleziono")
+var ErrNotFound = errors.New("not found")
 
 func Call(method, path string, in, out any) error {
 	var body io.Reader
@@ -71,7 +71,7 @@ func Call(method, path string, in, out any) error {
 			return err
 		}
 		if op.StatusCode != 200 {
-			return fmt.Errorf("incus: operacja nie powiodła się: %s", op.Err)
+			return fmt.Errorf("incus: operation failed: %s", op.Err)
 		}
 		return nil
 	}
@@ -89,12 +89,12 @@ func Supported() error {
 		return err
 	}
 	if !slices.Contains(s.Ext, "network_bridge_bgp_instances") {
-		return errors.New("ta wersja Incusa nie ogłasza adresów instancji po BGP; potrzebna 7.2 lub nowsza (albo 7.0.1 LTS)")
+		return errors.New("this Incus version does not announce instance addresses over BGP; 7.2 or newer is needed (or 7.0.1 LTS)")
 	}
 	return nil
 }
 
-// EnsureNetworks zakłada te same sieci na każdym hoście. Istniejących ustawień webui nie zmienia.
+// EnsureNetworks creates the same networks on every host. It leaves existing web UI settings alone.
 func EnsureNetworks(id int, dns mesh.Settings) error {
 	var srv struct{ Config map[string]string }
 	if err := Call("GET", "/1.0", nil, &srv); err != nil {
@@ -103,9 +103,9 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 	want := map[string]string{
 		"core.bgp_address":  mesh.HostIP(id) + ":1790",
 		"core.bgp_asn":      strconv.Itoa(mesh.ASN(id)),
-		"core.bgp_routerid": fmt.Sprintf("169.254.2.%d", id), // inny niż w BIRD
+		"core.bgp_routerid": fmt.Sprintf("169.254.2.%d", id), // different from the one in BIRD
 	}
-	// Adres sprzed ponownego dołączenia należy już do innego hosta albo do nikogo.
+	// An address from before joining again now belongs to another host or to nobody.
 	a := srv.Config["core.https_address"]
 	if a == "" || strings.HasPrefix(a, "100.64.0.") && !strings.HasPrefix(a, mesh.HostIP(id)+":") {
 		want["core.https_address"] = mesh.HostIP(id) + ":8443"
@@ -123,7 +123,7 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			"bgp.ipv4.instances":     "true",
 			"bgp.peers.bird.address": mesh.HostIP(id), "bgp.peers.bird.asn": strconv.Itoa(mesh.ASN(id)),
 		}
-		if name == mesh.NetMain && dns.Updated != 0 { // dopóki nikt tego nie ustawił, nie ruszamy
+		if name == mesh.NetMain && dns.Updated != 0 { // left alone until somebody sets it
 			cfg["dns.nameservers"], cfg["dns.search"] = strings.Join(dns.DNS, ","), strings.Join(dns.Search, ",")
 		}
 		var cur struct{ Config map[string]string }
@@ -137,7 +137,7 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("sieć %s: %w", name, err)
+			return fmt.Errorf("network %s: %w", name, err)
 		}
 	}
 	var prof struct {
@@ -210,7 +210,7 @@ func Instances() ([]mesh.Instance, error) {
 	return out, nil
 }
 
-// PinIP zapisuje adres w konfiguracji karty, dzięki czemu wędruje on razem z instancją.
+// PinIP stores the address in the NIC configuration, so it travels with the instance.
 func PinIP(in mesh.Instance, dev, ip string) error {
 	path := "/1.0/instances/" + url.PathEscape(in.Name) + "?project=" + url.QueryEscape(in.Project)
 	var cur struct {

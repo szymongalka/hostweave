@@ -8,14 +8,15 @@ import (
 	"strings"
 
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
 
-const firewallUsage = `użycie:
-  hostweave firewall                      zapora i otwarte porty wszystkich hostów
+const firewallUsage = `usage:
+  hostweave firewall                      firewall and open ports of all hosts
   hostweave firewall on|off [HOST]
-  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|SIEĆ] [--note OPIS]
-  hostweave firewall close NR`
+  hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|NETWORK] [--note NOTE]
+  hostweave firewall close NO`
 
 func cmdFirewall(args []string, host, from, note string) error {
 	v, err := api.View()
@@ -24,14 +25,14 @@ func cmdFirewall(args []string, host, from, note string) error {
 	}
 	if len(args) == 0 {
 		w := newTable()
-		fmt.Fprintln(w, "HOST\tZAPORA OD INTERNETU")
+		fmt.Fprintln(w, i18n.T("HOST\tINTERNET FIREWALL"))
 		for _, h := range v.State.Active() {
-			fmt.Fprintf(w, "%s\t%s\n", h.Name, v.LockText(h.ID))
+			fmt.Fprintf(w, "%s\t%s\n", h.Name, i18n.Text(v.LockText(h.ID)))
 		}
-		fmt.Fprintln(w, "\nNR\tHOST\tPORT\tDOSTĘP Z\tOPIS")
-		fmt.Fprintf(w, "-\twszystkie\t%d-%d/udp\tinternet\tWireGuard, na stałe\n", mesh.WGPort, mesh.ClientPort)
+		fmt.Fprintln(w, "\n"+i18n.T("NO.\tHOST\tPORT\tACCESS FROM\tDESCRIPTION"))
+		fmt.Fprintf(w, "-\t%s\t%d-%d/udp\tinternet\t%s\n", i18n.T("all"), mesh.WGPort, mesh.ClientPort, i18n.T("WireGuard, permanent"))
 		for _, r := range v.Policy().RuleList() {
-			fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s\t%s\n", r.ID, v.RuleHost(r), r.Ports, r.Proto, r.From, r.Note)
+			fmt.Fprintf(w, "%s\t%s\t%s/%s\t%s\t%s\n", r.ID, ruleHost(v, r), r.Ports, r.Proto, r.From, r.Note)
 		}
 		return w.Flush()
 	}
@@ -50,9 +51,9 @@ func cmdFirewall(args []string, host, from, note string) error {
 		}
 		name := v.State.Hosts[id].Name
 		if args[0] == "on" {
-			return change(mesh.Change{Action: "lock", Host: id}, "Włączono zaporę: "+name)
+			return change(mesh.Change{Action: "lock", Host: id}, i18n.T("Firewall turned on: %s", name))
 		}
-		return change(mesh.Change{Action: "unlock", Host: id}, "Wyłączono zaporę: "+name)
+		return change(mesh.Change{Action: "unlock", Host: id}, i18n.T("Firewall turned off: %s", name))
 	case "open":
 		if len(args) != 2 {
 			return errors.New(firewallUsage)
@@ -68,33 +69,40 @@ func cmdFirewall(args []string, host, from, note string) error {
 				return err
 			}
 		}
-		return change(mesh.Change{Action: "open", Rule: r}, fmt.Sprintf("Otwarto %s/%s, host: %s, dostęp z: %s", r.Ports, r.Proto, v.RuleHost(r), r.From))
+		return change(mesh.Change{Action: "open", Rule: r}, i18n.T("Opened %s/%s, host: %s, access from: %s", r.Ports, r.Proto, ruleHost(v, r), r.From))
 	case "close":
 		if len(args) == 2 {
-			return change(mesh.Change{Action: "close", Rule: mesh.Rule{ID: args[1]}}, "Zamknięto port z reguły nr "+args[1])
+			return change(mesh.Change{Action: "close", Rule: mesh.Rule{ID: args[1]}}, i18n.T("Closed the port of rule no. %s", args[1]))
 		}
 	}
 	return errors.New(firewallUsage)
 }
 
-// change wysyła zmianę i mówi, co z nią dalej.
+func ruleHost(v mesh.View, r mesh.Rule) string {
+	if r.Host == 0 {
+		return i18n.T("all")
+	}
+	return v.RuleHost(r)
+}
+
+// change sends the change and says what happens next.
 func change(q mesh.Change, done string) error {
 	var r mesh.ChangeResult
 	if err := api.Local("POST", "/policy", q, &r); err != nil {
 		return err
 	}
 	if r.ID != "" {
-		done += " (nr " + r.ID + ")"
+		done += " " + i18n.T("(no. %s)", r.ID)
 	}
 	fmt.Println(done)
 	if r.Until != 0 {
-		fmt.Println("Zmiana działa próbnie przez 2 minuty. Sprawdź dostęp w nowym połączeniu i wykonaj: hostweave confirm")
-		fmt.Println("Bez potwierdzenia każdy host sam wróci do poprzedniej konfiguracji.")
+		fmt.Println(i18n.T("The change is on trial for 2 minutes. Check access over a new connection and run: hostweave confirm"))
+		fmt.Println(i18n.T("Without confirmation every host returns to the previous configuration on its own."))
 	}
 	if v, err := api.View(); err == nil {
 		for _, h := range v.State.Active() {
 			if v.Stale(h.ID) {
-				fmt.Printf("Uwaga: %s nie odpowiada i dostanie tę zmianę dopiero po powrocie.\n", h.Name)
+				fmt.Println(i18n.T("Note: %s is not responding and will get this change once it is back.", h.Name))
 			}
 		}
 	}
@@ -110,7 +118,7 @@ func cmdGroup(args []string) error {
 	switch {
 	case len(args) == 0:
 		w := newTable()
-		fmt.Fprintln(w, "GRUPA\tDOSTĘP DO\tUŻYTKOWNICY")
+		fmt.Fprintln(w, i18n.T("GROUP\tACCESS TO\tUSERS"))
 		for _, g := range p.GroupNames() {
 			list := p.Groups[g]
 			if g == mesh.AdminGroup {
@@ -120,11 +128,11 @@ func cmdGroup(args []string) error {
 		}
 		return w.Flush()
 	case args[0] == "set" && len(args) > 2:
-		return change(mesh.Change{Action: "group", Name: args[1], List: mesh.SplitList(strings.Join(args[2:], ","))}, "Zapisano grupę "+args[1])
+		return change(mesh.Change{Action: "group", Name: args[1], List: mesh.SplitList(strings.Join(args[2:], ","))}, i18n.T("Saved group %s", args[1]))
 	case args[0] == "remove" && len(args) == 2:
-		return change(mesh.Change{Action: "group-remove", Name: args[1]}, "Usunięto grupę "+args[1])
+		return change(mesh.Change{Action: "group-remove", Name: args[1]}, i18n.T("Removed group %s", args[1]))
 	}
-	return errors.New("użycie: hostweave group [set NAZWA MIEJSCE... | remove NAZWA]")
+	return errors.New("usage: hostweave group [set NAME TARGET... | remove NAME]")
 }
 
 func cmdUser(args []string) error {
@@ -136,7 +144,7 @@ func cmdUser(args []string) error {
 	case len(args) == 0:
 		p := v.Policy()
 		w := newTable()
-		fmt.Fprintln(w, "UŻYTKOWNIK\tGRUPY\tURZĄDZENIA")
+		fmt.Fprintln(w, i18n.T("USER\tGROUPS\tDEVICES"))
 		for _, u := range v.UserNames() {
 			var devs []string
 			for _, c := range v.State.ClientList() {
@@ -146,7 +154,7 @@ func cmdUser(args []string) error {
 			}
 			groups := strings.Join(p.Users[u], ", ")
 			if groups == "" {
-				groups = "brak dostępu"
+				groups = i18n.T("no access")
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\n", u, groups, strings.Join(devs, ", "))
 		}
@@ -156,7 +164,7 @@ func cmdUser(args []string) error {
 		if len(groups) == 1 && groups[0] == "none" {
 			groups = nil
 		}
-		return change(mesh.Change{Action: "user", Name: args[1], List: groups}, "Zapisano grupy użytkownika "+args[1])
+		return change(mesh.Change{Action: "user", Name: args[1], List: groups}, i18n.T("Saved groups of user %s", args[1]))
 	}
-	return errors.New("użycie: hostweave user [set UŻYTKOWNIK GRUPA... | set UŻYTKOWNIK none]")
+	return errors.New("usage: hostweave user [set USER GROUP... | set USER none]")
 }

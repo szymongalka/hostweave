@@ -7,7 +7,7 @@ import (
 	"maps"
 )
 
-// ACL to reguły sieciowe Incusa. Edytuje się je w webui dowolnego hosta, a agenci powielają zmianę.
+// ACL is an Incus network ACL. It is edited in the web UI of any host and replicated by the agents.
 type ACL struct {
 	Name, Description string
 	Config            map[string]string

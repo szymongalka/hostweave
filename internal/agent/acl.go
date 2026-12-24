@@ -14,16 +14,16 @@ import (
 	"hostweave/internal/system"
 )
 
-// aclMark to treść zastana w Incusie po wdrożeniu danej wersji; pusta oznacza wykonane usunięcie.
-// Każda inna treść jest edycją użytkownika.
+// aclMark is the content found in Incus after a version was applied; empty means it was deleted.
+// Any other content is an edit by the user.
 type aclMark struct {
 	Body    string
 	Version int64
 }
 
-const aclUnread = "?" // wdrożone, ale treści nie udało się jeszcze odczytać
+const aclUnread = "?" // applied, but the content could not be read back yet
 
-// planACLs zapisuje w stanie zmiany użytkownika i zwraca wpisy, które trzeba wdrożyć w Incusie. Wymaga a.mu.
+// planACLs records user edits in the state and returns the entries to apply in Incus. It needs a.mu.
 func (a *Agent) planACLs(cur map[string]mesh.ACL) (todo []mesh.ACL, err error) {
 	names := map[string]bool{}
 	for _, l := range []map[string]mesh.ACL{cur, a.state.ACLs} {
@@ -54,7 +54,7 @@ func (a *Agent) planACLs(cur map[string]mesh.ACL) (todo []mesh.ACL, err error) {
 		case !want.Deleted && body == want.Body():
 			a.acls[n] = aclMark{body, want.Updated}
 		case !managed:
-			err = errors.Join(err, fmt.Errorf("%s ma tu inną treść niż w sieci; zmień nazwę albo uzgodnij treść", n))
+			err = errors.Join(err, fmt.Errorf("%s differs here from the one in the network; rename it or make the content the same", n))
 		case mark.Version != want.Updated:
 			todo = append(todo, want)
 		}
@@ -83,7 +83,7 @@ func (a *Agent) syncACLs() error {
 			a.acls[c.Name] = aclMark{"", c.Updated}
 		} else {
 			mark := aclMark{aclUnread, c.Updated}
-			var now mesh.ACL // Incus może zapisać reguły w innej postaci
+			var now mesh.ACL // Incus may store the rules in another form
 			if incus.Call("GET", incus.ACLPath+"/"+url.PathEscape(c.Name), nil, &now) == nil {
 				mark.Body = now.Body()
 			}

@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/profile"
 )
@@ -22,10 +23,10 @@ import (
 func testView() mesh.View {
 	now := time.Now().Unix()
 	v := mesh.View{Self: 1, State: mesh.NewState(), Status: map[int]mesh.Status{}, Age: map[int]int{1: 0, 2: 3, 3: 90}}
-	for i, name := range []string{"fra1", "waw1", "dom"} {
+	for i, name := range []string{"fra1", "waw1", "home"} {
 		id := i + 1
 		h := mesh.Host{ID: id, Name: name, PubKey: strings.Repeat("A", 43) + "=", Endpoint: fmt.Sprintf("203.0.113.%d:51820", id)}
-		if name == "dom" {
+		if name == "home" {
 			h.Endpoint = ""
 		}
 		v.State.Hosts[id] = h
@@ -37,25 +38,25 @@ func testView() mesh.View {
 	}
 	st := v.Status[1]
 	st.Clients["100.96.0.5"] = mesh.ClientStat{Claim: now, Handshake: now}
-	st.Jobs = []mesh.Job{{ID: "1", Text: "Kopiowanie\nżółtej instancji " + strings.Repeat("długi opis ", 20), Started: now}}
+	st.Jobs = []mesh.Job{{ID: "1", Text: "Copying\nthe café instance " + strings.Repeat("long text ", 20), Started: now}}
 	v.Status[1] = st
 	v.State.Clients["100.96.1.1"] = mesh.Client{IP: "100.96.1.1", Name: "tablet", User: "ola"}
 	p := mesh.Policy{
 		Locked: []int{1},
-		Groups: map[string][]string{"serwis": {"100.80.0.5:443/tcp", "hosts:22/tcp"}, "stara": {"instances"}},
-		Users:  map[string][]string{"jan": {"serwis"}},
+		Groups: map[string][]string{"service": {"100.80.0.5:443/tcp", "hosts:22/tcp"}, "unused": {"instances"}},
+		Users:  map[string][]string{"jan": {"service"}},
 	}
 	for i := range 30 {
 		ip := fmt.Sprintf("100.96.0.%d", i+5)
 		v.State.Clients[ip] = mesh.Client{IP: ip, Name: fmt.Sprintf("laptop-%02d", i), User: "jan"}
-		p.Rules = append(p.Rules, mesh.Rule{ID: fmt.Sprint(i + 1), Host: i % 3, Proto: "tcp", Ports: fmt.Sprint(8000 + i), From: "internet", Note: strings.Repeat("ż", 60)})
+		p.Rules = append(p.Rules, mesh.Rule{ID: fmt.Sprint(i + 1), Host: i % 3, Proto: "tcp", Ports: fmt.Sprint(8000 + i), From: "internet", Note: strings.Repeat("é", 60)})
 	}
 	v.State.Access = mesh.Access{Cur: p, Updated: 1}
 	v.State.Settings = mesh.Settings{DNS: []string{"100.96.0.53"}, Search: []string{"internal.example.com", "app.example.com"}}
 	return v
 }
 
-// onTrial zwraca widok z rozpoczętą próbą, w której host 2 dostał zaporę.
+// onTrial returns a view with a running trial in which host 2 got a firewall.
 func onTrial(left time.Duration) mesh.View {
 	v := testView()
 	prev := v.State.Access.Cur
@@ -92,18 +93,18 @@ func press(m model, keys ...string) model {
 func testProfile(m model) model {
 	hosts := m.v.State.PublicHosts()
 	c := m.v.State.ClientList()[0]
-	return send(m, doneMsg{text: "Dodano", profile: profileBox{client: c, key: strings.Repeat("K", 43) + "=", hosts: hosts, unsaved: hosts}})
+	return send(m, doneMsg{text: "Added", profile: profileBox{client: c, key: strings.Repeat("K", 43) + "=", hosts: hosts, unsaved: hosts}})
 }
 
 func TestTUINavigation(t *testing.T) {
 	m := testModel(80, 24)
 	for _, want := range []int{tabClients, tabAccess, tabHosts, tabFirewall, tabInstances} {
 		if m = press(m, "tab"); m.tab != want {
-			t.Fatalf("zakładka %d, oczekiwano %d", m.tab, want)
+			t.Fatalf("tab %d, want %d", m.tab, want)
 		}
 	}
 	if m = press(m, "left"); m.tab != tabFirewall {
-		t.Fatal("strzałka w lewo nie zawija do ostatniej zakładki")
+		t.Fatal("the left arrow does not wrap to the last tab")
 	}
 
 	m = press(m, "right", "right", "down", "down")
@@ -112,7 +113,7 @@ func TestTUINavigation(t *testing.T) {
 	delete(v.State.Clients, "100.96.0.5")
 	m = send(press(m, "right"), viewMsg{v: v})
 	if got, _ := press(m, "left").selectedClient(); got.IP != want.IP {
-		t.Fatalf("kursor przeskoczył z %s na %s", want.IP, got.IP)
+		t.Fatalf("the cursor jumped from %s to %s", want.IP, got.IP)
 	}
 	m = send(m, viewMsg{v: mesh.View{State: mesh.NewState()}})
 	for range tabCount {
@@ -124,27 +125,27 @@ func TestTUINavigation(t *testing.T) {
 func TestTUIClientForm(t *testing.T) {
 	m := press(testModel(80, 24), "right", "a", "q", "n", "h", "k", "tab", "t", "x")
 	if m.mode != "client" || m.form.fields[clientName].text != "qnhk" || m.form.fields[clientUser].text != "tx" {
-		t.Fatalf("litery nie trafiły do pól: %+v", m.form.fields)
+		t.Fatalf("letters did not reach the fields: %+v", m.form.fields)
 	}
 	m = press(m, "tab", "right", "tab", "right")
 	r, err := m.form.client()
 	if err != nil || r.Action != "add" || r.Name != "qnhk" || r.User != "tx" || !r.External || r.Keepalive != mesh.PhoneKeepalive {
 		t.Fatal(r, err)
 	}
-	bad := press(m, "up", "up", "Ż", "enter")
+	bad := press(m, "up", "up", "É", "enter")
 	if bad.busy || bad.form.err == "" || bad.form.at != clientUser {
-		t.Fatal("przyjęto błędną nazwę użytkownika")
+		t.Fatal("accepted an invalid user name")
 	}
 	m = press(m, "enter")
 	if !m.busy || press(m, "esc").mode != "client" {
-		t.Fatal("formularz powinien czekać na odpowiedź agenta")
+		t.Fatal("the form should wait for the agent")
 	}
-	m = send(m, doneMsg{err: errors.New("klient już istnieje")})
-	if m.busy || m.mode != "client" || m.form.err != "klient już istnieje" {
-		t.Fatal("błąd agenta powinien zostać w formularzu")
+	m = send(m, doneMsg{err: errors.New("client already exists")})
+	if m.busy || m.mode != "client" || m.form.err != "client already exists" {
+		t.Fatal("an agent error should stay in the form")
 	}
 	if m = press(m, "esc"); m.mode != "" || m.form.fields != nil {
-		t.Fatal("esc nie zamknął formularza")
+		t.Fatal("esc did not close the form")
 	}
 }
 
@@ -154,8 +155,8 @@ func TestTUIRuleForm(t *testing.T) {
 	if err != nil || r.Host != 2 || r.Ports != "443" || r.Proto != "tcp" || r.From != "203.0.113.7/32" {
 		t.Fatal(r, err)
 	}
-	if strings.Contains(m.View(), "publiczny") || !strings.Contains(press(m, "right").View(), "publiczny") {
-		t.Fatal("ostrzeżenie o publicznym porcie nie zależy od źródła")
+	if strings.Contains(m.View(), "will be public") || !strings.Contains(press(m, "right").View(), "will be public") {
+		t.Fatal("the public port warning does not depend on the source")
 	}
 	open := press(m, "right")
 	if pub, err := open.form.rule(open.hosts); err != nil || pub.From != "internet" {
@@ -163,7 +164,7 @@ func TestTUIRuleForm(t *testing.T) {
 	}
 	m.form.fields[ruleCIDR].text = "internet"
 	if bad := press(m, "enter"); bad.busy || bad.form.err == "" {
-		t.Fatal("słowo internet przeszło jako własna sieć")
+		t.Fatal("the word internet passed as an own network")
 	}
 	m.form.fields[ruleCIDR].text = "203.0.113.7/24"
 	if r, err = m.form.rule(m.hosts); err != nil || r.From != "203.0.113.0/24" {
@@ -171,15 +172,15 @@ func TestTUIRuleForm(t *testing.T) {
 	}
 	m.form.fields[ruleCIDR].text = "100.112.0.0/12"
 	if bad := press(m, "enter"); bad.busy || bad.form.err == "" {
-		t.Fatal("reguła zapory przyjęła adresy klientów")
+		t.Fatal("the firewall rule accepted client addresses")
 	}
 	m.form.fields[ruleCIDR].text = "203.0.113.0/24"
 	if !press(m, "enter").busy {
-		t.Fatal("nie wysłano poprawnej reguły")
+		t.Fatal("a valid rule was not sent")
 	}
 	m.form.fields[rulePort].text = "7946"
 	if m = press(m, "enter"); m.busy || m.form.err == "" {
-		t.Fatal("przyjęto port zarezerwowany")
+		t.Fatal("accepted a reserved port")
 	}
 }
 
@@ -190,56 +191,56 @@ func TestTUIFirewall(t *testing.T) {
 		m.v.Status[id] = st
 	}
 	m = press(m, "left")
-	if a := press(m, "b"); a.mode != "ask" || a.ask.yes != "wyłącz" {
-		t.Fatal("włączona zapora powinna dać się wyłączyć")
+	if a := press(m, "b"); a.mode != "ask" || a.ask.yes != "y turn off" {
+		t.Fatal("it should be possible to turn off an active firewall")
 	}
 	m = press(m, "down")
-	if !strings.Contains(m.View(), "porty i tak dostępne z internetu") {
-		t.Fatal("brak ostrzeżenia o wyłączonej zaporze")
+	if !strings.Contains(m.View(), "ports still open to the internet") {
+		t.Fatal("no warning about a firewall that is off")
 	}
 	a := press(m, "b")
-	if a.mode != "ask" || a.ask.yes != "włącz" || a.busy || !press(a, "t").busy {
-		t.Fatal("włączenie zapory wymaga potwierdzenia")
+	if a.mode != "ask" || a.ask.yes != "y turn on" || a.busy || !press(a, "y").busy {
+		t.Fatal("turning on the firewall requires confirmation")
 	}
 	if a := press(m, "down", "b"); a.mode != "" || !a.noteBad {
-		t.Fatal("zapory hosta bez łączności nie da się sprawdzić")
+		t.Fatal("the firewall of an unreachable host cannot be checked")
 	}
-	if a := press(m, "down", "down", "x"); a.mode != "ask" || a.ask.yes != "zamknij" {
-		t.Fatal("zamknięcie portu wymaga potwierdzenia")
+	if a := press(m, "down", "down", "x"); a.mode != "ask" || a.ask.yes != "y close" {
+		t.Fatal("closing a port requires confirmation")
 	}
 	if press(press(m, "tab"), "b").mode != "" {
-		t.Fatal("klawisze zapory działają poza jej zakładką")
+		t.Fatal("firewall keys work outside their tab")
 	}
 }
 
 func TestTUIAccess(t *testing.T) {
 	m := press(testModel(80, 24), "right", "right")
-	if out := m.View(); !strings.Contains(out, "brak dostępu") || !strings.Contains(out, "serwis") || !strings.Contains(out, "wbudowana") {
-		t.Fatal("brak użytkowników albo grup:\n" + out)
+	if out := m.View(); !strings.Contains(out, "no access") || !strings.Contains(out, "service") || !strings.Contains(out, "built in") {
+		t.Fatal("users or groups missing:\n" + out)
 	}
 	g := press(m, "g")
-	if g.mode != "groups" || g.user != "jan" || !slices.Equal(g.marked, []string{"serwis"}) {
+	if g.mode != "groups" || g.user != "jan" || !slices.Equal(g.marked, []string{"service"}) {
 		t.Fatal(g.mode, g.user, g.marked)
 	}
-	if on := press(g, " "); !slices.Equal(on.marked, []string{"serwis", mesh.AdminGroup}) || !slices.Equal(press(on, " ").marked, g.marked) || !press(on, "enter").busy {
-		t.Fatal("spacja nie przełącza grupy", on.marked)
+	if on := press(g, " "); !slices.Equal(on.marked, []string{"service", mesh.AdminGroup}) || !slices.Equal(press(on, " ").marked, g.marked) || !press(on, "enter").busy {
+		t.Fatal("space does not toggle a group", on.marked)
 	}
 
 	admin := press(m, "down", "down")
 	for _, k := range []string{"e", "x", "g"} {
 		if a := press(admin, k); a.mode != "" || !a.noteBad {
-			t.Fatalf("klawisz %s działa na wbudowanej grupie", k)
+			t.Fatalf("key %s works on the built-in group", k)
 		}
 	}
 	used := press(admin, "down")
 	if a := press(used, "x"); a.mode != "" || !strings.Contains(a.note, "jan") {
-		t.Fatal("usunięto używaną grupę")
+		t.Fatal("removed a group in use")
 	}
-	if a := press(used, "down", "x"); a.mode != "ask" || !press(a, "t").busy {
-		t.Fatal("usunięcie wolnej grupy wymaga potwierdzenia")
+	if a := press(used, "down", "x"); a.mode != "ask" || !press(a, "y").busy {
+		t.Fatal("removing an unused group requires confirmation")
 	}
 	e := press(used, "e", "tab", ", clients")
-	if q, err := e.form.group(e.v.Policy()); err != nil || q.Name != "serwis" || !slices.Equal(q.List, []string{"100.80.0.5:443/tcp", "clients", "hosts:22/tcp"}) {
+	if q, err := e.form.group(e.v.Policy()); err != nil || q.Name != "service" || !slices.Equal(q.List, []string{"100.80.0.5:443/tcp", "clients", "hosts:22/tcp"}) {
 		t.Fatal(q, err)
 	}
 }
@@ -250,14 +251,14 @@ func TestTUIGroupForm(t *testing.T) {
 		name, places string
 		at           int
 	}{
-		{"Zła", "hosts", groupName}, {"serwis", "hosts", groupName}, {"admin", "hosts", groupName},
-		{"nowa", "", groupPlaces}, {"nowa", "8.8.8.8", groupPlaces}, {"nowa", "hosts:0", groupPlaces},
+		{"Café", "hosts", groupName}, {"service", "hosts", groupName}, {"admin", "hosts", groupName},
+		{"new", "", groupPlaces}, {"new", "8.8.8.8", groupPlaces}, {"new", "hosts:0", groupPlaces},
 	} {
 		if bad := press(m, c.name, "tab", c.places, "enter"); bad.busy || bad.form.err == "" || bad.form.at != c.at {
-			t.Errorf("przyjęto grupę %q z miejscami %q", c.name, c.places)
+			t.Errorf("accepted group %q with targets %q", c.name, c.places)
 		}
 	}
-	ok := press(m, "nowa", "tab", "hosts:22, 100.80.0.5:443")
+	ok := press(m, "new", "tab", "hosts:22, 100.80.0.5:443")
 	if q, err := ok.form.group(ok.v.Policy()); err != nil || !slices.Equal(q.List, []string{"100.80.0.5:443/tcp", "hosts:22/tcp"}) || !press(ok, "enter").busy {
 		t.Fatal(q, err)
 	}
@@ -266,16 +267,16 @@ func TestTUIGroupForm(t *testing.T) {
 func TestTUITrial(t *testing.T) {
 	plain := testModel(80, 24)
 	if a := press(plain, "p"); a.busy || !a.noteBad {
-		t.Fatal("zatwierdzono próbę, której nie ma")
+		t.Fatal("confirmed a trial that does not exist")
 	}
 	m := send(plain, viewMsg{v: onTrial(time.Minute)})
 	for range tabCount {
 		m = press(m, "tab")
-		if !strings.Contains(m.View(), "cofnie się za") || !press(m, "p").busy {
-			t.Fatalf("zakładka %d nie pozwala zatwierdzić próby", m.tab)
+		if !strings.Contains(m.View(), "will be reverted in") || !press(m, "p").busy {
+			t.Fatalf("tab %d does not allow confirming the trial", m.tab)
 		}
-		if a := press(m, "z"); a.mode != "ask" || a.busy || !press(a, "t").busy {
-			t.Fatal("cofnięcie wymaga potwierdzenia")
+		if a := press(m, "z"); a.mode != "ask" || a.busy || !press(a, "y").busy {
+			t.Fatal("reverting requires confirmation")
 		}
 	}
 
@@ -285,11 +286,11 @@ func TestTUITrial(t *testing.T) {
 		note    string
 		expired bool
 	}{
-		"termin minął":        {mesh.Access{Cur: *trial.Prev, Updated: 101}, "nie została zatwierdzona", true},
-		"agent jeszcze czeka": {mesh.Access{Cur: trial.Cur, Prev: trial.Prev, Until: 1, Updated: 100}, "nie została zatwierdzona", true},
-		"zatwierdzona":        {mesh.Access{Cur: trial.Cur, Updated: 200}, "została zatwierdzona", false},
-		"cofnięta ręcznie":    {mesh.Access{Cur: *trial.Prev, Updated: 200}, "została cofnięta", false},
-		"kolejna zmiana trwa": {mesh.Access{Cur: trial.Cur, Prev: trial.Prev, Until: trial.Until, Updated: 200}, "", false},
+		"deadline passed":        {mesh.Access{Cur: *trial.Prev, Updated: 101}, "was not confirmed", true},
+		"agent still waiting":    {mesh.Access{Cur: trial.Cur, Prev: trial.Prev, Until: 1, Updated: 100}, "was not confirmed", true},
+		"confirmed":              {mesh.Access{Cur: trial.Cur, Updated: 200}, "was confirmed", false},
+		"reverted by hand":       {mesh.Access{Cur: *trial.Prev, Updated: 200}, "was reverted", false},
+		"another change running": {mesh.Access{Cur: trial.Cur, Prev: trial.Prev, Until: trial.Until, Updated: 200}, "", false},
 	} {
 		v := testView()
 		v.State.Access = c.access
@@ -303,7 +304,7 @@ func TestTUITrial(t *testing.T) {
 func TestTUIClientWithoutGroups(t *testing.T) {
 	m := testModel(80, 24)
 	for _, r := range m.clientRows()[1:] {
-		if (r[3].text == "brak dostępu") != strings.HasPrefix(r[0].text, "ola/") {
+		if (r[3].text == "no access") != strings.HasPrefix(r[0].text, "ola/") {
 			t.Fatal(r[0].text, r[3].text)
 		}
 	}
@@ -313,13 +314,13 @@ func TestTUIProfile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	m := press(testProfile(testModel(120, 45)), "esc", "q", "ctrl+c", "right")
 	if m.mode != "profile" || m.profile.pick != 1 || !strings.Contains(m.View(), "▀") {
-		t.Fatal("ekran profilu zamknął się albo nie pokazuje kodu QR")
+		t.Fatal("the profile screen closed or shows no QR code")
 	}
-	if !strings.Contains(testProfile(testModel(80, 24)).View(), "za małe na kod QR") {
-		t.Fatal("brak informacji o za małym oknie")
+	if !strings.Contains(testProfile(testModel(80, 24)).View(), "too small for the QR code") {
+		t.Fatal("no message about the window being too small")
 	}
 	if press(m, "enter").mode != "profile" || press(m, "enter", "enter").profile.key != "" {
-		t.Fatal("zamknięcie bez zapisu wymaga drugiego enter i czyści klucz")
+		t.Fatal("closing without saving requires a second enter and clears the key")
 	}
 	second := profile.Path(m.profile.client, m.profile.hosts[1])
 	if err := os.MkdirAll(filepath.Dir(second), 0o700); err != nil {
@@ -329,18 +330,18 @@ func TestTUIProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m = press(m, "s"); len(m.profile.files) != 1 || m.profile.err == "" {
-		t.Fatal("nadpisano istniejący plik", m.profile.files)
+		t.Fatal("overwrote an existing file", m.profile.files)
 	}
 	_ = os.Remove(second)
 	if m = press(m, "s"); len(m.profile.files) != 2 || m.profile.err != "" {
 		t.Fatal(m.profile.files, m.profile.err)
 	}
 	if m = press(m, "enter"); m.mode != "" || m.profile.key != "" {
-		t.Fatal("klucz został w pamięci modelu")
+		t.Fatal("the key stayed in the model")
 	}
 }
 
-// longView ma najdłuższe dozwolone nazwy i tyle elementów, że każda lista musi się przewijać.
+// longView has the longest allowed names and enough items to make every list scroll.
 func longView() mesh.View {
 	v := onTrial(2 * time.Minute)
 	acc := &v.State.Access
@@ -348,7 +349,7 @@ func longView() mesh.View {
 		h := mesh.Host{ID: i + 1, Name: fmt.Sprintf("h%02d-%s", i, strings.Repeat("w", 36)), PubKey: strings.Repeat("A", 43) + "=", Endpoint: "203.0.113.9:51820"}
 		v.State.Hosts[h.ID] = h
 		st := v.Status[h.ID]
-		st.Errors = []string{strings.Repeat("błąd ", 30)}
+		st.Errors = []string{strings.Repeat("error ", 30)}
 		st.Instances = []mesh.Instance{{Name: strings.Repeat("i", 63), Project: strings.Repeat("p", 63), Status: "Running"}}
 		v.Status[h.ID] = st
 		name := fmt.Sprintf("n%02d-%s", i, strings.Repeat("m", 28))
@@ -365,53 +366,53 @@ func TestTUIFits(t *testing.T) {
 	empty.State.Hosts[1] = mesh.Host{ID: 1, Name: "fra1"}
 	calm := longView()
 	calm.State.Access.Prev = nil
-	views := map[string]mesh.View{"puste": empty, "zwykłe": testView(), "długie": calm, "długie z próbą": longView()}
+	views := map[string]mesh.View{"empty": empty, "normal": testView(), "long": calm, "long with trial": longView()}
 	for _, size := range [][2]int{{80, 24}, {120, 45}} {
 		w, h := size[0], size[1]
 		for data, v := range views {
 			base := send(testModel(w, h), viewMsg{v: v})
 			noisy := base
-			noisy.warn("Błąd: " + strings.Repeat("żółw ", 40))
+			noisy.warn("Error: " + strings.Repeat("café ", 40))
 			screens := map[string]model{
-				"przenoszenie": press(base, "m", "down", "down"), "klucz": press(base, "tab", "r"), "usuwanie klienta": press(base, "tab", "x"),
-				"nowy klient": press(base, "tab", "a", "enter"), "cofnięcie": press(base, "z"),
-				"token": send(base, doneMsg{token: strings.Repeat("x", 230)}), "czekanie": press(base, "t"),
+				"move": press(base, "m", "down", "down"), "key": press(base, "tab", "r"), "client removal": press(base, "tab", "x"),
+				"new client": press(base, "tab", "a", "enter"), "revert": press(base, "z"),
+				"token": send(base, doneMsg{token: strings.Repeat("x", 230)}), "waiting": press(base, "t"),
 			}
 			for tab := range tabCount {
 				noisy.tab, base.tab = tab, tab
 				last := press(noisy, strings.Split(strings.Repeat("down ", 80), " ")[:80]...)
-				screens[fmt.Sprint("zakładka ", tab)], screens[fmt.Sprint("zakładka z błędem ", tab)] = base, noisy
-				screens[fmt.Sprint("koniec zakładki ", tab)] = last
+				screens[fmt.Sprint("tab ", tab)], screens[fmt.Sprint("tab with error ", tab)] = base, noisy
+				screens[fmt.Sprint("end of tab ", tab)] = last
 				for _, k := range []string{"a", "b", "e", "g", "x"} {
-					screens[fmt.Sprint("okno ", k, tab)], screens[fmt.Sprint("okno z końca ", k, tab)] = press(base, k), press(last, k)
+					screens[fmt.Sprint("dialog ", k, tab)], screens[fmt.Sprint("dialog from end ", k, tab)] = press(base, k), press(last, k)
 				}
 			}
 			base.tab = tabFirewall
-			screens["reguła"] = press(base, "a", "tab", "tab", "tab", strings.Repeat("9", 43), "tab", strings.Repeat("w", 60), "enter")
+			screens["rule"] = press(base, "a", "tab", "tab", "tab", strings.Repeat("9", 43), "tab", strings.Repeat("w", 60), "enter")
 			base.tab = tabAccess
-			screens["nowa grupa"] = press(base, "a", strings.Repeat("g", 32), "tab", strings.Repeat("hosts:22, ", 30)+"zły", "enter")
-			screens["błąd grupy"] = press(base, "a", "nowa", "tab", strings.Repeat("z", 1000), "enter")
+			screens["new group"] = press(base, "a", strings.Repeat("g", 32), "tab", strings.Repeat("hosts:22, ", 30)+"bad", "enter")
+			screens["group error"] = press(base, "a", "new", "tab", strings.Repeat("z", 1000), "enter")
 			if len(v.State.PublicHosts()) > 0 && len(v.State.ClientList()) > 0 {
-				screens["profil"] = press(testProfile(base), "enter")
+				screens["profile"] = press(testProfile(base), "enter")
 			}
 			for name, s := range screens {
 				raw := s.screen()
 				if lipgloss.Width(raw) > w || lipgloss.Height(raw) > h {
-					t.Errorf("%s, dane %s: %dx%d nie mieści się w %dx%d", name, data, lipgloss.Width(raw), lipgloss.Height(raw), w, h)
+					t.Errorf("%s, data %s: %dx%d does not fit in %dx%d", name, data, lipgloss.Width(raw), lipgloss.Height(raw), w, h)
 				}
-				keys, lists := "q wyjście", len(s.ids(s.tab)) > 0
+				keys, lists := i18n.T("q quit"), len(s.ids(s.tab)) > 0
 				switch {
 				case s.mode == "profile":
-					keys, lists = "enter zamknij", false
+					keys, lists = i18n.T("enter close"), false
 				case s.mode == "token":
-					keys, lists = "enter zamknij", false
+					keys, lists = i18n.T("enter close"), false
 				case s.mode != "":
-					keys, lists = "esc anuluj", s.mode != "ask"
+					keys, lists = i18n.T("esc cancel"), s.mode != "ask"
 				case s.busy:
-					keys = "Czekam na odpowiedź"
+					keys = i18n.T("Waiting for the agent…")
 				}
 				if out := s.View(); !strings.Contains(out, keys) || lists && !strings.Contains(out, "› ") {
-					t.Errorf("%s, dane %s, %dx%d: brak podpowiedzi klawiszy albo zaznaczenia:\n%s", name, data, w, h, out)
+					t.Errorf("%s, data %s, %dx%d: key hints or selection missing:\n%s", name, data, w, h, out)
 				}
 			}
 		}
@@ -425,7 +426,7 @@ func TestTUIProfileWithoutPublicHosts(t *testing.T) {
 		h.Endpoint = ""
 		v.State.Hosts[id] = h
 	}
-	if m = press(send(m, viewMsg{v: v}), "enter"); m.busy || !strings.Contains(m.form.err, "publicznego") {
-		t.Fatal("wydano profil bez hosta publicznego", m.form.err)
+	if m = press(send(m, viewMsg{v: v}), "enter"); m.busy || !strings.Contains(m.form.err, "public host") {
+		t.Fatal("issued a profile without a public host", m.form.err)
 	}
 }

@@ -3,6 +3,7 @@
 import { useToastNotification } from "@canonical/react-components";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { type Job, parse, type PolicyReq, post, request, type Session, Unauthorized, type View } from "./api";
+import { message, t } from "./i18n";
 import { Login, Waiting } from "./login";
 import { activeHosts, millis, nextStamp, policyAt } from "./model";
 
@@ -43,12 +44,12 @@ export const Store = ({ children }: { children: ReactNode }) => {
   };
   const lost = (e: unknown) => {
     if (e instanceof Unauthorized) {
-      pending.current?.abort(); // spóźniona odpowiedź nie może przywrócić widoku po wylogowaniu
+      pending.current?.abort(); // a late response must not bring the view back after logout
       pending.current = undefined;
       update({ out: true, expired: latest.current.expired || !!latest.current.view, view: undefined, offline: false, oidc: e.oidc ?? latest.current.session?.OIDC ?? false });
       return;
     }
-    // Bez nowych danych czas płynie dalej: hosty się starzeją, a próba zmian mija.
+    // Without new data time still passes: hosts become stale and a trial runs out.
     const { view, skew, now: before } = latest.current;
     const now = Date.now() + skew;
     const Age = view && Object.fromEntries(Object.entries(view.Age).map(([id, age]) => [id, age + (now - before) / 1000]));
@@ -59,13 +60,13 @@ export const Store = ({ children }: { children: ReactNode }) => {
     const before = latest.current.view?.State.Access;
     const after = view.State.Access;
     if (before?.Prev && !after.Prev && nextStamp(before.Updated) === String(after.Updated)) {
-      toast.caution("Zmiany w dostępie nie zostały zatwierdzone na czas.", undefined, "Przywrócono poprzednią konfigurację");
+      toast.caution(t("The access changes were not confirmed in time."), undefined, t("Previous configuration restored"));
     }
     for (const job of Object.values(view.Status).flatMap((s) => s.Jobs ?? [])) {
       if (!job.Done) moving.current.add(job.ID);
       else if (moving.current.delete(job.ID)) {
-        if (job.Error) toast.failure("Przenoszenie nie powiodło się", new Error(job.Text));
-        else toast.success(job.Text, undefined, "Przeniesiono instancję");
+        if (job.Error) toast.failure(t("Move failed"), new Error(message(job.Text)));
+        else toast.success(message(job.Text), undefined, t("Instance moved"));
       }
     }
   };
@@ -79,7 +80,7 @@ export const Store = ({ children }: { children: ReactNode }) => {
       const res = await request("/api/view", { signal: own.signal });
       const view = await parse<View>(res);
       if (pending.current !== own) return;
-      // Terminy próby liczy zegar hosta, który może się różnić od zegara przeglądarki.
+      // Trial deadlines follow the clock of the host, which may differ from the clock of the browser.
       const ahead = Date.parse(res.headers.get("Date") ?? "") - Date.now();
       const skew = Math.abs(ahead) > 2000 ? ahead : 0;
       announce(view);
@@ -106,20 +107,21 @@ export const Store = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
+  const fail = (title: string, e: unknown) => toast.failure(title, new Error(message((e as Error).message)));
   const send = async <T,>(path: string, body: unknown, done: string) => {
     setBusy(true);
     try {
       const result = await parse<T>(await post(`/api/${path}`, body));
-      toast.success(done, undefined, "Gotowe");
-      void refresh().finally(() => setBusy(false)); // wynik oddajemy od razu, bo może to być jedyny klucz klienta
+      toast.success(done, undefined, t("Done"));
+      void refresh().finally(() => setBusy(false)); // return the result at once, it may be the only key of the client
       return result;
     } catch (e) {
       if (e instanceof Unauthorized) lost(e);
-      else toast.failure("Nie udało się", e);
+      else fail(t("Failed"), e);
       setBusy(false);
     }
   };
-  const change = (q: PolicyReq, done: string) => send("policy", q, q.Action === "confirm" || q.Action === "revert" ? done : `${done} (na próbę)`);
+  const change = (q: PolicyReq, done: string) => send("policy", q, q.Action === "confirm" || q.Action === "revert" ? done : t("%s (on trial)", done));
   const move = async (body: unknown, done: string) => {
     const job = await send<Job>("move", body, done);
     if (job) moving.current.add(job.ID);
@@ -131,7 +133,7 @@ export const Store = ({ children }: { children: ReactNode }) => {
       pending.current = undefined;
       update({ out: true, view: undefined, oidc: true });
     } catch (e) {
-      toast.failure("Nie udało się wylogować", e);
+      fail(t("Logout failed"), e);
     }
   };
 

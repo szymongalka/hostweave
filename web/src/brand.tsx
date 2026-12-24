@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Jedyne miejsce, w którym panel bierze nazwę i logo.
+// The only place where the panel gets its name and logo.
 import mark from "../../logo.svg?raw";
 
 export const brand = { name: "Hostweave", command: "hostweave" };

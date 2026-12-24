@@ -20,7 +20,7 @@ func mustPolicy(t *testing.T, a *Agent, q mesh.Change) mesh.ChangeResult {
 	return r
 }
 
-// applied udaje, że wszystkie hosty wdrożyły bieżącą wersję.
+// applied pretends that all hosts have applied the current version.
 func applied(a *Agent) {
 	a.seen = map[int]time.Time{}
 	for id := range a.state.Hosts {
@@ -29,7 +29,7 @@ func applied(a *Agent) {
 	}
 }
 
-// joined zwraca konfigurację po ponownym połączeniu rozłączonych części sieci.
+// joined returns the policy after separated parts of the network reconnect.
 func joined(a, b mesh.Access) mesh.Access {
 	s := mesh.State{Access: a}
 	s.Merge(mesh.State{Access: b})
@@ -39,10 +39,10 @@ func joined(a, b mesh.Access) mesh.Access {
 func TestPolicyTrial(t *testing.T) {
 	a := testAgent(t)
 	if r := mustPolicy(t, a, mesh.Change{Action: "group", Name: "www", List: []string{"100.80.0.5:443", "100.80.0.5:443/tcp"}}); r.Until == 0 {
-		t.Fatal("zmiana bez próby")
+		t.Fatal("change without a trial")
 	}
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
-		t.Fatal("zatwierdzono zmianę, której host nie wdrożył")
+		t.Fatal("confirmed a change that a host has not applied")
 	}
 	applied(a)
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
@@ -51,31 +51,31 @@ func TestPolicyTrial(t *testing.T) {
 	}
 	base := a.state.Access.Cur.Clone()
 
-	// Dwie zmiany w jednej próbie cofają się razem.
+	// Two changes in one trial revert together.
 	mustPolicy(t, a, mesh.Change{Action: "user", Name: "anna", List: []string{"www"}})
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 1})
 	acc := a.state.Access
 	late := time.Unix(0, acc.Until)
 	if p, v := acc.At(late); !p.Equal(base) || v == acc.Updated {
-		t.Fatalf("po terminie obowiązuje %+v", p)
+		t.Fatalf("after the deadline the policy is %+v", p)
 	}
 	if p, _ := acc.At(late.Add(-time.Second)); !p.IsLocked(1) {
-		t.Fatal("zmiana nie działa w czasie próby")
+		t.Fatal("the change does not work during the trial")
 	}
 	settled, ok := acc.Settle(late)
 	if !ok || !settled.Cur.Equal(base) || settled.Prev != nil {
 		t.Fatalf("%+v", settled)
 	}
 	if got := joined(settled, acc); !reflect.DeepEqual(got, settled) {
-		t.Fatal("po scaleniu wróciła cofnięta zmiana")
+		t.Fatal("a reverted change came back after a merge")
 	}
 
 	mustPolicy(t, a, mesh.Change{Action: "revert"})
 	if !a.state.Access.Cur.Equal(base) {
-		t.Fatal("ręczne cofnięcie")
+		t.Fatal("manual revert")
 	}
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
-		t.Fatal("zatwierdzono nieistniejącą zmianę")
+		t.Fatal("confirmed a change that does not exist")
 	}
 }
 
@@ -87,13 +87,13 @@ func TestConfirmNeedsReachableHosts(t *testing.T) {
 	a.state.Access.Since -= int64(time.Minute)
 	a.seen[2] = time.Now().Add(-40 * time.Second)
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
-		t.Fatal("zatwierdzono, choć host zamilkł")
+		t.Fatal("confirmed although a host went silent")
 	}
 	delete(a.seen, 2)
 	delete(a.status, 2)
 	a.started = time.Now()
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
-		t.Fatal("zatwierdzono tuż po restarcie, bez wiadomości od hosta")
+		t.Fatal("confirmed right after a restart without a message from the host")
 	}
 	a.seen[2] = time.Now().Add(-time.Hour)
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
@@ -106,10 +106,10 @@ func TestPolicyRejects(t *testing.T) {
 	for _, q := range []mesh.Change{
 		{Action: "group", Name: "admin", List: []string{"hosts"}},
 		{Action: "group", Name: "x y", List: []string{"hosts"}},
-		{Action: "group", Name: "pusta"},
+		{Action: "group", Name: "empty"},
 		{Action: "group-remove", Name: "www"},
 		{Action: "group-remove", Name: "admin"},
-		{Action: "user", Name: "anna", List: []string{"nieznana"}},
+		{Action: "user", Name: "anna", List: []string{"missing"}},
 		{Action: "user", Name: "anna", List: []string{"www"}},
 		{Action: "lock", Host: 9},
 		{Action: "close", Rule: mesh.Rule{ID: "7"}},
@@ -117,16 +117,16 @@ func TestPolicyRejects(t *testing.T) {
 	} {
 		before := a.state.Access
 		if _, err := a.policy(q); err == nil {
-			t.Errorf("przyjęto %+v", q)
+			t.Errorf("accepted %+v", q)
 		} else if !reflect.DeepEqual(before, a.state.Access) {
-			t.Errorf("odrzucona zmiana coś zmieniła: %+v", q)
+			t.Errorf("a rejected change changed something: %+v", q)
 		}
 	}
 	bad := mesh.NewState()
-	bad.Access = mesh.Access{Cur: mesh.Policy{Users: map[string][]string{"anna": {"nieznana"}}}, Updated: 1 << 62}
+	bad.Access = mesh.Access{Cur: mesh.Policy{Users: map[string][]string{"anna": {"missing"}}}, Updated: 1 << 62}
 	a.state.Merge(bad)
 	if a.state.Access.Updated == 1<<62 {
-		t.Fatal("przyjęto błędną politykę z sieci")
+		t.Fatal("accepted an invalid policy from the network")
 	}
 }
 
@@ -147,7 +147,7 @@ func TestDropHost(t *testing.T) {
 	}
 }
 
-// Druga zmiana w tej samej próbie nie może ukryć hosta odciętego przez pierwszą.
+// A second change in the same trial must not hide a host cut off by the first one.
 func TestSecondChangeKeepsCheck(t *testing.T) {
 	a := testAgent(t)
 	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
@@ -157,18 +157,18 @@ func TestSecondChangeKeepsCheck(t *testing.T) {
 	applied(a)
 	a.seen[2] = time.Now().Add(-90 * time.Second)
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
-		t.Fatal("zatwierdzono mimo odciętego hosta")
+		t.Fatal("confirmed despite a cut-off host")
 	}
 }
 
 func TestConfirmBeatsRollback(t *testing.T) {
 	a := testAgent(t)
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 1})
-	a.state.Access.Updated = time.Now().Add(time.Hour).UnixNano() // zmiana z hosta ze śpieszącym się zegarem
+	a.state.Access.Updated = time.Now().Add(time.Hour).UnixNano() // a change from a host with a fast clock
 	applied(a)
 	cut, _ := a.state.Access.Settle(time.Unix(0, a.state.Access.Until))
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
 	if got := joined(cut, a.state.Access); !got.Cur.IsLocked(1) {
-		t.Fatal("cofnięcie na odciętym hoście skasowało zatwierdzoną zmianę")
+		t.Fatal("a revert on a cut-off host erased a confirmed change")
 	}
 }

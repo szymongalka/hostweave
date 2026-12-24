@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -27,7 +28,7 @@ func EncodeToken(t Token) string {
 }
 
 func DecodeToken(s string) (t Token, err error) {
-	bad := errors.New("nieprawidłowy token")
+	bad := errors.New("invalid token")
 	raw, ok := strings.CutPrefix(strings.TrimSpace(s), "hostweave1.")
 	b, e := base64.RawURLEncoding.DecodeString(raw)
 	if !ok || e != nil || json.Unmarshal(b, &t) != nil || t.ID < 1 || t.ID > MaxHosts || t.Inviter < 1 || t.Inviter > MaxHosts || t.Endpoint == "" {
@@ -41,11 +42,11 @@ func DecodeToken(s string) (t Token, err error) {
 
 func ValidPeer(pub, endpoint string) error {
 	if b, err := base64.StdEncoding.DecodeString(pub); err != nil || len(b) != 32 {
-		return errors.New("nieprawidłowy klucz publiczny")
+		return errors.New("invalid public key")
 	}
 	if endpoint != "" {
 		if _, err := netip.ParseAddrPort(endpoint); err != nil {
-			return errors.New("nieprawidłowy adres publiczny " + endpoint)
+			return fmt.Errorf("invalid public address %s", endpoint)
 		}
 	}
 	return nil
@@ -60,7 +61,7 @@ func NormEndpoint(s string) (string, error) {
 	}
 	ap, err := netip.ParseAddrPort(s)
 	if err != nil {
-		return "", errors.New("podaj publiczny adres IP, np. --endpoint 203.0.113.5")
+		return "", errors.New("give a public IP address, for example --endpoint 203.0.113.5")
 	}
 	return ap.String(), nil
 }

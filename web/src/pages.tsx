@@ -7,39 +7,40 @@ import { Link } from "react-router-dom";
 import type { Client, ClientReq, Host, Job } from "./api";
 import { brand } from "./brand";
 import { Wall } from "./firewall";
+import { message, t } from "./i18n";
 import { Icon } from "./Icon";
 import { ago, clientConfig, clientLabel, clientList, clientState, clientType, hostIP, instanceJobs, instanceRows, labelHelp, newKeys, path, profileName, type Row, splitList, stale, userGroups, webui } from "./model";
 import { useStore } from "./store";
 import { Aside, Danger, Details, head, Page, row, State } from "./ui";
 
-const statusText: Record<string, string> = { Running: "Działa", Stopped: "Zatrzymana", Frozen: "Wstrzymana", Error: "Błąd" };
-const typeText: Record<string, string> = { container: "Kontener", "virtual-machine": "VM" };
+const statusText: Record<string, string> = { Running: t("Running"), Stopped: t("Stopped"), Frozen: t("Frozen"), Error: t("Error") };
+const typeText: Record<string, string> = { container: t("Container"), "virtual-machine": t("VM") };
 
-const hostKind = (h: Host) => (h.Endpoint ? "publiczny" : "za NAT");
-const Online = ({ host }: { host: Host }) => (stale(useStore().view, host.ID) ? <State kind="bad">Offline</State> : <State kind="ok">Online</State>);
+const hostKind = (h: Host) => (h.Endpoint ? t("public") : t("behind NAT"));
+const Online = ({ host }: { host: Host }) => (stale(useStore().view, host.ID) ? <State kind="bad">{t("Offline")}</State> : <State kind="ok">{t("Online")}</State>);
 const Webui = ({ host }: { host: number }) => (
   <a href={webui(host)} target="_blank" rel="noreferrer">
-    Otwórz Incus webui
+    {t("Open Incus web UI")}
   </a>
 );
 
 export const Dashboard = () => {
   const { view, hosts, now, hostName } = useStore();
   const online = hosts.filter((h) => !stale(view, h.ID));
-  const relayed = online.flatMap((a) => online.filter((b) => a.ID < b.ID && path(view, a.ID, b.ID) !== "bezpośrednio").map((b) => `${a.Name} ↔ ${b.Name}: ${path(view, a.ID, b.ID)}`));
+  const relayed = online.flatMap((a) => online.filter((b) => a.ID < b.ID && path(view, a.ID, b.ID) !== "direct").map((b) => `${a.Name} ↔ ${b.Name}: ${message(path(view, a.ID, b.ID))}`));
   const errors = hosts.flatMap((h) => (view.Status[h.ID]?.Errors ?? []).map((text) => ({ host: h.Name, text })));
   const jobs = hosts.flatMap((h) => (view.Status[h.ID]?.Jobs ?? []).map((job) => ({ host: h.ID, job }))).sort((a, b) => b.job.Started - a.job.Started);
-  const jobState = (host: number, j: Job) => (j.Error ? <State kind="bad">Błąd</State> : j.Done ? <State kind="ok">Gotowe</State> : stale(view, host) ? <State kind="warn">Nieznany</State> : <State kind="warn">W toku</State>);
+  const jobState = (host: number, j: Job) => (j.Error ? <State kind="bad">{t("Error")}</State> : j.Done ? <State kind="ok">{t("Done")}</State> : stale(view, host) ? <State kind="warn">{t("Unknown")}</State> : <State kind="warn">{t("In progress")}</State>);
   const numbers: [string, number][] = [
-    ["Hosty online", online.length],
-    ["Działające instancje", instanceRows(view).filter((i) => i.Status === "Running" && !stale(view, i.host)).length],
-    ["Połączeni klienci", clientList(view).filter((c) => clientState(view, c, now).state === "Połączony").length],
+    [t("Hosts online"), online.length],
+    [t("Running instances"), instanceRows(view).filter((i) => i.Status === "Running" && !stale(view, i.host)).length],
+    [t("Connected clients"), clientList(view).filter((c) => clientState(view, c, now).state === "connected").length],
   ];
   return (
-    <Page title="Pulpit">
+    <Page title={t("Dashboard")}>
       <div className="cards">
         <div className="stack">
-          <Card title="Sieć">
+          <Card title={t("Network")}>
             <dl className="numbers">
               {numbers.map(([k, v]) => (
                 <div key={k}>
@@ -49,34 +50,34 @@ export const Dashboard = () => {
               ))}
             </dl>
           </Card>
-          <Card title="Połączenia między hostami">
+          <Card title={t("Connections between hosts")}>
             <MainTable
               responsive
-              headers={head("Host", "Rodzaj", "Adres", "Stan")}
+              headers={head("Host", "Kind", "Address", "State")}
               rows={hosts.map((h) => ({ key: h.ID, columns: [{ content: h.Name }, { content: hostKind(h) }, { content: hostIP(h.ID), className: "mono" }, { content: <Online host={h} /> }] }))}
             />
             {relayed.length > 0 && (
-              <Notification severity="information" title="Brak bezpośredniego połączenia" className="u-no-margin--bottom">
+              <Notification severity="information" title={t("No direct connection")} className="u-no-margin--bottom">
                 {relayed.join(", ")}.
               </Notification>
             )}
           </Card>
         </div>
-        <Card title="Błędy i przenoszenie">
+        <Card title={t("Errors and moves")}>
           {errors.map((e) => (
             <Notification key={`${e.host} ${e.text}`} severity="negative" title={e.host} className="wrap">
-              {e.text}
+              {message(e.text)}
             </Notification>
           ))}
           {jobs.map(({ host, job }) => (
             <div key={job.ID}>
-              <p className="u-no-margin--bottom wrap">{job.Text}</p>
+              <p className="u-no-margin--bottom wrap">{message(job.Text)}</p>
               <p className="u-text--muted p-text--small">
-                {jobState(host, job)}, {ago(job.Started, now)}, z hosta {hostName(host)}
+                {jobState(host, job)}, {ago(job.Started, now)}, {t("from host %s", hostName(host))}
               </p>
             </div>
           ))}
-          {!errors.length && !jobs.length && <p className="u-text--muted">Brak błędów i zadań z ostatniej godziny.</p>}
+          {!errors.length && !jobs.length && <p className="u-text--muted">{t("No errors or jobs in the last hour.")}</p>}
         </Card>
       </div>
     </Page>
@@ -89,7 +90,7 @@ export const Instances = () => {
   const [selected, setSelected] = useState<Row>();
   const [target, setTarget] = useState("");
   const instances = instanceRows(view);
-  // Po przeniesieniu panel pokazuje tę samą instancję na nowym hoście.
+  // After a move the panel shows the same instance on the new host.
   const picked = selected && (instances.find((i) => i.key === selected.key) ?? instances.find((i) => i.host === +target && i.Name === selected.Name && i.Project === selected.Project));
   const job = picked && instanceJobs(view, picked).at(-1);
   const moving = !!job && !job.Done;
@@ -98,57 +99,57 @@ export const Instances = () => {
     setTarget("");
   };
   const ips = (i: Row) => (i.Nics ?? []).map((n) => n.IP).filter(Boolean).join(", ") || "—";
-  const networks = (i: Row) => [...new Set((i.Nics ?? []).map((n) => n.Network))].join(", ") || "poza wspólną siecią";
+  const networks = (i: Row) => [...new Set((i.Nics ?? []).map((n) => n.Network))].join(", ") || t("outside the shared network");
   const status = (i: Row) => {
-    if (stale(view, i.host)) return <State kind="warn">Nieznany</State>;
-    if (instanceJobs(view, i).some((j) => !j.Done)) return <State kind="warn">Przenoszenie</State>;
+    if (stale(view, i.host)) return <State kind="warn">{t("Unknown")}</State>;
+    if (instanceJobs(view, i).some((j) => !j.Done)) return <State kind="warn">{t("Moving")}</State>;
     return <State kind={i.Status === "Running" ? "ok" : i.Status === "Error" ? "bad" : "off"}>{statusText[i.Status] ?? i.Status}</State>;
   };
   const label = (i: Row) => (i.Project === "default" ? i.Name : `${i.Project}/${i.Name}`);
   const type = (i: Row) => typeText[i.Type] ?? i.Type;
   return (
     <>
-      <Page title="Instancje" search={setQuery}>
+      <Page title={t("Instances")} search={setQuery}>
         <MainTable
           responsive
           sortable
-          headers={head("Nazwa", "Typ", "Adres", "Sieć", "Host", "Stan")}
+          headers={head("Name", "Type", "Address", "Network", "Host", "State")}
           rows={instances
             .filter((i) => `${i.Name} ${i.Project} ${ips(i)} ${hostName(i.host)}`.toLowerCase().includes(query.trim().toLowerCase()))
-            .map((i) => row(i.key, i.key === picked?.key, () => select(i), { Nazwa: [label(i), label(i)], Typ: [type(i), type(i)], Adres: [<span className="mono">{ips(i)}</span>, ips(i)], Sieć: [networks(i), networks(i)], Host: [hostName(i.host), hostName(i.host)], Stan: [status(i), i.Status] }))}
-          emptyStateMsg="Brak pasujących instancji"
+            .map((i) => row(i.key, i.key === picked?.key, () => select(i), { Name: [label(i), label(i)], Type: [type(i), type(i)], Address: [<span className="mono">{ips(i)}</span>, ips(i)], Network: [networks(i), networks(i)], Host: [hostName(i.host), hostName(i.host)], State: [status(i), i.Status] }))}
+          emptyStateMsg={t("No matching instances")}
         />
       </Page>
       {picked && (
         <Aside title={picked.Name} close={() => select()}>
-          <Details rows={[["Stan", status(picked)], ["Typ", type(picked)], ["Projekt", picked.Project], ["Host", hostName(picked.host)], ["Adres", <span className="mono">{ips(picked)}</span>], ["Sieć", networks(picked)]]} />
-          {picked.Nics?.some((n) => n.Current && n.Current !== n.IP) && <Notification severity="caution">Instancja użyje nowego adresu po ponownym uruchomieniu.</Notification>}
-          <h2 className="p-heading--5">Przenieś na inny host</h2>
+          <Details rows={[[t("State"), status(picked)], [t("Type"), type(picked)], [t("Project"), picked.Project], [t("Host"), hostName(picked.host)], [t("Address"), <span className="mono">{ips(picked)}</span>], [t("Network"), networks(picked)]]} />
+          {picked.Nics?.some((n) => n.Current && n.Current !== n.IP) && <Notification severity="caution">{t("The instance will use the new address after a restart.")}</Notification>}
+          <h2 className="p-heading--5">{t("Move to another host")}</h2>
           {job && (moving || job.Error) && (
             <Notification severity={job.Error ? "negative" : "information"} className="wrap">
-              {job.Text}
+              {message(job.Text)}
             </Notification>
           )}
           <Select
-            label="Host docelowy"
+            label={t("Target host")}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            options={[{ label: "Wybierz host", value: "", disabled: true }, ...hosts.filter((h) => h.ID !== picked.host).map((h) => ({ label: h.Name, value: h.ID }))]}
-            help={`Adres zostaje bez zmian.${picked.Status === "Running" ? " Instancja zatrzyma się na czas przenoszenia." : ""}`}
+            options={[{ label: t("Select a host"), value: "", disabled: true }, ...hosts.filter((h) => h.ID !== picked.host).map((h) => ({ label: h.Name, value: h.ID }))]}
+            help={picked.Status === "Running" ? t("The address stays the same. The instance will be stopped during the move.") : t("The address stays the same.")}
           />
           <Button
             appearance="positive"
             disabled={!target || moving || busy}
             onClick={() => {
-              void move({ Name: picked.Name, Project: picked.Project, From: picked.host, To: +target }, `Rozpoczęto przenoszenie ${picked.Name} na ${hostName(+target)}`);
+              void move({ Name: picked.Name, Project: picked.Project, From: picked.host, To: +target }, t("Started moving %s to %s", picked.Name, hostName(+target)));
               setTarget("");
             }}
           >
-            {moving ? "Przenoszenie…" : "Przenieś"}
+            {moving ? t("Moving…") : t("Move")}
           </Button>
-          <h2 className="p-heading--5">Pozostałe ustawienia</h2>
+          <h2 className="p-heading--5">{t("Other settings")}</h2>
           <p>
-            Tworzenie, konsola i konfiguracja są w webui Incusa na hoście {hostName(picked.host)}. <Webui host={picked.host} />
+            {t("Creation, console and configuration are in the Incus web UI on host %s.", hostName(picked.host))} <Webui host={picked.host} />
           </p>
         </Aside>
       )}
@@ -156,7 +157,7 @@ export const Instances = () => {
   );
 };
 
-const noPublicHost = "Żaden host nie ma adresu publicznego, więc klient nie miałby z czym się połączyć.";
+const noPublicHost = t("No host has a public address, so a client would have nothing to connect to.");
 
 type Issue = (req: ClientReq, done: string) => Promise<void>;
 
@@ -164,21 +165,21 @@ const NewClient = ({ close, issue }: { close: () => void; issue: Issue }) => {
   const { policy, busy } = useStore();
   const [user, setUser] = useState("");
   const [name, setName] = useState("");
-  const [type, setType] = useState("wewnętrzny");
+  const [type, setType] = useState("internal");
   const [keepalive, setKeepalive] = useState("5");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void issue({ Action: "add", User: user, Name: name, External: type === "zewnętrzny", Keepalive: +keepalive }, `Dodano klienta ${user}/${name}`);
+    void issue({ Action: "add", User: user, Name: name, External: type === "external", Keepalive: +keepalive }, t("Added client %s/%s", user, name));
   };
   return (
-    <Aside title="Nowy klient" close={close}>
+    <Aside title={t("New client")} close={close}>
       <form onSubmit={submit}>
-        <Input label="Użytkownik" type="text" required value={user} onChange={(e) => setUser(e.target.value)} help={user && !userGroups(policy, user).length ? `Użytkownik ${user} nie ma grup, więc urządzenie nie będzie miało dostępu. Nadasz je na stronie Dostęp.` : "Właściciel urządzenia. Dostęp wynika z jego grup."} />
-        <Input label="Nazwa" type="text" required value={name} onChange={(e) => setName(e.target.value)} help={labelHelp} />
-        <Select label="Typ" value={type} onChange={(e) => setType(e.target.value)} help="Decyduje tylko o puli adresów, nie o dostępie." options={[{ label: "Wewnętrzny", value: "wewnętrzny" }, { label: "Zewnętrzny", value: "zewnętrzny" }]} />
-        <Select label="Urządzenie" value={keepalive} onChange={(e) => setKeepalive(e.target.value)} options={[{ label: "Komputer (keepalive 5 s)", value: "5" }, { label: "Telefon (keepalive 25 s, oszczędza baterię)", value: "25" }]} />
+        <Input label={t("User")} type="text" required value={user} onChange={(e) => setUser(e.target.value)} help={user && !userGroups(policy, user).length ? t("User %s has no groups, so the device will have no access. Assign them on the Access page.", user) : t("Owner of the device. Access depends on their groups.")} />
+        <Input label={t("Name")} type="text" required value={name} onChange={(e) => setName(e.target.value)} help={labelHelp} />
+        <Select label={t("Type")} value={type} onChange={(e) => setType(e.target.value)} help={t("Decides only the address pool, not the access.")} options={[{ label: t("Internal"), value: "internal" }, { label: t("External"), value: "external" }]} />
+        <Select label={t("Device")} value={keepalive} onChange={(e) => setKeepalive(e.target.value)} options={[{ label: t("Computer (keepalive 5 s)"), value: "5" }, { label: t("Phone (keepalive 25 s, saves battery)"), value: "25" }]} />
         <Button type="submit" appearance="positive" disabled={busy}>
-          Utwórz klienta
+          {t("Create client")}
         </Button>
       </form>
     </Aside>
@@ -203,20 +204,20 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
   const download = (file: string) => {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     Object.assign(document.createElement("a"), { href: url, download: file }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000); // Safari pobiera plik dopiero po chwili
+    setTimeout(() => URL.revokeObjectURL(url), 1000); // Safari starts the download after a moment
   };
   return (
-    <Aside title={`Konfiguracja: ${clientLabel(client)}`} close={close}>
-      <Notification severity="caution" title="Pobierz teraz">
-        Klucz prywatny jest tylko w tej przeglądarce. Po zamknięciu panelu nie da się go odzyskać.
+    <Aside title={t("Configuration: %s", clientLabel(client))} close={close}>
+      <Notification severity="caution" title={t("Download now")}>
+        {t("The private key exists only in this browser. It cannot be recovered after this panel is closed.")}
       </Notification>
       {host ? (
         <>
-          <Select label="Lokalizacja" value={host.ID} onChange={(e) => setId(+e.target.value)} options={locations.map((h) => ({ label: h.Name, value: h.ID }))} help={`Osobny profil dla każdej lokalizacji, zawsze z adresem ${client.IP}.`} />
-          {qr && <img className="qr" src={qr} alt={`Kod QR profilu ${clientLabel(client)} dla ${host.Name}`} />}
+          <Select label={t("Location")} value={host.ID} onChange={(e) => setId(+e.target.value)} options={locations.map((h) => ({ label: h.Name, value: h.ID }))} help={t("A separate profile for each location, always with the address %s.", client.IP)} />
+          {qr && <img className="qr" src={qr} alt={t("QR code of the profile %s for %s", clientLabel(client), host.Name)} />}
           <Button hasIcon onClick={() => download(profileName(host))}>
             <Icon name="download" />
-            <span>Pobierz {profileName(host)}</span>
+            <span>{t("Download %s", profileName(host))}</span>
           </Button>
         </>
       ) : (
@@ -226,7 +227,8 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
   );
 };
 
-const stateKind = { Połączony: "ok", Nieznany: "warn", Niepołączony: "off", Wyłączony: "off" } as const;
+const stateKind = { connected: "ok", unknown: "warn", disconnected: "off", disabled: "off" } as const;
+const stateText = { connected: t("Connected"), unknown: t("Unknown"), disconnected: t("Disconnected"), disabled: t("Disabled") };
 
 export const Clients = () => {
   const { view, now, hosts, policy, hostName, send, busy } = useStore();
@@ -244,11 +246,11 @@ export const Clients = () => {
     setAdding(add);
     setFresh(undefined);
   };
-  // Agent dostaje tylko klucz publiczny.
+  // The agent gets only the public key.
   const issue: Issue = async (req, done) => {
     const keys = await newKeys().catch(() => undefined);
     if (!keys) {
-      toast.failure("Nie udało się", new Error("Ta przeglądarka nie potrafi utworzyć klucza X25519. Zaktualizuj ją albo użyj TUI."));
+      toast.failure(t("Failed"), new Error(t("This browser cannot create an X25519 key. Update it or use the TUI.")));
       return;
     }
     const client = await send<Client>("client", { ...req, PubKey: keys.publicKey }, done);
@@ -256,27 +258,27 @@ export const Clients = () => {
     open();
     setFresh({ client, privateKey: keys.privateKey });
   };
-  const status = (c: (typeof clients)[number]) => <State kind={stateKind[c.state as keyof typeof stateKind]}>{c.state}</State>;
+  const status = (c: (typeof clients)[number]) => <State kind={stateKind[c.state as keyof typeof stateKind]}>{stateText[c.state as keyof typeof stateText]}</State>;
   const access = (c: Client) =>
     userGroups(policy, c.User).join(", ") || (
       <State kind="bad">
-        <Link to="/dostep" state={{ user: c.User }} onClick={(e) => e.stopPropagation()} aria-label={`Brak dostępu, nadaj grupy użytkownikowi ${c.User}`}>
-          Brak dostępu
+        <Link to="/access" state={{ user: c.User }} onClick={(e) => e.stopPropagation()} aria-label={t("No access, assign groups to user %s", c.User)}>
+          {t("No access")}
         </Link>
       </State>
     );
   const remove = async (c: Client) => {
-    if (await send("client", { Action: "remove", IP: c.IP }, `Usunięto klienta ${clientLabel(c)}`)) open();
+    if (await send("client", { Action: "remove", IP: c.IP }, t("Removed client %s", clientLabel(c)))) open();
   };
   return (
     <>
       <Page
-        title="Klienci"
+        title={t("Clients")}
         search={setQuery}
         action={
           <Button appearance="positive" hasIcon disabled={!reachable} onClick={() => open(undefined, true)}>
             <Icon name="plus" />
-            <span>Dodaj klienta</span>
+            <span>{t("Add client")}</span>
           </Button>
         }
       >
@@ -284,11 +286,11 @@ export const Clients = () => {
         <MainTable
           responsive
           sortable
-          headers={head("Nazwa", "Użytkownik", "Dostęp", "Typ", "Adres", "Przez host", "Ostatnio", "Stan")}
+          headers={head("Name", "User", "Access", "Type", "Address", "Via host", "Last seen", "State")}
           rows={clients
             .filter((c) => `${clientLabel(c)} ${c.IP}`.includes(query.trim().toLowerCase()))
-            .map((c) => row(c.IP, c.IP === ip, () => open(c.IP), { Nazwa: [c.Name, c.Name], Użytkownik: [c.User, c.User], Dostęp: [access(c), userGroups(policy, c.User).join()], Typ: [clientType(c), clientType(c)], Adres: [<span className="mono">{c.IP}</span>, c.IP], "Przez host": [hostName(c.via), hostName(c.via)], Ostatnio: [ago(c.seen, now), c.seen], Stan: [status(c), c.state] }))}
-          emptyStateMsg="Brak pasujących klientów"
+            .map((c) => row(c.IP, c.IP === ip, () => open(c.IP), { Name: [c.Name, c.Name], User: [c.User, c.User], Access: [access(c), userGroups(policy, c.User).join()], Type: [message(clientType(c)), clientType(c)], Address: [<span className="mono">{c.IP}</span>, c.IP], "Via host": [hostName(c.via), hostName(c.via)], "Last seen": [ago(c.seen, now), c.seen], State: [status(c), c.state] }))}
+          emptyStateMsg={t("No matching clients")}
         />
       </Page>
       {adding && <NewClient close={() => open()} issue={issue} />}
@@ -296,29 +298,29 @@ export const Clients = () => {
       {picked && (
         <Aside title={clientLabel(picked)} close={() => open()}>
           <div className="panel-actions">
-            <Button disabled={busy} onClick={() => void send("client", { Action: picked.Disabled ? "enable" : "disable", IP: picked.IP }, `${picked.Disabled ? "Włączono" : "Wyłączono"} klienta ${clientLabel(picked)}`)}>
-              {picked.Disabled ? "Włącz" : "Wyłącz"}
+            <Button disabled={busy} onClick={() => void send("client", { Action: picked.Disabled ? "enable" : "disable", IP: picked.IP }, picked.Disabled ? t("Enabled client %s", clientLabel(picked)) : t("Disabled client %s", clientLabel(picked)))}>
+              {picked.Disabled ? t("Enable") : t("Disable")}
             </Button>
             <Button disabled={busy || !reachable} onClick={() => setAsking("rekey")}>
-              Nowy klucz
+              {t("Replace key")}
             </Button>
             <Button appearance="negative" disabled={busy} onClick={() => setAsking("remove")}>
-              Usuń
+              {t("Remove")}
             </Button>
           </div>
           {!reachable && <p className="u-text--muted">{noPublicHost}</p>}
-          <Details rows={[["Stan", status(picked)], ["Użytkownik", picked.User], ["Dostęp", access(picked)], ["Typ", clientType(picked)], ["Adres", <span className="mono">{picked.IP}</span>], ["Przez host", hostName(picked.via)], ["Ostatnio", ago(picked.seen, now)], ["Keepalive", `${picked.Keepalive} s`], ["Klucz publiczny", <span className="mono">{picked.PubKey}</span>]]} />
-          <p className="u-text--muted">Konfiguracji nie da się pobrać ponownie, bo serwer nie zna klucza prywatnego. Zgubiony profil zastąpisz, wydając nowy klucz.</p>
+          <Details rows={[[t("State"), status(picked)], [t("User"), picked.User], [t("Access"), access(picked)], [t("Type"), message(clientType(picked))], [t("Address"), <span className="mono">{picked.IP}</span>], [t("Via host"), hostName(picked.via)], [t("Last seen"), ago(picked.seen, now)], [t("Keepalive"), `${picked.Keepalive} s`], [t("Public key"), <span className="mono">{picked.PubKey}</span>]]} />
+          <p className="u-text--muted">{t("The configuration cannot be downloaded again, because the server does not know the private key. To replace a lost profile, replace the key.")}</p>
         </Aside>
       )}
       {picked && asking === "rekey" && (
-        <Danger title={`Wydać nowy klucz dla ${clientLabel(picked)}?`} action="Wydaj nowy klucz" close={() => setAsking(undefined)} run={() => void issue({ Action: "rekey", IP: picked.IP }, `Wydano nowy klucz klientowi ${clientLabel(picked)}`)}>
-          <p>Dotychczasowe profile przestaną działać na wszystkich hostach. Adres {picked.IP} zostaje bez zmian.</p>
+        <Danger title={t("Replace the key of %s?", clientLabel(picked))} action={t("Replace the key")} close={() => setAsking(undefined)} run={() => void issue({ Action: "rekey", IP: picked.IP }, t("Replaced the key of client %s", clientLabel(picked)))}>
+          <p>{t("The existing profiles will stop working on all hosts. The address %s stays the same.", picked.IP)}</p>
         </Danger>
       )}
       {picked && asking === "remove" && (
-        <Danger title={`Usunąć klienta ${clientLabel(picked)}?`} action="Usuń klienta" close={() => setAsking(undefined)} run={() => void remove(picked)}>
-          <p>Urządzenie straci dostęp na wszystkich hostach. Adres {picked.IP} pozostanie zablokowany, żeby stare urządzenie nie mogło wrócić.</p>
+        <Danger title={t("Remove client %s?", clientLabel(picked))} action={t("Remove client")} close={() => setAsking(undefined)} run={() => void remove(picked)}>
+          <p>{t("The device will lose access on all hosts. The address %s will stay blocked, so that the old device cannot come back.", picked.IP)}</p>
         </Danger>
       )}
     </>
@@ -334,50 +336,50 @@ export const Hosts = () => {
   const self = picked?.ID === view.Self;
   const lastPublic = !!picked?.Endpoint && hosts.filter((h) => h.Endpoint).length === 1;
   const count = (h: Host) => view.Status[h.ID]?.Instances?.length ?? 0;
-  const invite = async () => setToken((await send<{ Token: string }>("invite", null, "Utworzono zaproszenie"))?.Token ?? "");
+  const invite = async () => setToken((await send<{ Token: string }>("invite", null, t("Invite created")))?.Token ?? "");
   const remove = async (h: Host) => {
-    if (await send("remove", h.ID, `Usunięto host ${h.Name}`)) setId(undefined);
+    if (await send("remove", h.ID, t("Removed host %s", h.Name))) setId(undefined);
   };
   return (
     <>
       <Page
-        title="Hosty"
+        title={t("Hosts")}
         action={
           <Button appearance="positive" hasIcon disabled={busy} onClick={() => void invite()}>
             <Icon name="plus" />
-            <span>Dodaj host</span>
+            <span>{t("Add host")}</span>
           </Button>
         }
       >
         <MainTable
           responsive
           sortable
-          headers={head("Nazwa", "Rodzaj", "Adres", "Instancje", "Wersja", "Stan")}
-          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Nazwa: [h.Name, h.Name], Rodzaj: [hostKind(h), hostKind(h)], Adres: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instancje: [count(h), count(h)], Wersja: [view.Status[h.ID]?.Version || "—", view.Status[h.ID]?.Version], Stan: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
+          headers={head("Name", "Kind", "Address", "Instances", "Version", "State")}
+          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Name: [h.Name, h.Name], Kind: [hostKind(h), hostKind(h)], Address: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instances: [count(h), count(h)], Version: [view.Status[h.ID]?.Version || "—", view.Status[h.ID]?.Version], State: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
         />
       </Page>
       {picked && (
         <Aside title={picked.Name} close={() => setId(undefined)}>
-          <Details rows={[["Stan", <Online host={picked} />], ["Rodzaj", hostKind(picked)], ["Adres w sieci", <span className="mono">{hostIP(picked.ID)}</span>], ["Adres publiczny", picked.Endpoint ? <span className="mono">{picked.Endpoint}</span> : "brak"], ["Zapora", <Wall host={picked} />], ["Incus", <Webui host={picked.ID} />], ...hosts.filter((h) => h.ID !== picked.ID).map((h): [string, ReactNode] => [`Do ${h.Name}`, stale(view, picked.ID) ? "—" : path(view, picked.ID, h.ID)])]} />
+          <Details rows={[[t("State"), <Online host={picked} />], [t("Kind"), hostKind(picked)], [t("Network address"), <span className="mono">{hostIP(picked.ID)}</span>], [t("Public address"), picked.Endpoint ? <span className="mono">{picked.Endpoint}</span> : t("none")], [t("Firewall"), <Wall host={picked} />], ["Incus", <Webui host={picked.ID} />], ...hosts.filter((h) => h.ID !== picked.ID).map((h): [string, ReactNode] => [t("To %s", h.Name), stale(view, picked.ID) ? "—" : message(path(view, picked.ID, h.ID))])]} />
           <Button appearance="negative" onClick={() => setRemoving(true)} disabled={busy || self || lastPublic}>
-            Usuń z sieci
+            {t("Remove from the network")}
           </Button>
-          {self ? <p className="u-text--muted">Na tym hoście działa panel. Usuniesz go tylko z innego hosta.</p> : lastPublic && <p className="u-text--muted">To jedyny host publiczny; bez niego sieć się rozpadnie.</p>}
+          {self ? <p className="u-text--muted">{t("The panel runs on this host. It can only be removed from another host.")}</p> : lastPublic && <p className="u-text--muted">{t("This is the only public host; the network will fall apart without it.")}</p>}
         </Aside>
       )}
       {token && (
-        <Modal close={() => setToken("")} title="Dodaj host" buttonRow={<Button onClick={() => setToken("")}>Zamknij</Button>}>
-          <p>Uruchom na nowym hoście polecenie z jednorazowym zaproszeniem ważnym godzinę:</p>
+        <Modal close={() => setToken("")} title={t("Add host")} buttonRow={<Button onClick={() => setToken("")}>{t("Close")}</Button>}>
+          <p>{t("Run this command on the new host. The invite works once and is valid for an hour:")}</p>
           <pre className="p-code-snippet__block wrap">
-            sudo {brand.command} join {token} --name nowy-host
+            sudo {brand.command} join {token} --name new-host
           </pre>
-          <p>Host musi mieć dostęp do internetu. Na hoście publicznym dodaj --endpoint z jego adresem IP i otwórz porty UDP 51820 i 51821.</p>
+          <p>{t("The host needs internet access. On a public host add --endpoint with its IP address and open UDP ports 51820 and 51821.")}</p>
         </Modal>
       )}
       {removing && picked && (
-        <Danger title={`Usunąć host ${picked.Name}?`} action="Usuń host" close={() => setRemoving(false)} run={() => void remove(picked)}>
-          <p>Host straci połączenie z siecią. Ponowne dołączenie wymaga nowego zaproszenia.</p>
-          {count(picked) > 0 && <p>Jego instancje ({count(picked)}) stracą łączność z resztą, a ich adresy zostaną zwolnione.</p>}
+        <Danger title={t("Remove host %s?", picked.Name)} action={t("Remove host")} close={() => setRemoving(false)} run={() => void remove(picked)}>
+          <p>{t("The host will lose its connection to the network. Joining again requires a new invite.")}</p>
+          {count(picked) > 0 && <p>{t("Its instances (%s) will lose contact with the others and their addresses will be released.", count(picked))}</p>}
         </Danger>
       )}
     </>
@@ -391,17 +393,17 @@ const DnsSettings = () => {
   const [search, setSearch] = useState(Search?.join(", ") ?? "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void send("dns", { DNS: splitList(servers), Search: splitList(search) }, "Zapisano ustawienia DNS");
+    void send("dns", { DNS: splitList(servers), Search: splitList(search) }, t("DNS settings saved"));
   };
   return (
     <section className="setting">
       <h2 className="p-heading--5">DNS</h2>
-      <p>Ustawienia trafiają do sieci net0 i do nowych profili klientów. W już wydanych trzeba zmienić linię DNS ręcznie.</p>
+      <p>{t("The settings go to the net0 network and to new client profiles. In existing profiles the DNS line must be changed by hand.")}</p>
       <form onSubmit={submit}>
-        <Input label="Serwery DNS" type="text" value={servers} onChange={(e) => setServers(e.target.value)} help="Adresy IPv4 po przecinku. Puste pole: profil nie zmienia DNS urządzenia." />
-        <Input label="Domeny wyszukiwania" type="text" value={search} onChange={(e) => setSearch(e.target.value)} help="Po przecinku. W profilach działają tylko razem z serwerami DNS." />
+        <Input label={t("DNS servers")} type="text" value={servers} onChange={(e) => setServers(e.target.value)} help={t("IPv4 addresses separated by commas. Empty: the profile does not change the DNS of the device.")} />
+        <Input label={t("Search domains")} type="text" value={search} onChange={(e) => setSearch(e.target.value)} help={t("Separated by commas. In profiles they work only together with DNS servers.")} />
         <Button type="submit" disabled={busy}>
-          Zapisz
+          {t("Save")}
         </Button>
       </form>
     </section>
@@ -411,10 +413,10 @@ const DnsSettings = () => {
 export const Settings = () => {
   const { view } = useStore();
   return (
-    <Page title="Ustawienia">
+    <Page title={t("Settings")}>
       <DnsSettings key={String(view.State.Settings.Updated)} />
       <section className="setting">
-        <h2 className="p-heading--5">Wygląd</h2>
+        <h2 className="p-heading--5">{t("Appearance")}</h2>
         <ThemeSwitcher />
       </section>
     </Page>

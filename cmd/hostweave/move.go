@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"hostweave/internal/api"
+	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
 
@@ -35,10 +36,10 @@ func cmdMove(name, host, project string) error {
 		}
 	}
 	if len(found) == 0 {
-		return fmt.Errorf("nie ma instancji %s w projekcie %s", name, project)
+		return fmt.Errorf("no instance %s in project %s", name, project)
 	}
 	if len(found) > 1 {
-		return fmt.Errorf("instancja %s jest na kilku hostach; podaj HOST:%s", name, name)
+		return fmt.Errorf("instance %s is on several hosts; use HOST:%s", name, name)
 	}
 	var job mesh.Job
 	if err := api.Local("POST", "/move", api.MoveReq{Name: name, Project: project, From: found[0].Host, To: to}, &job); err != nil {
@@ -55,7 +56,7 @@ func cmdMove(name, host, project string) error {
 			continue
 		}
 		if misses++; misses > 45 {
-			return errors.New("host przerwał przenoszenie; sprawdź hostweave status i stan instancji w Incusie")
+			return errors.New("the host stopped the move; check hostweave status and the state of the instance in Incus")
 		}
 		for _, j := range v.Status[found[0].Host].Jobs {
 			if j.ID != job.ID {
@@ -63,11 +64,11 @@ func cmdMove(name, host, project string) error {
 			}
 			misses = 0
 			if j.Text != last {
-				fmt.Println(j.Text)
+				fmt.Println(i18n.Text(j.Text))
 				last = j.Text
 			}
 			if j.Error {
-				return errors.New("przenoszenie nie powiodło się")
+				return errors.New("the move failed")
 			}
 			if j.Done {
 				return waitVisible(to, name, project)
@@ -76,7 +77,7 @@ func cmdMove(name, host, project string) error {
 	}
 }
 
-// waitVisible czeka, aż host docelowy ogłosi instancję, żeby kolejne polecenie już ją widziało.
+// waitVisible waits until the destination host announces the instance, so that the next command can see it.
 func waitVisible(host int, name, project string) error {
 	for range 30 {
 		if v, err := api.View(); err == nil {
@@ -88,5 +89,5 @@ func waitVisible(host int, name, project string) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return nil // przeniesienie się udało; status dotrze później
+	return nil // the move succeeded; the status will arrive later
 }

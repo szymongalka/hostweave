@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Client to urządzenie użytkownika. Kluczem w rejestrze jest adres, więc nie powtórzy się w sieci.
+// Client is a user's device. The registry is keyed by address, so an address is unique in the network.
 type Client struct {
 	IP, Name, User, PubKey string
 	Keepalive              int
@@ -20,14 +20,14 @@ type Client struct {
 	Created, Updated       int64
 }
 
-// Settings to ustawienia wspólne dla całej sieci (wygrywa nowsze).
+// Settings are shared by the whole network (the newer wins).
 type Settings struct {
 	DNS, Search []string
 	Updated     int64
 }
 
-// ClientStat to stan klienta widziany przez jeden host.
-// Claim rośnie, gdy klient przychodzi z innego hosta; trasę ogłasza host z najwyższym.
+// ClientStat is a client as seen by one host.
+// Claim grows when the client arrives from another host; the host with the highest one announces the route.
 type ClientStat struct{ Claim, Handshake, Rx, Tx int64 }
 
 const (
@@ -47,9 +47,9 @@ func (c Client) external() bool { return ClientNet(c.IP) == ExternalNet }
 
 func (c Client) Group() string {
 	if c.external() {
-		return "zewnętrzny"
+		return "external"
 	}
-	return "wewnętrzny"
+	return "internal"
 }
 
 func ClientNet(ip string) string {
@@ -67,21 +67,21 @@ func ClientNet(ip string) string {
 
 func ValidClient(c Client) error {
 	if ClientNet(c.IP) == "" {
-		return errors.New("adres klienta jest spoza puli")
+		return errors.New("client address is outside the pool")
 	}
 	if !LabelRE.MatchString(c.Name) || !LabelRE.MatchString(c.User) {
-		return errors.New("nazwa klienta i użytkownika: małe litery bez polskich znaków, cyfry i myślniki")
+		return errors.New("client and user names may contain lower case letters a-z, digits and hyphens")
 	}
 	if c.Keepalive < 0 || c.Keepalive > 600 {
-		return errors.New("keepalive musi mieścić się w zakresie 0-600 s")
+		return errors.New("keepalive must be between 0 and 600 s")
 	}
 	return ValidPeer(c.PubKey, "")
 }
 
-// mergeClient jest przemienne. O adres dwóch różnych klientów wygrywa starszy.
+// mergeClient is commutative. When two different clients claim an address, the older one wins.
 func mergeClient(a, b Client) Client {
 	switch {
-	case a.Created == b.Created && a.Deleted != b.Deleted: // usunięcia nie cofa równoczesna zmiana
+	case a.Created == b.Created && a.Deleted != b.Deleted: // a concurrent change does not undo a removal
 		if a.Deleted {
 			return a
 		}
@@ -109,7 +109,7 @@ func (s *State) AllocClient(network string) (string, error) {
 			return ip, nil
 		}
 	}
-	return "", errors.New("brak wolnych adresów dla klientów")
+	return "", errors.New("no free client addresses")
 }
 
 func (s *State) ClientList() []Client {
@@ -127,7 +127,7 @@ func (s *State) PublicHosts() []Host {
 	return slices.DeleteFunc(s.Active(), func(h Host) bool { return h.Endpoint == "" })
 }
 
-// ClientOwner zwraca host, przez który klient łączy się ostatnio, i jego deklarację.
+// ClientOwner returns the host the client connected through last, and its claim.
 func ClientOwner(ip string, status map[int]Status) (owner int, claim int64) {
 	for id, s := range status {
 		c, ok := s.Clients[ip]

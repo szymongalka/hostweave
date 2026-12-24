@@ -24,7 +24,7 @@ func (a *Agent) setJob(j mesh.Job) {
 	} else {
 		a.jobs = append(a.jobs, j)
 	}
-	if st, ok := a.status[a.Local.ID]; ok { // widoczne od razu, bez czekania na kolejny obieg
+	if st, ok := a.status[a.Local.ID]; ok { // visible at once, without waiting for the next round
 		st.Jobs, st.Seq = slices.Clone(a.jobs), mesh.Stamp(st.Seq)
 		a.status[a.Local.ID] = st
 	}
@@ -34,10 +34,10 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 	s := a.snapshot()
 	dst, ok := s.State.Hosts[r.To]
 	if !ok || dst.Deleted || dst.Pending {
-		return mesh.Job{}, errors.New("nie ma takiego hosta docelowego")
+		return mesh.Job{}, errors.New("no such destination host")
 	}
 	if r.From == r.To {
-		return mesh.Job{}, errors.New("instancja już jest na tym hoście")
+		return mesh.Job{}, errors.New("the instance is already on this host")
 	}
 	if r.From != a.Local.ID {
 		var j mesh.Job
@@ -46,32 +46,32 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 	}
 	i := slices.IndexFunc(s.Status[a.Local.ID].Instances, func(x mesh.Instance) bool { return x.Name == r.Name && x.Project == r.Project })
 	if i < 0 {
-		return mesh.Job{}, errors.New("nie ma takiej instancji na tym hoście")
+		return mesh.Job{}, errors.New("no such instance on this host")
 	}
 	in := s.Status[a.Local.ID].Instances[i]
 	if slices.ContainsFunc(s.Status[r.To].Instances, func(x mesh.Instance) bool { return x.Name == r.Name && x.Project == r.Project }) {
-		return mesh.Job{}, fmt.Errorf("na hoście %s jest już instancja o nazwie %s", dst.Name, r.Name)
+		return mesh.Job{}, fmt.Errorf("host %s already has an instance named %s", dst.Name, r.Name)
 	}
 	a.mu.Lock()
 	for _, j := range a.jobs {
 		if !j.Done && strings.HasPrefix(j.ID, r.Project+"/"+r.Name+"@") {
 			a.mu.Unlock()
-			return mesh.Job{}, errors.New("ta instancja jest już przenoszona")
+			return mesh.Job{}, errors.New("this instance is already being moved")
 		}
 	}
 	now := time.Now()
-	job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", r.Project, r.Name, now.UnixNano()), Text: r.Name + " → " + dst.Name + ": przygotowanie", Started: now.Unix()}
+	job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", r.Project, r.Name, now.UnixNano()), Text: r.Name + " → " + dst.Name + ": preparing", Started: now.Unix()}
 	a.jobs = append(a.jobs, job)
 	a.mu.Unlock()
-	started := job // gorutyna niżej zmienia job
+	started := job // the goroutine below changes job
 	go func() {
 		step := func(t string) { job.Text = r.Name + " → " + dst.Name + ": " + t; a.setJob(job) }
 		err := a.doMove(in, dst, step)
 		job.Done, job.Error = true, err != nil
 		if err != nil {
-			step("błąd: " + err.Error())
+			step("error: " + err.Error())
 		} else {
-			step(fmt.Sprintf("gotowe w %.0f s", time.Since(now).Seconds()))
+			step(fmt.Sprintf("done in %.0f s", time.Since(now).Seconds()))
 		}
 		log.Print(job.Text)
 		a.poke()
@@ -80,19 +80,19 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 }
 
 func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error {
-	// Opublikowany status może być sprzed kilku sekund, a od niego zależy ponowne uruchomienie.
+	// The published status may be a few seconds old, and it decides whether to start the instance again.
 	live, err := incus.Instances()
 	if err != nil {
 		return err
 	}
 	i := slices.IndexFunc(live, func(x mesh.Instance) bool { return x.Name == in.Name && x.Project == in.Project })
 	if i < 0 {
-		return errors.New("instancji nie ma już na tym hoście")
+		return errors.New("the instance is no longer on this host")
 	}
 	in = live[i]
 	for _, n := range in.Nics {
 		if n.IP == "" {
-			return errors.New("instancja nie ma jeszcze przypiętego adresu, spróbuj za chwilę")
+			return errors.New("the instance has no pinned address yet, try again in a moment")
 		}
 	}
 	remote := fmt.Sprintf("hostweave-h%d", dst.ID)
@@ -101,25 +101,25 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	}
 	running := in.Status == "Running"
 	if running {
-		step("zatrzymywanie")
+		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {
-			return fmt.Errorf("instancja nie dała się zatrzymać: %w", err)
+			return fmt.Errorf("could not stop the instance: %w", err)
 		}
 	}
-	step("kopiowanie danych")
+	step("copying data")
 	if _, err := system.RunIn(24*time.Hour, "", "incus", "move", in.Name, remote+":"+in.Name, "--project", in.Project, "--target-project", in.Project); err != nil {
 		if running {
 			if _, e := system.RunIn(2*time.Minute, "", "incus", "start", in.Name, "--project", in.Project); e != nil {
-				return fmt.Errorf("%w; ponowne uruchomienie na starym hoście też się nie udało: %v", err, e)
+				return fmt.Errorf("%w; starting it again on the old host failed too: %v", err, e)
 			}
-			return fmt.Errorf("%w (instancja działa dalej na starym hoście)", err)
+			return fmt.Errorf("%w (the instance keeps running on the old host)", err)
 		}
 		return err
 	}
 	if running {
-		step("uruchamianie")
+		step("starting")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "start", remote+":"+in.Name, "--project", in.Project); err != nil {
-			return fmt.Errorf("przeniesiono, ale nie udało się uruchomić: %w", err)
+			return fmt.Errorf("moved, but could not start: %w", err)
 		}
 	}
 	return nil
@@ -132,7 +132,7 @@ func (a *Agent) ensureRemote(remote string, id int) error {
 	_, _ = system.Run("incus", "remote", "remove", remote)
 	var token string
 	if err := a.call(mesh.HostIP(id), "/trust", nil, &token); err != nil {
-		return fmt.Errorf("host docelowy nie odpowiada: %w", err)
+		return fmt.Errorf("destination host is not responding: %w", err)
 	}
 	_, err := system.RunIn(time.Minute, "", "incus", "remote", "add", remote, token)
 	return err
@@ -145,7 +145,7 @@ func (a *Agent) trustToken(from int) (string, error) {
 	}
 	f := strings.Fields(out)
 	if len(f) == 0 {
-		return "", errors.New("incus nie zwrócił tokenu")
+		return "", errors.New("incus returned no token")
 	}
 	return f[len(f)-1], nil
 }

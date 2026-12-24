@@ -18,6 +18,6 @@ func TestDecodePacked(t *testing.T) {
 		t.Fatal(s, ok)
 	}
 	if _, ok := try([]byte(`"abc"`)); ok {
-		t.Fatal("przyjęto dane, które nie są skompresowane")
+		t.Fatal("accepted data that is not compressed")
 	}
 }

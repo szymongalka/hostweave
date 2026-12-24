@@ -17,7 +17,7 @@ import (
 	"hostweave/internal/system"
 )
 
-// uplinks zwraca karty wszystkich domyślnych tras IPv4 i IPv6, czyli stronę internetu.
+// uplinks returns the interfaces of all IPv4 and IPv6 default routes: the internet side.
 func uplinks() []string {
 	var nics []string
 	v4, _ := os.ReadFile("/proc/net/route")
@@ -36,7 +36,7 @@ func uplinks() []string {
 	return slices.Compact(nics)
 }
 
-// behindNAT mówi, czy żadna z kart nie ma publicznego adresu IPv4.
+// behindNAT reports whether none of the interfaces has a public IPv4 address.
 func behindNAT(nics []string) bool {
 	for _, n := range nics {
 		ifc, err := net.InterfaceByName(n)
@@ -53,7 +53,7 @@ func behindNAT(nics []string) bool {
 	return true
 }
 
-// nicSet zapisuje karty jako wyrażenie nft.
+// nicSet renders the interfaces as an nft expression.
 func nicSet(nics []string) string {
 	var q []string
 	for _, n := range nics {
@@ -65,7 +65,7 @@ func nicSet(nics []string) string {
 	return "{ " + strings.Join(q, ", ") + " }"
 }
 
-// firewallRules jest czystą funkcją stanu, więc ten sam stan zawsze daje te same reguły.
+// firewallRules is a pure function: the same state always gives the same rules.
 func firewallRules(id int, st mesh.State, p mesh.Policy, nic string, private bool) string {
 	open := ""
 	for _, r := range p.RulesFor(id) {
@@ -74,7 +74,7 @@ func firewallRules(id int, st mesh.State, p mesh.Policy, nic string, private boo
 	lock := ""
 	if p.IsLocked(id) && nic != "" {
 		lan := ""
-		if private { // host za NAT: awaryjne SSH z sieci lokalnej
+		if private { // behind NAT: emergency SSH from the local network
 			lan = fmt.Sprintf("    iifname %s ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 22 accept\n", nic)
 		}
 		lock = fmt.Sprintf(`    iifname %[1]s ct state established,related accept
@@ -88,10 +88,10 @@ func firewallRules(id int, st mesh.State, p mesh.Policy, nic string, private boo
 	wan, nat, direct := "", "", ""
 	if nic != "" {
 		wan = fmt.Sprintf("    ip saddr %s oifname %s drop\n", mesh.Targets["clients"], nic)
-		if p.IsLocked(id) { // porty przekazane do kontenerów i VM; ruch wewnątrz mostka zostaje
+		if p.IsLocked(id) { // ports forwarded to containers and VMs; traffic within the bridge stays
 			wan += fmt.Sprintf("    iifname %[1]s oifname != %[1]s drop\n", nic)
 		}
-		// Sieć wewnętrzna przychodzi wyłącznie przez WireGuard, nigdy wprost od sąsiada z segmentu WAN.
+		// Internal addresses arrive only through WireGuard, never directly from a neighbour on the WAN segment.
 		direct = fmt.Sprintf("    iifname %s ip daddr { 100.64.0.0/10, 172.16.0.0/16 } drop\n", nic)
 		nat = fmt.Sprintf("    oifname %s ip saddr { 100.64.0.0/10, 172.16.0.0/16 } ip daddr != { 100.64.0.0/10, 172.16.0.0/16 } masquerade\n", nic)
 	}
@@ -138,13 +138,13 @@ table inet hostweave {
 
 var (
 	lastRules  string
-	LastPolicy int64 // wersja konfiguracji dostępu, która faktycznie działa w jądrze
+	LastPolicy int64 // access policy version actually running in the kernel
 	lastNICs   []string
 )
 
 func ensureFirewall(id int, st mesh.State) error {
 	if nics := uplinks(); len(nics) > 0 {
-		lastNICs = nics // chwilowy brak trasy nie może zdjąć zapory
+		lastNICs = nics // a route missing for a moment must not take the firewall down
 	}
 	p, ver := st.Access.At(time.Now())
 	rules := firewallRules(id, st, p, nicSet(lastNICs), behindNAT(lastNICs))
@@ -156,20 +156,20 @@ func ensureFirewall(id int, st mesh.State) error {
 		return nil
 	}
 	lastRules, LastPolicy = "", -1
-	if !blind || !loaded { // reguły sprzed restartu agenta są lepsze niż zapora bez karty
+	if !blind || !loaded { // rules from before the agent restart are better than a firewall without an interface
 		if _, err := system.RunIn(10*time.Second, rules, "nft", "-f", "-"); err != nil {
 			return err
 		}
 	}
 	if blind {
-		return errors.New("zapora czeka na trasę domyślną, bo nie wiadomo, która karta prowadzi do internetu")
+		return errors.New("firewall is waiting for a default route to know which interface leads to the internet")
 	}
 	lastRules, LastPolicy = rules, ver
 	return nil
 }
 
-// clientRules to jedyne miejsce, które decyduje o prawach klientów: host, z którym są połączeni.
-// Adres źródłowy jest pewny, bo WireGuard wiąże go z kluczem.
+// clientRules is the only place that decides client rights: on the host they are connected to.
+// The source address can be trusted because WireGuard ties it to the key.
 func clientRules(st mesh.State, p mesh.Policy) string {
 	var b strings.Builder
 	b.WriteString("    ct state related accept\n    ct state established ct direction reply accept\n")

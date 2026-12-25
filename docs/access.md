@@ -1,38 +1,38 @@
-# Dostęp i zapora
+# Access and firewall
 
-## Klienci WireGuard
+## WireGuard clients
 
     hostweave client add laptop --user anna
-    hostweave client add telefon --user anna --phone --qr
+    hostweave client add phone --user anna --phone --qr
 
-Profile trafiają do katalogu `użytkownik/urządzenie`, po jednym pliku na host. Z `--qr` program zamiast plików
-pokazuje kody do zeskanowania.
-Klient ma jeden stały adres i osobny profil dla każdego hosta publicznego (UDP 51821).
-Włączaj jeden profil naraz; trasa przechodzi na host, z którym klient połączył się ostatnio.
-Klucz prywatny jest tylko w profilu. Po jego utracie wykonaj `hostweave client rekey anna/laptop`.
+Profiles are written to the `user/device` directory, one file per host. With `--qr` the program shows codes to scan
+instead of writing files.
+A client has one fixed address and a separate profile for every public host (UDP 51821).
+Enable one profile at a time; the route moves to the host the client connected to last.
+The private key exists only in the profile. If you lose it, run `hostweave client rekey anna/laptop`.
 
-Adres wewnętrzny (100.96.0.0/12) albo zewnętrzny (`--external`, 100.112.0.0/12) porządkuje urządzenia.
-O tym, dokąd klient ma dostęp, decydują wyłącznie grupy.
+Internal (100.96.0.0/12) and external addresses (`--external`, 100.112.0.0/12) only help to organize devices.
+What a client can reach is decided by groups alone.
 
-Profile powstają dla hostów publicznych, które są w sieci w chwili wydania klucza. Po dodaniu takiego hosta wydaj je
-ponownie przez `rekey`. Po zmianie adresu hosta popraw w istniejących profilach wiersz `Endpoint`.
+Profiles are created for public hosts that are in the network when the key is issued. After adding a public
+host, issue them again with `rekey`. After a host changes its address, correct the `Endpoint` line in existing profiles.
 
-`hostweave dns SERWERY --search DOMENY` ustawia DNS w nowych profilach i w sieci `net0`.
-Te serwery są na porcie 53 dostępne dla każdego klienta, także bez grupy.
+`hostweave dns SERVERS --search DOMAINS` sets DNS in new profiles and in the `net0` network.
+These servers are reachable on port 53 by every client, even one without a group.
 
-## Grupy dostępu
+## Access groups
 
     hostweave group set www 100.80.0.5:443 hosts:22
     hostweave user set anna www
     hostweave user set jan admin
     hostweave confirm
 
-Grupa to lista miejsc, opcjonalnie z portem: `all`, `hosts`, `instances`, `isolated`, `clients`, adres albo sieć.
-Użytkownik dostaje grupy, a obejmują one wszystkie jego urządzenia. Bez grupy nie ma dostępu do niczego poza serwerem DNS.
-Wbudowana grupa `admin` obejmuje całą sieć. Grupy mówią, dokąd urządzenie może się połączyć;
-połączeń od instancji do urządzenia nie ograniczają.
+A group is a list of targets, optionally with a port: `all`, `hosts`, `instances`, `isolated`, `clients`, an address or a network.
+Groups are assigned to a user and cover all of the user's devices. Without a group nothing but the DNS server is reachable.
+The built-in `admin` group covers the whole network. Groups say where a device may connect;
+they do not restrict connections from instances to a device.
 
-## Zapora hostów
+## Host firewall
 
     hostweave firewall
     hostweave firewall on waw
@@ -40,30 +40,30 @@ połączeń od instancji do urządzenia nie ograniczają.
     hostweave firewall close 1
     hostweave confirm
 
-- Włączona zapora zamyka od strony internetu wszystko poza WireGuardem i ICMP. Nowy host ma ją wyłączoną,
-  żeby instalacja nie odcięła SSH.
-- Reguły tylko otwierają porty, więc ich kolejność nie ma znaczenia. `--from` zawęża je do sieci, np. `203.0.113.0/24`.
-- Host za NAT z włączoną zaporą nadal przyjmuje SSH z prywatnych sieci IPv4.
-- Zamykane są karty, przez które prowadzi trasa domyślna IPv4 lub IPv6, razem z portami przekazanymi do kontenerów.
-  Inne karty zostają otwarte. Przy starcie systemu zapora włącza się po uruchomieniu sieci.
-- Inne zapory na hoście działają niezależnie.
+- When on, the firewall closes everything from the internet except WireGuard and ICMP. It is off on a new host,
+  so that the installation does not cut off SSH.
+- Rules only open ports, so their order does not matter. `--from` narrows them to a network, e.g. `203.0.113.0/24`.
+- A host behind NAT with the firewall on still accepts SSH from private IPv4 networks.
+- It closes the interfaces used by the default IPv4 or IPv6 route, including ports forwarded to containers.
+  Other interfaces stay open. At system startup the firewall comes up after the network.
+- Other firewalls on the host work independently.
 
-## Cofanie zmian
+## Reverting changes
 
-Zmiana zapory, portów, grup lub użytkowników działa próbnie przez 2 minuty. Bez `hostweave confirm` każdy host
-sam wraca do ostatniej zatwierdzonej konfiguracji, także odcięty od reszty sieci. Kolejne zmiany w czasie próby
-cofają się razem. Zatwierdzić można dopiero wtedy, gdy wszystkie dostępne hosty wdrożyły zmianę.
-Hosty muszą mieć zsynchronizowany zegar (NTP): przy różnicy ponad 2 minut zmiana może cofnąć się od razu.
+A firewall, port, group or user change runs as a trial for 2 minutes. Without `hostweave confirm` every host
+returns to the last confirmed configuration by itself, even when cut off from the rest of the network.
+Further changes made during the trial revert together. You can confirm once every available host has applied the change.
+Hosts need synchronized clocks (NTP): if they differ by more than 2 minutes, a change may revert at once.
 
-Wyłączenie i usunięcie klienta oraz zmiana adresu hosta działają od razu i same się nie cofają.
-Gdy dwie rozłączone części sieci zmienią dostęp niezależnie, po połączeniu obowiązuje nowsza konfiguracja.
+Disabling and removing a client and changing a host address take effect at once and do not revert on their own.
+When two disconnected parts of the network change access independently, the newer configuration applies once they reconnect.
 
-## Ruch między instancjami
+## Traffic between instances
 
-Steruj nim przez ACL w webui Incusa. ACL z projektu `default` utworzone, zmienione lub usunięte na jednym hoście
-agent powiela na pozostałych, więc instancja ma swoje reguły także po przeniesieniu.
+Control it with ACLs in the Incus web UI. When an ACL in the `default` project is created, changed or deleted on one host,
+the agent does the same on the others, so an instance keeps its rules after a move.
 
-- W regułach podawaj adresy. Nazw innych ACL Incus na sieciach typu bridge nie obsługuje.
-- Projekty z `features.networks=false` korzystają ze wspólnych sieci i ACL. Własnych sieci projektu Hostweave nie łączy.
-- ACL używanego przez instancję Incus nie pozwoli usunąć. Host pokaże wtedy błąd i spróbuje ponownie.
-- Jeśli dołączający host ma już ACL o tej samej nazwie i innej treści, agent go nie zmienia i zgłasza konflikt.
+- Use addresses in rules. Incus does not support names of other ACLs on bridge networks.
+- Projects with `features.networks=false` use the shared networks and ACLs. Hostweave does not connect a project's own networks.
+- Incus refuses to delete an ACL that an instance uses. The host then shows an error and tries again.
+- If a joining host already has an ACL of the same name and different content, the agent does not change it and reports a conflict.

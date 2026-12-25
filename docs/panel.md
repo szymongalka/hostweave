@@ -1,26 +1,26 @@
-# Panel WWW
+# Web panel
 
-Panel jest domyślnie wyłączony. Włączasz go osobno na każdym hoście, na którym ma działać:
+The panel is off by default. Turn it on separately on every host where it should run:
 
     hostweave web cert incus-ui.crt
     hostweave web on
 
-Działa pod `https://100.64.0.N:7443`, tylko na adresie wewnętrznym hosta. Klientom VPN dostęp dają grupy,
-np. `hosts:7443`; instancje w `net0` widzą stronę logowania. Przeglądarka ostrzeże o certyfikacie samopodpisanym:
-porównaj jego odcisk z tym, który pokazuje `hostweave web`.
+It runs at `https://100.64.0.N:7443`, only on the host's internal address. VPN clients get access through groups,
+for example `hosts:7443`; instances in `net0` can see the login page. The browser will warn about a self-signed certificate:
+compare its fingerprint with the one `hostweave web` shows.
 
-Zalogowany ma pełną kontrolę nad siecią, więc panel jest dla jednego administratora. Loguje się on na dwa sposoby:
+A logged-in user has full control over the network, so the panel is for a single administrator. There are two ways to log in:
 
-- Certyfikatem klienta w przeglądarce, wpuszczanym po odcisku SHA-256. Może to być ten sam certyfikat co do webui Incusa.
-  Działa tylko przy połączeniu wprost z panelem, bez proxy.
-- Przez OIDC. U wystawcy wpisz adres powrotu `https://panel.example.com/auth/callback`:
+- With a client certificate in the browser, accepted by its SHA-256 fingerprint. It can be the same certificate as for the Incus web UI.
+  It works only when connecting straight to the panel, without a proxy.
+- Through OIDC. At the issuer set the redirect URI to `https://panel.example.com/auth/callback`:
 
       hostweave web oidc --issuer https://sso.example.com --client-id hostweave --user anna@example.com \
-        --url https://panel.example.com --secret-file sekret.txt
+        --url https://panel.example.com --secret-file secret.txt
 
-  `--user` to `sub` albo e-mail, który wystawca oznacza w tokenie ID jako potwierdzony. `--url` to adres panelu
-  w przeglądarce: proxy albo wprost `https://100.64.0.N:7443`. Sekret jest opcjonalny; `--secret-file -` czyta go
-  ze standardowego wejścia.
+  `--user` is the `sub` or an email address that the issuer marks as verified in the ID token. `--url` is the panel address
+  in the browser: the proxy, or directly `https://100.64.0.N:7443`. The secret is optional; `--secret-file -` reads it
+  from standard input.
 
-Sesja OIDC trwa 8 godzin. Kończy ją też restart agenta i każda zmiana ustawień panelu.
-Certyfikat odbierasz przez `hostweave web cert remove ODCISK`, OIDC przez `hostweave web oidc off`.
+An OIDC session lasts 8 hours. It also ends when the agent restarts or the panel settings change.
+Remove a certificate with `hostweave web cert remove FINGERPRINT` and OIDC with `hostweave web oidc off`.

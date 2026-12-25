@@ -1,16 +1,16 @@
-# Bezpieczeństwo
+# Security
 
-## Zgłaszanie luk
+## Reporting vulnerabilities
 
-Nie opisuj luki w publicznym zgłoszeniu. Użyj w repozytorium na GitHubie opcji Security → Report a vulnerability.
-Poprawki dostaje najnowsza wersja.
+Do not describe a vulnerability in a public issue. In the GitHub repository use
+Security → Report a vulnerability. Fixes go into the latest version.
 
-## Model zaufania
+## Trust model
 
-- Hosty jednej sieci ufają sobie nawzajem. Mają wspólny sekret, każdy może ogłosić dowolny adres i zmienić rejestr,
-  a po pierwszym przenoszeniu host źródłowy ma pełny dostęp do Incusa na docelowym. Przejęcie jednego hosta zagraża
-  całej sieci.
-- Klienci WireGuard nie są zaufani. Ich dostęp ogranicza host, z którym są połączeni.
-- Instancje w `net0` widzą się nawzajem, dopóki nie ograniczą ich ACL Incusa.
-- Panel jest dla jednego administratora, który ma pełną kontrolę nad siecią.
-- Klucz prywatny klienta powstaje w TUI, w poleceniu albo w przeglądarce i nie trafia do agenta.
+- Hosts in one network trust each other. They share a secret, any of them can announce any address and change the registry,
+  and after the first move the source host has full access to Incus on the destination. Compromising one host endangers
+  the whole network.
+- WireGuard clients are not trusted. Their access is limited by the host they are connected to.
+- Instances in `net0` can reach each other until Incus ACLs restrict them.
+- The panel is for a single administrator who has full control over the network.
+- A client's private key is generated in the TUI, in a command or in the browser and never reaches the agent.

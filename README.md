@@ -2,50 +2,52 @@
 
 # Hostweave
 
-Łączy samodzielne hosty Incus w jedną sieć. Instancje mają adresy ze wspólnej puli i zachowują je po przeniesieniu.
+[Polski](README.pl.md)
 
-- Hosty z publicznym adresem, za NAT i za CGNAT. Hostweave potrzebuje z internetu tylko portów WireGuarda.
-- Bez klastra Incusa i bez serwera głównego. Instancjami zarządzasz jak dotąd w webui Incusa.
-- Klienci WireGuard z dostępem według grup, zapora hostów i wspólne ACL.
-- Zmiana grup lub zapory cofa się sama, jeśli jej nie potwierdzisz.
-- Jeden plik programu: agent, polecenia, TUI i opcjonalny panel WWW.
+Connects standalone Incus hosts into one network. Instances have addresses from a shared pool and keep them when moved.
 
-## Szybki start
+- Hosts with a public address, behind NAT and behind CGNAT. Only the WireGuard ports need to be open to the internet.
+- No Incus cluster and no central server. You keep managing instances in the Incus web UI.
+- WireGuard clients with group-based access, host firewalls and shared ACLs.
+- A change to groups or the firewall reverts itself if you do not confirm it.
+- A single binary: agent, commands, TUI and an optional web panel.
 
-Potrzebny jest Debian 13, Incus 7.2 lub nowszy oraz pakiety `bird2 wireguard-tools nftables`.
+## Quick start
 
-Na pierwszym hoście, z publicznym adresem:
+You need Debian 13, Incus 7.2 or newer and the `bird2 wireguard-tools nftables` packages.
+
+On the first host, with a public address:
 
     ./hostweave init --name waw --endpoint 203.0.113.5
     hostweave invite
 
-Na każdym kolejnym:
+On every other host:
 
-    ./hostweave join TOKEN --name dom
+    ./hostweave join TOKEN --name home
 
-Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
+Plain `hostweave` opens the TUI. For the other commands run `hostweave help`.
 
-Wszystkie hosty muszą być zaufane. Zanim zaczniesz, przeczytaj [model zaufania](SECURITY.md#model-zaufania).
+All hosts must be trusted. Before you start, read the [trust model](SECURITY.md#trust-model).
 
-## Dokumentacja
+## Documentation
 
-- [Instalacja, aktualizacja i pliki](docs/installation.md)
-- [Klienci, grupy i zapora](docs/access.md)
-- [Panel WWW](docs/panel.md)
-- [Architektura](docs/architecture.md)
-- [Współpraca](CONTRIBUTING.md) i [zgłaszanie luk](SECURITY.md)
+- [Installation, upgrade and files](docs/installation.md)
+- [Clients, groups and firewall](docs/access.md)
+- [Web panel](docs/panel.md)
+- [Architecture](docs/architecture.md)
+- [Contributing](CONTRIBUTING.md) and [reporting vulnerabilities](SECURITY.md)
 
-## Budowanie
+## Building
 
-Potrzebne są Go 1.27, Node.js 22 lub nowszy i `make`:
+You need Go 1.27, Node.js 22 or newer and `make`:
 
     make
 
-Program powstaje w `dist/hostweave`.
+The binary is written to `dist/hostweave`.
 
-## Licencja
+## License
 
-GNU AGPL w wersji 3 lub nowszej (`AGPL-3.0-or-later`), zobacz [LICENSE](LICENSE).
-Kto udostępnia innym zmienioną wersję, także przez sieć, musi dać im jej kod źródłowy.
+GNU AGPL version 3 or later (`AGPL-3.0-or-later`), see [LICENSE](LICENSE).
+Anyone who offers a modified version to others, also over a network, must give them its source code.
 
-Hostweave to niezależny projekt, niezwiązany z twórcami Incusa.
+Hostweave is an independent project, not affiliated with the creators of Incus.

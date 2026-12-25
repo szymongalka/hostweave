@@ -1,22 +1,23 @@
-# Współpraca
+# Contributing
 
-    make test    # gofmt, vet i testy
-    make         # panel i program dla linux/amd64
+    make test    # gofmt, vet and tests
+    make         # panel and program for linux/amd64
 
-Sam interfejs panelu, na przykładowych danych i bez agenta, uruchomisz przez `cd web && npm run dev`.
-Program i testy działają także bez zbudowanego panelu.
+To run only the panel interface, on sample data and without the agent, use `cd web && npm run dev`.
+The program and tests also work without building the panel.
 
-## Zasady
+## Rules
 
-- Wybieraj najprostsze rozwiązanie. Nowa zależność, opcja lub warstwa musi mieć konkretny powód.
-- Zmiana zachowania ma test. Zmianę w sieci lub zaporze sprawdź też na hostach testowych.
-- Nowa wersja musi rozumieć stan i komunikaty poprzedniej, bo hosty aktualizuje się po kolei.
-- Commit robi jedną rzecz, a jego tytuł jest po angielsku, w trybie rozkazującym.
+- Choose the simplest solution. A new dependency, option or layer must have a concrete reason.
+- A change in behaviour comes with a test. Try network and firewall changes on test hosts as well.
+- A new version must understand the previous version's state and messages, because hosts are upgraded one by one.
+- Everything is written in English. The Polish interface text is in `internal/i18n/pl.json`; a test fails if a message is missing.
+- A commit does one thing, and its title is in English, in the imperative mood.
 
-## Dane w repozytorium
+## Repository data
 
-W kodzie, testach i zrzutach ekranu używaj tylko domeny `example.com` i adresów z zakresów dokumentacyjnych
-(192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). Własna domena, hosty, konta i klucze należą do konfiguracji na hoście,
-nigdy do repozytorium.
+In code, tests and screenshots use only the `example.com` domain and addresses from the documentation ranges
+(192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). Your own domain, hosts, accounts and keys
+belong in the configuration on the host, never in the repository.
 
-Zgłaszając zmianę, zgadzasz się na licencję AGPL-3.0-or-later.
+By submitting a change, you agree to the AGPL-3.0-or-later license.

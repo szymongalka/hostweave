@@ -1,54 +1,55 @@
-# Instalacja
+# Installation
 
-## Wymagania
+## Requirements
 
-- Debian 13, uprawnienia roota
-- Incus 7.2 lub nowszy (kanał `stable` z https://github.com/zabbly/incus)
-- pakiety: `bird2 wireguard-tools nftables`
-- wolne porty TCP 179 i 7946 oraz UDP 51820 i 51821
-- brak innych tras w 100.64.0.0/10 i 172.16.0.0/16 oraz brak FRR
+- Debian 13, root access
+- Incus 7.2 or newer (the `stable` channel from https://github.com/zabbly/incus)
+- packages: `bird2 wireguard-tools nftables`
+- free ports TCP 179 and 7946, UDP 51820 and 51821
+- no other routes in 100.64.0.0/10 and 172.16.0.0/16 and no FRR
 
-Program sprawdza to przed instalacją i niczego nie zmienia, jeśli coś koliduje.
+The program checks this before installation and changes nothing if something conflicts.
 
-## Pierwszy host
+## First host
 
-Musi mieć publiczny adres i otwarte porty UDP 51820 (hosty) i 51821 (klienci). Skopiuj program na host i uruchom:
+It must have a public address and open ports UDP 51820 (hosts) and 51821 (clients). Copy the program to the host and run:
 
     ./hostweave init --name waw --endpoint 203.0.113.5
 
-Program sam zainstaluje się w `/opt/hostweave`, a potem wystarczy polecenie `hostweave`.
+The program installs itself into `/opt/hostweave`, so afterwards you just run `hostweave`.
 
-## Kolejne hosty
+## Other hosts
 
-Na dowolnym hoście sieci utwórz jednorazowy token, ważny godzinę:
+On any host in the network, create a one-time token, valid for an hour:
 
     hostweave invite
 
-Na nowym hoście (dla publicznego dodaj `--endpoint IP`):
+On the new host (for a public one add `--endpoint IP`):
 
-    ./hostweave join TOKEN --name dom
+    ./hostweave join TOKEN --name home
 
-Nieudane albo przerwane `join` powtórz z tym samym tokenem. Jeśli host należy już do sieci, a przerwała się sama
-instalacja, dokończy ją `./hostweave upgrade`.
+Repeat a failed or interrupted `join` with the same token. If the host is already in the network and only the installation
+was interrupted, `./hostweave upgrade` finishes it.
 
-## Aktualizacja
+## Upgrade
 
-Skopiuj nowy plik na host i wykonaj `./hostweave upgrade`. Hosty aktualizuj po kolei.
+Copy the new binary to the host and run `./hostweave upgrade`. Upgrade hosts one at a time.
 
-## Usunięcie hosta
+## Removing a host
 
-Najpierw przenieś instancje: `remove` zwalnia ich adresy, więc mogą je dostać inne.
-Potem na innym hoście wykonaj `hostweave remove dom`, a na usuwanym `hostweave leave`. Drugie polecenie zatrzymuje usługi
-i usuwa klucze, interfejsy oraz zaporę. Sieci `net0` i `pub0`, adres webui i pliki programu zostają, bo korzysta z nich
-Incus. Po `leave` host może wrócić z nowym zaproszeniem.
+First move the instances: `remove` frees their addresses, so other instances can get them.
+Then on another host run `hostweave remove home`, and on the host being removed `hostweave leave`. The latter stops the services
+and removes the keys, interfaces and firewall. The `net0` and `pub0` networks, the web UI address and the program files
+stay, because Incus uses them.
+After `leave` the host can return with a new invite.
 
-## Pliki
+## Files
 
-Wszystko jest w `/opt/hostweave`, a w systemie są tylko linki. Katalog musi leżeć na głównym systemie plików,
-bo usługi startują przed dodatkowymi dyskami.
+Everything is in `/opt/hostweave`, and the system only has links to it. The directory must be on the root filesystem,
+because the services start before other disks are mounted.
 
-- `bin/hostweave` - program; link `/usr/local/bin/hostweave`
-- `data/` - klucz hosta, wspólny sekret, rejestr adresów i ustawienia panelu, dostępne tylko dla roota
-- `etc/bird.conf` - generowany; link `/etc/bird/bird.conf`, obok poprzednia wersja `bird.conf.przed-hostweave`
-- `etc/sysctl.conf` - link `/etc/sysctl.d/99-hostweave.conf`; dzięki niemu Incus startuje także bez sieci Hostweave
-- `systemd/` - usługi `hostweave` i `hostweave-net`; linki w `/etc/systemd/system/`
+- `bin/hostweave` - the program; link `/usr/local/bin/hostweave`
+- `data/` - host key, shared secret, address registry and panel settings, root-only
+- `etc/bird.conf` - generated; link `/etc/bird/bird.conf`, with the previous version `bird.conf.before-hostweave` next to it
+- `etc/sysctl.conf` - link `/etc/sysctl.d/99-hostweave.conf`; lets Incus start even without the Hostweave network
+- `systemd/` - the `hostweave` and `hostweave-net` services; links in `/etc/systemd/system/`

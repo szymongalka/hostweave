@@ -1,61 +1,63 @@
-# Architektura
+# Architecture
 
-## Zasady działania
+## How it works
 
-- Nowe instancje tworzysz w webui w sieci `net0` (wspólna) albo `pub0` (izolowana, 172.16.0.0/16).
-  Agent w kilka sekund przypina im adres unikalny w całej sieci. Adres możesz też wpisać sam:
-  w `net0` od 100.72.1.0 do 100.95.255.254, w `pub0` od 172.16.1.0 do 172.16.255.254. Inny agent zastąpi.
-- Jeśli wpisany adres jest zajęty, nowsza instancja dostaje inny. Działająca zacznie go używać po restarcie.
-- Webui działa pod `https://100.64.0.N:8443`, o ile Incus nie miał wcześniej innego adresu.
-- Agent nie pośredniczy w ruchu. Gdy nie działa, sieć działa dalej.
-- Wszystkie hosty muszą być zaufane: każdy może ogłosić dowolny adres, a po pierwszym
-  przenoszeniu host źródłowy ma pełny dostęp do Incusa na docelowym.
+- Create new instances in the web UI on the `net0` (shared) or `pub0` (isolated, 172.16.0.0/16) network.
+  Within seconds the agent pins an address that is unique in the whole network. You can also enter one yourself:
+  from 100.72.1.0 to 100.95.255.254 in `net0`, from 172.16.1.0 to 172.16.255.254 in `pub0`.
+  The agent replaces any other address.
+- If the address is already taken, the newer instance gets another one. A running instance starts using it after a restart.
+- The web UI runs at `https://100.64.0.N:8443`, unless Incus already had a different address.
+- The agent does not carry traffic. When it is down, the network keeps working.
+- All hosts must be trusted: any of them can announce any address, and after the first
+  move the source host has full access to Incus on the destination.
 
-## Sieć
+## Network
 
-Hosty łączy pełna siatka WireGuarda. Wewnątrz niej każda para ma tunel GRE, a nim BIRD wymienia trasy przez eBGP z BFD.
-Incus ogłasza BIRD-owi adres każdej instancji jako osobną trasę, dlatego adres może przejść na inny host.
-Gdy dwa hosty nie łączą się bezpośrednio, ruch idzie przez trzeci.
+Hosts form a full WireGuard mesh. Inside it every pair has a GRE tunnel, over which BIRD exchanges routes using eBGP with BFD.
+Incus announces each instance address to BIRD as a separate route, which is why an address can move to another host.
+When two hosts cannot connect directly, traffic goes through a third.
 
-| Zakres | Przeznaczenie |
+| Range | Purpose |
 |---|---|
-| 100.64.0.0/13 | hosty, `100.64.0.N` |
-| 100.72.0.0/13, 100.80.0.0/12 | instancje w `net0` |
-| 100.96.0.0/12 | klienci wewnętrzni |
-| 100.112.0.0/12 | klienci zewnętrzni |
-| 172.16.0.0/16 | instancje w izolowanej `pub0` |
-| 169.254.0.0/23 | adresy tuneli |
+| 100.64.0.0/13 | hosts, `100.64.0.N` |
+| 100.72.0.0/13, 100.80.0.0/12 | instances in `net0` |
+| 100.96.0.0/12 | internal clients |
+| 100.112.0.0/12 | external clients |
+| 172.16.0.0/16 | instances in the isolated `pub0` |
+| 169.254.0.0/23 | tunnel addresses |
 
-| Port | Dostępny | Do czego |
+| Port | Reachable from | Purpose |
 |---|---|---|
-| UDP 51820 | z internetu | połączenia hostów |
-| UDP 51821 | z internetu, hosty publiczne | klienci |
-| TCP 7946 | tylko w sieci hostów | wymiana stanu agentów |
-| TCP 7443 | adres wewnętrzny hosta | panel, domyślnie wyłączony |
+| UDP 51820 | the internet | host connections |
+| UDP 51821 | the internet, public hosts | clients |
+| TCP 7946 | only within the host network | agent state exchange |
+| TCP 7443 | the host's internal address | panel, off by default |
 
-MTU siatki to 1304, a tuneli, instancji i klientów 1280.
+The mesh MTU is 1304, and tunnels, instances and clients use 1280.
 
-## Stan
+## State
 
-Nie ma serwera głównego. Każdy host trzyma pełną kopię rejestru w `/opt/hostweave/data` i przesyła zmiany pozostałym.
-Przy dwóch wersjach wpisu wygrywa nowsza, a usunięcia są zapamiętywane, więc stara kopia ich nie cofnie.
-Host uznajemy za niedostępny po 30 s ciszy.
+There is no central server. Every host keeps a full copy of the registry in `/opt/hostweave/data` and sends changes to the others.
+With two versions of an entry the newer one wins, and removals are remembered, so an old copy cannot undo them.
+A host is considered unavailable after 30 s of silence.
 
-Agent co kilka sekund porównuje rejestr z tym, co działa w systemie, i poprawia różnice. Ruchu nie dotyka:
-prowadzą go jądro, WireGuard i trasy z BIRD-a.
+Every few seconds the agent compares the registry with what is running on the system and fixes the differences.
+It does not touch traffic, which is carried by the kernel, WireGuard and the routes from BIRD.
 
-## Kod
+## Code
 
-| Katalog | Zawartość |
+| Directory | Contents |
 |---|---|
-| `cmd/hostweave` | polecenia |
-| `internal/mesh` | model sieci: hosty, adresy, klienci, dostęp; bez dostępu do systemu |
+| `cmd/hostweave` | commands |
+| `internal/mesh` | network model: hosts, addresses, clients, access; no system access |
 | `internal/network` | WireGuard, GRE, BIRD, nftables |
-| `internal/incus` | API Incusa |
-| `internal/agent` | uzgadnianie stanu, przenoszenie, API |
-| `internal/api` | połączenia z agentem i typy żądań |
-| `internal/panel`, `web` | serwer panelu i interfejs |
-| `internal/profile` | profile klientów |
-| `internal/setup` | instalacja, aktualizacja, odłączenie |
-| `internal/system` | polecenia systemowe i pliki |
-| `internal/tui` | interfejs tekstowy |
+| `internal/i18n` | Polish interface text |
+| `internal/incus` | the Incus API |
+| `internal/agent` | state sync, moving, API |
+| `internal/api` | connections to the agent and request types |
+| `internal/panel`, `web` | the panel server and interface |
+| `internal/profile` | client profiles |
+| `internal/setup` | installation, upgrade, leaving |
+| `internal/system` | system commands and files |
+| `internal/tui` | the text interface |

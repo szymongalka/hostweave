@@ -1,8 +1,8 @@
-# Zmiany
+# Changelog
 
-Numer wersji to rok, miesiąc i kolejna poprawka, np. `26.12.1`. Wydania próbne mają dopisek `-rc.1`.
+Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Niewydane
+## Unreleased
 
-Pierwsza wersja: wspólna sieć hostów, stałe adresy instancji i przenoszenie, klienci WireGuard, grupy dostępu,
-zapora z cofaniem zmian, wspólne ACL, TUI i panel WWW.
+First release: shared host network, stable instance addresses and moving, WireGuard clients, access groups,
+a firewall with automatic revert, shared ACLs, TUI and web panel in English and Polish.

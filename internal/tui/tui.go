@@ -489,7 +489,7 @@ func (m model) firewallKey(k string) (tea.Model, tea.Cmd) {
 				propose(i18n.T("turning off the firewall on %s", h.Name), mesh.Change{Action: "unlock", Host: h.ID}))
 			return m, nil
 		}
-		m.confirm(i18n.T("Turn on the firewall on %s?", h.Name), i18n.T("Only WireGuard and the ports in the rules will be reachable from the internet. SSH and webui will work over the VPN.\nUnless confirmed within 2 minutes, the change reverts itself."), i18n.T("y turn on"),
+		m.confirm(i18n.T("Turn on the firewall on %s?", h.Name), i18n.T("Only WireGuard and the ports in the rules will be reachable from the internet. SSH and the Incus web UI will work over the VPN.\nUnless confirmed within 2 minutes, the change reverts on its own."), i18n.T("y turn on"),
 			propose(i18n.T("turning on the firewall on %s", h.Name), mesh.Change{Action: "lock", Host: h.ID}))
 	}
 	return m, nil

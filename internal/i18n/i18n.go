@@ -95,7 +95,13 @@ func Text(s string) string {
 	for _, p := range patterns() {
 		if m := p.match.FindStringSubmatch(s); m != nil {
 			i := 0
-			return verb.ReplaceAllStringFunc(p.polish, func(string) string { i++; return Text(m[i]) })
+			return verb.ReplaceAllStringFunc(p.polish, func(string) string {
+				i++
+				if strings.Contains(m[i], " ") { // a nested message; a single word is a name
+					return Text(m[i])
+				}
+				return m[i]
+			})
 		}
 	}
 	for _, sep := range []string{"\n", "; ", ": "} {

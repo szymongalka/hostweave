@@ -41,7 +41,7 @@ const TrialBar = ({ until }: { until: number }) => {
         <Button key="revert" dense disabled={busy} onClick={() => void change({ Action: "revert" }, t("Access changes reverted"))}>{t("Revert")}</Button>,
       ]}
     >
-      {t("Check access in a new connection. Without confirmation all the changes return to the last confirmed version.")}
+      {t("Check access over a new connection. Without confirmation all the changes return to the last confirmed version.")}
     </Notification>
   );
 };

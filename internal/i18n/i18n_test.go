@@ -106,6 +106,7 @@ func TestText(t *testing.T) {
 		"network net0: no such host: waw":   "sieć net0: nie ma hosta waw",
 		"something nobody has translated":   "something nobody has translated",
 		"addresses: v1: no such host: x; y": "adresy: v1: nie ma hosta x; y",
+		"no such host: network":             "nie ma hosta network",
 	} {
 		if got := Text(en); got != pl {
 			t.Errorf("%q: got %q, want %q", en, got, pl)

@@ -81,7 +81,7 @@ func (m model) trialBar() []string {
 func (m model) list(space int) []string {
 	switch m.tab {
 	case tabInstances:
-		return m.table(m.instanceRows(), m.cur[m.tab], space, i18n.T("No instances. Create the first one in the Incus webui."))
+		return m.table(m.instanceRows(), m.cur[m.tab], space, i18n.T("No instances. Create the first one in the Incus web UI."))
 	case tabClients:
 		return m.table(m.clientRows(), m.cur[m.tab], space, i18n.T("No clients. Press a to add the first one."))
 	case tabAccess:

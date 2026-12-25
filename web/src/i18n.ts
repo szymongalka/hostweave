@@ -32,10 +32,11 @@ const patterns = Object.keys(catalog)
 // Translates a finished message, such as an error from the agent. Same rules as Text in internal/i18n.
 export function message(s: string): string {
   if (language !== "pl" || !s) return s;
-  if (catalog[s]) return catalog[s];
+  if (Object.hasOwn(catalog, s)) return catalog[s];
   for (const p of patterns) {
     const m = p.match.exec(s);
-    if (m) return fill(p.polish, m.slice(1).map(message));
+    // A nested message has spaces; a single word is a name.
+    if (m) return fill(p.polish, m.slice(1).map((v) => (v.includes(" ") ? message(v) : v)));
   }
   for (const sep of ["\n", "; ", ": "]) {
     const at = s.indexOf(sep);

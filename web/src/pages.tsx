@@ -360,7 +360,7 @@ export const Hosts = () => {
       </Page>
       {picked && (
         <Aside title={picked.Name} close={() => setId(undefined)}>
-          <Details rows={[[t("State"), <Online host={picked} />], [t("Kind"), hostKind(picked)], [t("Network address"), <span className="mono">{hostIP(picked.ID)}</span>], [t("Public address"), picked.Endpoint ? <span className="mono">{picked.Endpoint}</span> : t("none")], [t("Firewall"), <Wall host={picked} />], ["Incus", <Webui host={picked.ID} />], ...hosts.filter((h) => h.ID !== picked.ID).map((h): [string, ReactNode] => [t("To %s", h.Name), stale(view, picked.ID) ? "—" : message(path(view, picked.ID, h.ID))])]} />
+          <Details rows={[[t("State"), <Online host={picked} />], [t("Kind"), hostKind(picked)], [t("Address in the network"), <span className="mono">{hostIP(picked.ID)}</span>], [t("Public address"), picked.Endpoint ? <span className="mono">{picked.Endpoint}</span> : t("none")], [t("Firewall"), <Wall host={picked} />], ["Incus", <Webui host={picked.ID} />], ...hosts.filter((h) => h.ID !== picked.ID).map((h): [string, ReactNode] => [t("To %s", h.Name), stale(view, picked.ID) ? "—" : message(path(view, picked.ID, h.ID))])]} />
           <Button appearance="negative" onClick={() => setRemoving(true)} disabled={busy || self || lastPublic}>
             {t("Remove from the network")}
           </Button>

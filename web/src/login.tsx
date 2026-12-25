@@ -42,7 +42,7 @@ export const Login = ({ oidc, expired }: { oidc: boolean; expired: boolean }) =>
       <span>{t("Log in with a certificate")}</span>
     </Button>
     <p className="u-text--muted p-text--small">
-      {t("Install a client certificate in the browser and add its fingerprint on the host with the command")} <code>{brand.command} web cert FILE.crt</code>. {t("Then restart the browser.")}
+      {t("Install a client certificate in the browser and add its fingerprint on the host with the command")} <code>{brand.command} web cert {t("FILE.crt")}</code>. {t("Then restart the browser.")}
     </p>
     <Button appearance="base" lang={otherLanguage} onClick={() => setLanguage(otherLanguage)}>
       {otherLanguageName}

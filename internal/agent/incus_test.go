@@ -181,8 +181,20 @@ func TestAddressFilter(t *testing.T) {
 	if eth0(list[0])["ipv4.address"] == "" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
 		t.Error("the filter lost the address")
 	}
+	if eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {
+		t.Error("an address was assigned before the instance got one from DHCP")
+	}
 	before := writes
 	if a.addresses(); writes != before {
 		t.Error("the second round changed something again")
+	}
+	list[5] = inst("starting", "02:00:00:00:00:06", "", "100.80.0.66", nil)
+	a.addresses()
+	if d := eth0(list[5]); d["ipv4.address"] != "100.80.0.66" {
+		t.Error("the address from DHCP was not kept", d)
+	}
+	a.addresses() // the list is read again only now
+	if d := eth0(list[5]); d[incus.FilterKey] != "true" {
+		t.Error("no filter after the instance got its address", d)
 	}
 }

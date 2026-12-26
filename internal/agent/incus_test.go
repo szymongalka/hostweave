@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -85,5 +86,43 @@ func TestStartDoesNotWaitForever(t *testing.T) {
 	waitUpTo(time.Minute, done)
 	if time.Since(start) > 5*time.Second {
 		t.Fatal("waited too long")
+	}
+}
+
+func TestRemovedHostLosesIncus(t *testing.T) {
+	a := testAgent(t)
+	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Deleted: true}
+	a.state.Hosts[21] = mesh.Host{ID: 21, Name: "home", PubKey: testKey}
+	token := func(id, class, name string) map[string]any {
+		return map[string]any{"id": id, "class": class, "metadata": map[string]any{"request": map[string]any{"name": name}}}
+	}
+	var deleted []string
+	fail := true
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "DELETE" && fail:
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": "busy", "error_code": 500})
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.Path)
+			incusReply(w, nil)
+		case r.URL.Path == "/1.0/operations":
+			incusReply(w, map[string]any{"running": []any{
+				token("t1", "token", "hostweave-h2-100"), token("t2", "token", "hostweave-h21-100"), token("t3", "token", "laptop"),
+				map[string]any{"id": "t4", "class": "task", "metadata": nil},
+			}})
+		case r.URL.Path == "/1.0/certificates":
+			incusReply(w, []map[string]string{
+				{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}, {"name": "incus-ui", "fingerprint": "cc"},
+			})
+		}
+	}))
+	a.revokeTrust()
+	if a.errs["incus-trust"] == "" || a.revoked != 0 {
+		t.Fatal("a failure must be reported and tried again")
+	}
+	fail = false
+	a.revokeTrust()
+	if !slices.Equal(deleted, []string{"/1.0/operations/t1", "/1.0/certificates/aa"}) || a.errs["incus-trust"] != "" || a.revoked != 1 {
+		t.Fatal(deleted, a.errs)
 	}
 }

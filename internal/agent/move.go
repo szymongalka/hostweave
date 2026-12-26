@@ -139,7 +139,7 @@ func (a *Agent) ensureRemote(remote string, id int) error {
 }
 
 func (a *Agent) trustToken(from int) (string, error) {
-	out, err := system.Run("incus", "config", "trust", "add", fmt.Sprintf("hostweave-h%d-%d", from, time.Now().Unix()), "-q")
+	out, err := system.Run("incus", "config", "trust", "add", incus.TrustName(from), "-q")
 	if err != nil {
 		return "", err
 	}

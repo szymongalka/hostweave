@@ -8,6 +8,7 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - A failed network restart during `upgrade` no longer leaves the host without the agent.
 - `upgrade` and `leave` refuse to interrupt moving an instance.
 - An Incus that does not answer no longer delays the network, reverting changes and signs of life for other hosts.
+- Removing a host also takes away its access to Incus on the other hosts, given when it moved instances to them.
 
 ## 26.12.1
 

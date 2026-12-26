@@ -153,7 +153,8 @@ func (a *Agent) Run() error {
 			a.gossip()
 		}
 		a.network()
-		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), a.panelCerts(), a.api))
+		certs, removed := a.panelCerts()
+		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), certs, removed, a.api))
 		select {
 		case <-tick.C:
 		case <-a.kick:

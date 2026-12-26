@@ -99,12 +99,17 @@ func (a *Agent) syncCerts() error {
 }
 
 // panelCerts lets the same people into the panel: full access to Incus already means control over the hosts.
-func (a *Agent) panelCerts() []panel.Cert {
+// The fingerprints of removed certificates come second.
+func (a *Agent) panelCerts() (certs []panel.Cert, removed []string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var out []panel.Cert
 	for _, c := range a.state.CertList() {
-		out = append(out, panel.Cert{Name: c.Name, Fingerprint: c.Fingerprint})
+		certs = append(certs, panel.Cert{Name: c.Name, Fingerprint: c.Fingerprint})
 	}
-	return out
+	for f, c := range a.state.Certs {
+		if c.Deleted {
+			removed = append(removed, f)
+		}
+	}
+	return certs, removed
 }

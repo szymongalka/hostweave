@@ -42,9 +42,11 @@ func (a *Agent) addresses() []mesh.Instance {
 				ip = n.Current
 			}
 			lease := a.state.LeaseOf(n.MAC, n.Network)
-			if ip == "" && n.Current == "" && insts[i].Status != "Stopped" {
+			if ip == "" && n.Current == "" && (insts[i].New || insts[i].Status != "Stopped") {
+				// It is to get an address from DHCP. Another one, also from the lease, would work only after a restart,
+				// and a change right after creating the instance would block its first start.
 				mine[n.MAC] = lease
-				continue // just getting an address from DHCP; another one, also from the lease, would work only after a restart
+				continue
 			}
 			if ip == "" {
 				ip = lease

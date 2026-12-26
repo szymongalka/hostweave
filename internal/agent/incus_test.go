@@ -135,7 +135,7 @@ func TestAddressFilter(t *testing.T) {
 		for k, v := range extra {
 			eth0[k] = v
 		}
-		in := map[string]any{"name": name, "project": "default", "status": "Running", "expanded_devices": map[string]any{"eth0": eth0}}
+		in := map[string]any{"name": name, "project": "default", "status": "Running", "last_used_at": "2026-12-01T10:00:00Z", "expanded_devices": map[string]any{"eth0": eth0}}
 		if current == "" {
 			in["status"] = "Stopped"
 		}
@@ -152,7 +152,9 @@ func TestAddressFilter(t *testing.T) {
 		inst("router", "02:00:00:00:00:04", "100.80.0.4", "100.80.0.4", map[string]string{incus.FilterKey: "false"}),
 		inst("vlan", "02:00:00:00:00:05", "100.80.0.5", "100.80.0.5", map[string]string{"vlan": "7"}),
 		inst("starting", "02:00:00:00:00:06", "", "", nil), // it is just getting an address from DHCP
+		inst("created", "02:00:00:00:00:07", "", "", nil),  // a change now would block its first start
 	}
+	list[6]["last_used_at"] = "1970-01-01T00:00:00Z"
 	list[5]["status"] = "Running"
 	eth0 := func(in map[string]any) map[string]string {
 		return in["expanded_devices"].(map[string]any)["eth0"].(map[string]string)
@@ -173,7 +175,7 @@ func TestAddressFilter(t *testing.T) {
 		incusReply(w, in)
 	}))
 	a.addresses()
-	for i, want := range []string{"true", "true", "", "false", "", ""} {
+	for i, want := range []string{"true", "true", "", "false", "", "", ""} {
 		if got := eth0(list[i])[incus.FilterKey]; got != want {
 			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
 		}
@@ -183,6 +185,9 @@ func TestAddressFilter(t *testing.T) {
 	}
 	if eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {
 		t.Error("an address was assigned before the instance got one from DHCP")
+	}
+	if eth0(list[6])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:07", mesh.NetMain) != "" {
+		t.Error("an address was assigned before the first start")
 	}
 	before := writes
 	if a.addresses(); writes != before {

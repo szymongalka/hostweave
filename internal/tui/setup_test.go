@@ -5,6 +5,7 @@ package tui
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,7 +107,7 @@ func TestSetupWizard(t *testing.T) {
 	if strings.Contains(out, "client add") {
 		t.Error("adding the client again would fail")
 	}
-	for _, want := range []string{"✗ Create a storage pool", "disk full", "incus storage create default dir", "incus profile device add default root", "not saved", "run: sudo hostweave client rekey jan/laptop", "scp -r jan@203.0.113.5:/home/jan/hostweave-files .", "SECRET", "https://100.64.0.1:8443", "hostweave invite"} {
+	for _, want := range []string{"✗ Create a storage pool", "disk full", "incus storage create default dir", "incus profile device add default root", "not saved", "run: sudo hostweave client rekey jan/laptop", "scp -r 'jan@203.0.113.5:/home/jan/hostweave-files' .", "SECRET", "https://100.64.0.1:8443", "hostweave invite"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
@@ -122,6 +123,9 @@ func TestSetupReport(t *testing.T) {
 	}
 	if out := wizardSend(noVPN, taskMsg{}, taskMsg{}).report("/home/jan", "jan"); strings.Contains(out, "https://") {
 		t.Fatal("told to open an address that cannot be reached without the VPN", out)
+	}
+	if got, _ := exec.Command("sh", "-c", "printf %s "+quote("jan@[2001:db8::1]:/srv/Jan's files")).Output(); string(got) != "jan@[2001:db8::1]:/srv/Jan's files" {
+		t.Fatalf("the shell changed the path: %s", got)
 	}
 	for cwd, want := range map[string]string{"/root": "/home/jan", "/root/x": "/home/jan", "/rootless": "/rootless", "/srv": "/srv"} {
 		if got := filesDir(cwd, "/home/jan"); got != want {

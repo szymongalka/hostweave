@@ -442,7 +442,7 @@ func (m wizard) report(dir, sudoUser string) string {
 		if user == "" {
 			user = "root"
 		}
-		step(i18n.T("On your device, copy the files:") + fmt.Sprintf("\n   scp -r %s@%s:%s .", user, scpHost(p.ip), filepath.Join(dir, setupDir)))
+		step(i18n.T("On your device, copy the files:") + "\n   scp -r " + quote(user+"@"+scpHost(p.ip)+":"+filepath.Join(dir, setupDir)) + " .")
 	}
 	if len(p.profiles) > 0 {
 		step(i18n.T("Import %s into the WireGuard app and turn it on.", strings.Join(p.profiles, ", ")))
@@ -463,6 +463,9 @@ func (m wizard) report(dir, sudoUser string) string {
 	say(i18n.T("Add the next host: sudo hostweave invite"))
 	return b.String()
 }
+
+// quote keeps spaces in a path and the brackets of an IPv6 address, which are a pattern in zsh, away from the shell.
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 func scpHost(ip string) string {
 	if a, err := netip.ParseAddrPort(ip); err == nil {

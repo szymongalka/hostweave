@@ -113,6 +113,23 @@ func TestSetupWizard(t *testing.T) {
 	}
 }
 
+func TestSetupReport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	m := wizardSend(wizardPress(testWizard(80, 24), tea.KeyEnter), checkedMsg{hasPool: true})
+	noVPN := wizardPress(m, tea.KeyDown, tea.KeyDown, tea.KeyRight, tea.KeyEnter, tea.KeyEnter)
+	if noVPN.step != stepRun || noVPN.plan.vpn {
+		t.Fatal(noVPN.step, noVPN.plan)
+	}
+	if out := wizardSend(noVPN, taskMsg{}, taskMsg{}).report("/home/jan", "jan"); strings.Contains(out, "https://") {
+		t.Fatal("told to open an address that cannot be reached without the VPN", out)
+	}
+	for cwd, want := range map[string]string{"/root": "/home/jan", "/root/x": "/home/jan", "/rootless": "/rootless", "/srv": "/srv"} {
+		if got := filesDir(cwd, "/home/jan"); got != want {
+			t.Fatal(cwd, got)
+		}
+	}
+}
+
 func TestSetupWizardFits(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, size := range [][2]int{{80, 24}, {120, 45}} {

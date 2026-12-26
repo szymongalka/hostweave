@@ -71,6 +71,7 @@
   "Certificate": "Certyfikat",
   "certificate": "certyfikat",
   "Certificate %s": "Certyfikat %s",
+  "cannot enter %s": "nie można wejść do %s",
   "certificate %s already exists": "certyfikat %s już istnieje",
   "Certificate %s is already being removed. Waiting for: %s": "Certyfikat %s jest już usuwany. Czeka na: %s",
   "certificate %s is already being removed; waiting for: %s": "certyfikat %s jest już usuwany; czeka na: %s",

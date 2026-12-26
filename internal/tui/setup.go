@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,7 +82,7 @@ type plan struct {
 	name, ip, user, device string
 	profiles               []string
 	cert                   cert.File
-	panel                  bool
+	panel, vpn             bool
 }
 
 func (p plan) certName() string {
@@ -238,6 +239,7 @@ func (m wizard) readAccess(f *form) error {
 		f.at = accessCert
 		return errors.New("logging in to the panel needs a certificate")
 	}
+	p.vpn = vpn
 	if !vpn && !crt {
 		return nil
 	}
@@ -448,8 +450,10 @@ func (m wizard) report(dir, sudoUser string) string {
 	if p.cert.Path != "" {
 		step(i18n.T("Import %s into the browser. Password (shown only now): %s", p.cert.Path, p.cert.Password))
 	}
-	step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
-	if p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "sudo hostweave web on" && t.err != nil }) {
+	if p.vpn { // without it nothing below can be reached yet
+		step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
+	}
+	if p.vpn && p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "sudo hostweave web on" && t.err != nil }) {
 		step(i18n.T("Open the panel: https://%s:%d", mesh.HostIP(1), panel.WebPort))
 	}
 	if len(p.profiles) > 0 || p.cert.Path != "" {
@@ -470,6 +474,14 @@ func scpHost(ip string) string {
 	return ip
 }
 
+// filesDir avoids the home directory of root, as after sudo -i: the user could not copy the files from there.
+func filesDir(cwd, home string) string {
+	if cwd == "/root" || strings.HasPrefix(cwd, "/root/") {
+		return home
+	}
+	return cwd
+}
+
 // Setup runs the wizard for the first host.
 func Setup() error {
 	if setup.InNetwork() {
@@ -480,16 +492,24 @@ func Setup() error {
 	}
 	name, _ := os.Hostname()
 	name, _, _ = strings.Cut(name, ".")
-	last, err := tea.NewProgram(newWizard(name, publicIP(), os.Getenv("SUDO_USER")), tea.WithAltScreen()).Run()
+	sudoUser := os.Getenv("SUDO_USER")
+	dir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	m := last.(wizard)
-	if m.quit || len(m.tasks) == 0 {
-		return nil
+	if u, err := user.Lookup(sudoUser); err == nil {
+		if dir = filesDir(dir, u.HomeDir); os.Chdir(dir) != nil {
+			return fmt.Errorf("cannot enter %s", dir)
+		}
 	}
-	dir, _ := os.Getwd()
-	fmt.Print(m.report(dir, os.Getenv("SUDO_USER")))
+	last, err := tea.NewProgram(newWizard(name, publicIP(), sudoUser), tea.WithAltScreen()).Run()
+	m, _ := last.(wizard)
+	if len(m.tasks) > 0 { // also after an error: the password is nowhere else
+		fmt.Print(m.report(dir, sudoUser))
+	}
+	if err != nil || m.quit || len(m.tasks) == 0 {
+		return err
+	}
 	if slices.ContainsFunc(m.tasks, func(t task) bool { return t.err != nil }) {
 		return errors.New("not everything succeeded")
 	}

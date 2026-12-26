@@ -9,6 +9,7 @@ Connects standalone Incus hosts into one network. Instances have addresses from 
 - Hosts with a public address, behind NAT and behind CGNAT. Only the WireGuard ports need to be open to the internet.
 - No Incus cluster and no central server. You keep managing instances in the Incus web UI.
 - WireGuard clients with group-based access, host firewalls and shared ACLs.
+- All hosts together in one Incus web UI, like a cluster, although each of them stays independent.
 - One certificate opens the Incus web UI on every host.
 - A change to groups or the firewall reverts itself if you do not confirm it.
 - A single binary: agent, commands, TUI and an optional web panel.

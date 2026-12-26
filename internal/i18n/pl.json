@@ -20,6 +20,7 @@
   "1/3  This host": "1/3  Ten host",
   "2/3  Your access": "2/3  Twój dostęp",
   "3/3  This will be done": "3/3  Co zostanie zrobione",
+  "Remote Incus": "Remote Incus",
   "a add  w enable/disable  r replace key  x remove": "a dodaj  w włącz/wyłącz  r nowy klucz  x usuń",
   "A group defines which targets in the network can be reached. Assigned to a user, it covers all their devices.": "Grupa określa, z jakimi miejscami w sieci można się łączyć. Przypisana użytkownikowi obejmuje wszystkie jego urządzenia.",
   "a new certificate  x remove": "a nowy certyfikat  x usuń",

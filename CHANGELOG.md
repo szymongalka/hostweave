@@ -2,6 +2,12 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
+## 26.12.4
+
+- The panel shows the instances of all hosts together in the Incus web UI, at `/ui/`, as if the hosts were a cluster.
+  They stay independent, see [Web panel](docs/panel.md#remote-incus).
+  A host that was offline catches up on the changes of shared profiles, networks and other settings.
+
 ## 26.12.3
 
 - `hostweave setup` guides through the first host: the network, a storage pool, a WireGuard profile, a certificate and the panel.

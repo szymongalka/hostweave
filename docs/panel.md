@@ -28,3 +28,32 @@ outlasts the session. There are two ways to log in:
 
 An OIDC session lasts 8 hours. It also ends when the agent restarts or the panel settings change.
 Remove a certificate of this panel with `hostweave web cert remove FINGERPRINT`, one of the whole network with `hostweave cert remove NAME`, and OIDC with `hostweave web oidc off`.
+
+## Remote Incus
+
+`https://100.64.0.N:7443/ui/` (**Remote Incus** in the menu of the panel) opens the Incus web UI with the instances of all hosts, under the same login as the panel.
+The hosts look like members of a cluster there, but they stay independent: there is no quorum or common database,
+and each host works when the others are down. The panel on any host shows the same.
+
+It is the web UI installed on that host, `incus-ui-canonical`, without any changes, so it is updated with `apt`.
+Hostweave answers its requests the way a cluster would. All hosts need a version of Hostweave that has this feature.
+
+- **Instances.** You choose the host when creating one; otherwise it goes to the host with the fewest instances.
+  Names are unique in the whole network. If two hosts already have the same name, rename one of them
+  in the web UI of its host (port 8443).
+- **Moving** to another cluster member works like `hostweave move`: a running instance is stopped, copied and started,
+  also a virtual machine. Change its pool or project separately.
+- **Profiles, projects, networks, pools and ACLs** change on all hosts at once. Only what you edited is sent,
+  so settings that differ between hosts stay different.
+- **A host that is offline catches up.** The change is made on the others at once and recorded for the silent one
+  in the state that all hosts keep. After coming back it makes the missed changes on its own copy, field by field;
+  the newest value from *Remote Incus* wins, also over an edit made on that host itself in the meantime.
+  The host list shows how many definitions wait. If Incus refuses a change, for example removing a network
+  still used there, the host reports it as an error and keeps trying. Only names and certificates
+  added in the Incus web UI need all hosts online; [`hostweave cert`](access.md#certificates-for-the-incus-web-ui) does not.
+  A profile, project or ACL missing on a host, for example one that has just joined, is added there when you edit and save it.
+- **Images and volumes** stay on their hosts. Volumes cannot be moved or copied to another host.
+- **A silent host** is shown as offline, and its instances with the status Error.
+- **Evacuation, cluster groups and adding members** end with an error. Manage hosts with `hostweave`.
+
+The web UI of a single host at port 8443 works as before, also when the panel is off.

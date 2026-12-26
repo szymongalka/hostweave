@@ -29,6 +29,8 @@ import (
 	"hostweave/internal/system"
 )
 
+var incusForTest = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "incus "+r.URL.Path) })
+
 // testPanel runs the panel on 127.0.0.1. It also returns a browser: a client with cookies and an optional certificate.
 func testPanel(t *testing.T, cfg Config, cert *tls.Certificate) (*panel, string, *http.Client) {
 	t.Helper()
@@ -48,7 +50,7 @@ func testPanel(t *testing.T, cfg Config, cert *tls.Certificate) (*panel, string,
 	handler := http.NewServeMux()
 	handler.HandleFunc("GET /view", func(w http.ResponseWriter, _ *http.Request) { api.Reply(w, "view", nil) })
 	handler.HandleFunc("POST /dns", api.Handle(func(mesh.Settings) (bool, error) { return true, nil }))
-	p := newPanel(cfg, sc, handler)
+	p := newPanel(cfg, sc, handler, incusForTest)
 	go func() { _ = p.srv.ServeTLS(l, "", "") }()
 	t.Cleanup(func() { _ = p.srv.Close() })
 	jar, _ := cookiejar.New(nil)
@@ -279,7 +281,7 @@ func TestPanelCookies(t *testing.T) {
 
 // Behind a proxy the Host header can be anything; the panel address comes from the configuration.
 func TestPanelBehindProxy(t *testing.T) {
-	p := newPanel(Config{OIDC: &OIDC{URL: "https://panel.example.com"}}, tls.Certificate{}, http.NotFoundHandler())
+	p := newPanel(Config{OIDC: &OIDC{URL: "https://panel.example.com"}}, tls.Certificate{}, http.NotFoundHandler(), nil)
 	for origin, want := range map[string]int{"https://panel.example.com": 200, "https://example.com": 403, "http://panel.example.com": 403} {
 		r := httptest.NewRequest("POST", "https://100.64.0.1:7443/auth/logout", nil)
 		r.Header.Set("X-Hostweave", "1")
@@ -312,7 +314,7 @@ func TestPanelFiles(t *testing.T) {
 		t.Error(w.Code)
 	}
 	w = httptest.NewRecorder()
-	newPanel(Config{}, tls.Certificate{}, http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	newPanel(Config{}, tls.Certificate{}, http.NotFoundHandler(), nil).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"} {
 		if w.Header().Get(h) == "" {
 			t.Error("missing header", h)
@@ -389,7 +391,7 @@ func TestPanelRemovedCert(t *testing.T) {
 func TestPanelFailure(t *testing.T) {
 	stateDirForTest(t)
 	var s Server
-	sync := func() error { return s.Sync("100.64.0.999", nil, nil, http.NotFoundHandler()) } // address that does not exist
+	sync := func() error { return s.Sync("100.64.0.999", nil, nil, http.NotFoundHandler(), nil) } // address that does not exist
 	if err := sync(); err != nil || s.cur != nil {
 		t.Fatal("the panel should be off by default", err)
 	}
@@ -399,7 +401,7 @@ func TestPanelFailure(t *testing.T) {
 	if sync() == nil || s.cur != nil {
 		t.Fatal("no listen error")
 	}
-	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler())
+	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler(), nil)
 	if err := sync(); err != nil || s.cur == nil {
 		t.Fatal("an unchanged panel should keep running", err)
 	}
@@ -407,7 +409,7 @@ func TestPanelFailure(t *testing.T) {
 	if sync() != io.ErrUnexpectedEOF || s.cur != nil {
 		t.Fatal("a panel failure was not reported")
 	}
-	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler())
+	s.cur = newPanel(Config{On: true}, tls.Certificate{}, http.NotFoundHandler(), nil)
 	if err := os.WriteFile(filepath.Join(system.StateDir, "web.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -420,4 +422,32 @@ func stateDirForTest(t *testing.T) {
 	old := system.StateDir
 	system.StateDir = t.TempDir()
 	t.Cleanup(func() { system.StateDir = old })
+}
+
+// The Incus web UI shares the login of the panel, but not its header: Origin protects it.
+func TestPanelIncus(t *testing.T) {
+	cert, fp := clientCert(t)
+	_, base, browser := testPanel(t, Config{Certs: []Cert{{"jan", fp}}}, &cert)
+	_, _, stranger := testPanel(t, Config{}, nil)
+	stranger.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for _, c := range []struct {
+		who          *http.Client
+		method, path string
+		head         []string
+		want         int
+	}{
+		{browser, "GET", "/ui/", nil, 200},
+		{browser, "GET", "/1.0/instances", nil, 200},
+		{browser, "POST", "/1.0/instances", []string{"Origin", base}, 200},
+		{browser, "POST", "/1.0/instances", nil, 403},
+		{browser, "POST", "/1.0/instances", []string{"Origin", "https://evil.example.com"}, 403},
+		{browser, "GET", "/1.0/events", []string{"Upgrade", "websocket", "Origin", "https://evil.example.com"}, 403},
+		{stranger, "GET", "/ui/", nil, 303},
+		{stranger, "GET", "/1.0", nil, 403},
+		{stranger, "POST", "/1.0/instances", []string{"Origin", base}, 403},
+	} {
+		if code, body := ask(t, c.who, c.method, base+c.path, "", c.head...); code != c.want || code == 200 && body != "incus "+c.path {
+			t.Fatal(c.method, c.path, c.head, code, body)
+		}
+	}
 }

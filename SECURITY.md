@@ -10,6 +10,10 @@ Security → Report a vulnerability. Fixes go into the latest version.
 - Hosts in one network trust each other. They share a secret, any of them can announce any address and change the registry,
   and after the first move the source host has full access to Incus on the destination. Compromising one host endangers
   the whole network.
+- Agents pass each other's requests to Incus, which the panel needs to show all hosts together. An agent accepts them
+  only over WireGuard and with the shared secret. Root on one host therefore means full control over Incus on all of them.
+- Changes that wait for an offline host are kept in the state of every host, readable only by root, with their values,
+  for example passwords in the cloud-init of a profile. The values are removed once the host has made the changes.
 - Removing a host takes away its key and the Incus certificates Hostweave gave it. If the host was compromised, check also
   `incus config trust list` on the others, because full access let it add certificates of its own.
 - WireGuard clients are not trusted. Their access is limited by the host they are connected to.

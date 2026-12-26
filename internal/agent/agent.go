@@ -49,6 +49,7 @@ type Agent struct {
 	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
 	api       http.Handler // socket endpoints, shared with the panel
+	view      http.Handler // all hosts as one Incus cluster, for the panel
 	web       panel.Server // used only by the main loop
 }
 
@@ -154,7 +155,7 @@ func (a *Agent) Run() error {
 		}
 		a.network()
 		certs, removed := a.panelCerts()
-		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), certs, removed, a.api))
+		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), certs, removed, a.api, a.view))
 		select {
 		case <-tick.C:
 		case <-a.kick:
@@ -218,6 +219,7 @@ func (a *Agent) syncIncus() {
 	a.mu.Unlock()
 	a.setErr("ACL", a.syncACLs())
 	a.setErr("certificates", a.syncCerts())
+	a.setErr("missed changes", a.catchUp()) // after the ACLs, which networks may refer to
 	insts := a.addresses()
 	if insts != nil {
 		a.setErr("moving", a.resumeMoves(insts))

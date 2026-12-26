@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package cluster
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"hostweave/internal/mesh"
+)
+
+// Definitions with the same meaning on every host. A change made here reaches all of them.
+var shared = map[string]bool{
+	"profiles": true, "projects": true, "networks": true, "storage-pools": true, "certificates": true,
+	"network-acls": true, "network-zones": true, "network-address-sets": true,
+}
+
+// Lists nested in shared definitions whose entries live on one host.
+var local = map[string]bool{"volumes": true, "buckets": true, "forwards": true, "load-balancers": true, "leases": true}
+
+// route answers the request or returns an error. Changes it does not know are refused, not sent to a random host.
+func (s *Server) route(r *request) error {
+	target := r.query.Get("target")
+	switch kind := r.at(0); {
+	case kind == "":
+		return s.server(r, target)
+	case kind == "cluster":
+		return s.cluster(r)
+	case kind == "events":
+		return s.events(r)
+	case kind == "operations":
+		return s.operations(r)
+	case kind == "instances":
+		return s.instances(r, target)
+	case kind == "images":
+		return s.images(r)
+	case kind == "warnings" && len(r.path) == 2:
+		return s.toOwner(r, "")
+	case kind == "warnings", kind == "storage-volumes", kind == "network-allocations":
+		if r.read() {
+			return s.list(r)
+		}
+	case shared[kind] && len(r.path) <= 2:
+		return s.shared(r, target)
+	case shared[kind] && local[r.at(2)]:
+		return s.nested(r, target)
+	case kind == "projects" && r.at(2) == "state" && r.read():
+		return s.projectState(r)
+	case target != "":
+		m, err := r.member(target)
+		if err != nil {
+			return err
+		}
+		s.forward(r, m, false)
+		return nil
+	case r.read(): // the same on every host, or concerns only this one
+		s.forward(r, r.self(), false)
+		return nil
+	}
+	return unsupported()
+}
+
+func unsupported() error {
+	return fail(http.StatusNotImplemented, "independent hosts do not support this; use the web UI of one host")
+}
+
+func (s *Server) toOwner(r *request, target string) error {
+	var m Member
+	var err error
+	if target != "" {
+		m, err = r.member(target)
+	} else {
+		m, err = r.find(r.url())
+	}
+	if err != nil {
+		return err
+	}
+	s.forward(r, m, true)
+	return nil
+}
+
+// hostKey reports a server setting that must differ between hosts.
+func hostKey(k string) bool {
+	return k == "core.https_address" || k == "cluster.https_address" || strings.HasPrefix(k, "core.bgp_") ||
+		k == "storage.images_volume" || k == "storage.backups_volume"
+}
+
+func (s *Server) server(r *request, target string) error {
+	if target != "" {
+		if !r.read() {
+			if m := s.absent(r, r.ref(""), target); m != nil {
+				return s.changeAbsent(r, r.ref(""), *m)
+			}
+		}
+		m, err := r.member(target)
+		if err != nil {
+			return err
+		}
+		if !r.read() {
+			s.forward(r, m, false)
+			return nil
+		}
+		return s.serverInfo(r, m)
+	}
+	if r.read() {
+		return s.serverInfo(r, r.self())
+	}
+	return s.change(r, nil, func(was, want object) error {
+		for k := range changed(was, want) {
+			if hostKey(k) {
+				return fail(http.StatusBadRequest, "%s is separate on every host", k)
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Server) serverInfo(r *request, m Member) error {
+	a, err := m.call(r.Context(), http.MethodGet, "/1.0", nil, "")
+	if err != nil {
+		return err
+	}
+	v, err := decode[object](strings.NewReader(string(a.Metadata)))
+	if err != nil {
+		return err
+	}
+	if env, ok := v["environment"].(object); ok {
+		env["server_clustered"], env["server_name"] = true, m.Name
+	}
+	if a.etag != "" {
+		r.w.Header().Set("ETag", a.etag)
+	}
+	reply(r.w, v, nil)
+	return nil
+}
+
+// list joins the lists of all hosts.
+func (s *Server) list(r *request) error {
+	out := []any{}
+	seen := map[string]bool{}
+	for _, a := range all(r.Context(), r.online(), get(r.Context(), r.url())) {
+		if isNotFound(a.err) { // for example a pool that only some hosts have
+			continue
+		}
+		if a.err != nil {
+			if a.ID == r.self().ID {
+				return a.err
+			}
+			continue // the host has just gone away; the host list will show it
+		}
+		items, err := decode[[]any](strings.NewReader(string(a.Metadata)))
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
+			if o, ok := it.(object); ok {
+				o["location"] = a.Name
+			} else if path, ok := it.(string); ok { // without recursion the list has only addresses
+				if seen[path] {
+					continue
+				}
+				seen[path] = true
+			}
+			out = append(out, it)
+		}
+	}
+	reply(r.w, out, nil)
+	return nil
+}
+
+// nested serves entries that live on one host inside a shared pool or network.
+func (s *Server) nested(r *request, target string) error {
+	item := nestedItem(r)
+	isList := len(r.path) < item
+	if isList && r.read() && target == "" {
+		return s.list(r)
+	}
+	m := r.self()
+	var err error
+	switch {
+	case target != "":
+		m, err = r.member(target)
+	case !isList: // snapshots and backups follow their volume
+		m, err = r.find(r.itemURL(item))
+	}
+	if err != nil {
+		return err
+	}
+	if isList && r.Method == http.MethodPost && r.isJSON() {
+		if m, err = r.volumeSource(m, target); err != nil {
+			return err
+		}
+	}
+	// The same request renames a volume (target = its host) and moves it (target = another host).
+	if target != "" && len(r.path) == item && r.Method == http.MethodPost && r.at(2) == "volumes" {
+		if _, err := m.call(r.Context(), http.MethodGet, r.itemURL(item), nil, ""); isNotFound(err) {
+			return fail(http.StatusNotImplemented, "volumes cannot be moved between independent hosts; copy the data instead")
+		}
+	}
+	s.forward(r, m, located(len(r.path) == item && r.read()))
+	return nil
+}
+
+// itemURL is the address of the first n parts of the path.
+func (r *request) itemURL(n int) string {
+	u := "/1.0"
+	for _, p := range r.path[:n] {
+		u += "/" + url.PathEscape(p)
+	}
+	return u + "?project=" + url.QueryEscape(r.project())
+}
+
+// nestedItem is the path length of a single entry: volumes also have a type.
+func nestedItem(r *request) int {
+	if r.at(2) == "volumes" {
+		return 5
+	}
+	return 4
+}
+
+// volumeSource checks where a copied volume comes from and removes the host name, unknown to a single Incus.
+func (r *request) volumeSource(m Member, target string) (Member, error) {
+	b, err := r.body()
+	if err != nil {
+		return m, err
+	}
+	src, _ := b["source"].(object)
+	from, _ := src["location"].(string)
+	if from == "" {
+		return m, nil
+	}
+	if target != "" && from != target {
+		return m, fail(http.StatusNotImplemented, "volumes cannot be copied between independent hosts")
+	}
+	if m, err = r.member(from); err != nil {
+		return m, err
+	}
+	delete(src, "location")
+	out, err := json.Marshal(b)
+	r.setBody(out)
+	return m, err
+}
+
+func (s *Server) images(r *request) error {
+	if r.at(1) == "" || r.at(1) == "aliases" && r.at(2) == "" {
+		if !r.read() {
+			s.forward(r, r.self(), false)
+			return nil
+		}
+		key := "fingerprint"
+		if r.at(1) == "aliases" {
+			key = "name"
+		}
+		return s.union(r, r.url(), key)
+	}
+	item := "/1.0/images/" + url.PathEscape(r.at(1))
+	if r.at(1) == "aliases" {
+		item += "/" + url.PathEscape(r.at(2))
+	}
+	var have []Member
+	for _, a := range all(r.Context(), r.online(), get(r.Context(), item+"?project="+url.QueryEscape(r.project()))) {
+		if a.err == nil {
+			have = append(have, a.Member)
+		}
+	}
+	if len(have) == 0 {
+		return fail(http.StatusNotFound, "not found")
+	}
+	if r.Method == http.MethodDelete { // the list shows one entry for all copies
+		return firstError(all(r.Context(), have, func(m Member) (answer, error) {
+			return m.call(r.Context(), http.MethodDelete, r.url(), nil, "")
+		}), r.w)
+	}
+	s.forward(r, have[0], false)
+	return nil
+}
+
+// firstError replies with success or says on which hosts the change failed.
+func firstError(res []result, w http.ResponseWriter) error {
+	err := failed(res)
+	if err == nil {
+		reply(w, object{}, nil)
+	}
+	return err
+}
+
+func failed(res []result) error {
+	var done []Member
+	var errs []string
+	code := http.StatusBadRequest
+	for _, a := range res {
+		if a.err == nil {
+			done = append(done, a.Member)
+			continue
+		}
+		if e, ok := a.err.(*apiError); ok {
+			code = e.Code
+		}
+		errs = append(errs, a.Name+": "+a.err.Error())
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	text := strings.Join(errs, "; ")
+	if len(done) > 0 {
+		text += " (done on " + names(done) + ")"
+	}
+	return fail(code, "%s", text)
+}
+
+func (s *Server) projectState(r *request) error {
+	var sum object
+	for _, a := range all(r.Context(), r.online(), get(r.Context(), r.url())) {
+		if a.err != nil {
+			continue
+		}
+		v, err := decode[object](strings.NewReader(string(a.Metadata)))
+		if err != nil {
+			return err
+		}
+		if sum == nil {
+			sum = v
+			continue
+		}
+		to, _ := sum["resources"].(object)
+		from, _ := v["resources"].(object)
+		for k, x := range from {
+			a, ok1 := to[k].(object)
+			b, ok2 := x.(object)
+			if !ok1 || !ok2 {
+				continue
+			}
+			for f := range b {
+				if strings.EqualFold(f, "usage") {
+					a[f] = number(a[f]) + number(b[f])
+				}
+			}
+		}
+	}
+	if sum == nil {
+		return fail(http.StatusNotFound, "not found")
+	}
+	reply(r.w, sum, nil)
+	return nil
+}
+
+func number(v any) int64 {
+	switch n := v.(type) {
+	case json.Number:
+		i, _ := n.Int64()
+		return i
+	case int64:
+		return n
+	}
+	return 0
+}
+
+// instanceOf describes an instance on a host that does not answer, from what it last reported.
+func instanceOf(m Member, i mesh.Instance) object {
+	return object{
+		"name": i.Name, "project": i.Project, "type": i.Type, "location": m.Name, "status": "Error", "status_code": 112,
+		"description": "", "architecture": "x86_64", "created_at": "1970-01-01T00:00:00Z", "last_used_at": "1970-01-01T00:00:00Z",
+		"ephemeral": false, "stateful": false, "profiles": []string{}, "config": object{}, "devices": object{},
+		"expanded_config": object{}, "expanded_devices": object{}, "state": nil, "snapshots": nil, "backups": nil,
+	}
+}

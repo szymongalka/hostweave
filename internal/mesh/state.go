@@ -39,6 +39,7 @@ type State struct {
 	Clients  map[string]Client
 	ACLs     map[string]ACL
 	Certs    map[string]Cert // key: fingerprint
+	Edits    map[string]Edit // changes in Incus that some hosts have missed
 	Access   Access
 	Settings Settings
 }
@@ -88,7 +89,7 @@ type Snapshot struct {
 }
 
 func NewState() State {
-	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, ACLs: map[string]ACL{}, Certs: map[string]Cert{}}
+	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, ACLs: map[string]ACL{}, Certs: map[string]Cert{}, Edits: map[string]Edit{}}
 }
 
 func Stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
@@ -181,6 +182,15 @@ func (s *State) Merge(o State) {
 		}
 		s.Certs[f] = c
 	}
+	for k, e := range o.Edits {
+		if h, ok := s.Hosts[e.Host]; !ok || h.Deleted || e.Key() != k {
+			continue
+		}
+		if cur, ok := s.Edits[k]; ok {
+			e = mergeEdit(cur, e)
+		}
+		s.Edits[k] = e
+	}
 	if validAccess(o.Access) == nil {
 		s.Access = newer(s.Access, o.Access, s.Access.Updated, o.Access.Updated)
 	}
@@ -188,7 +198,7 @@ func (s *State) Merge(o State) {
 }
 
 func (s State) Clone() State {
-	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.ACLs), maps.Clone(s.Certs), s.Access, s.Settings}
+	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.ACLs), maps.Clone(s.Certs), maps.Clone(s.Edits), s.Access, s.Settings}
 }
 
 func (s *State) Prune(now time.Time) {
@@ -197,7 +207,8 @@ func (s *State) Prune(now time.Time) {
 			delete(s.Leases, ip)
 		}
 	}
-	// Removed clients, ACLs and certificates stay, so that a host returning after a long time cannot restore them.
+	maps.DeleteFunc(s.Edits, func(_ string, e Edit) bool { return s.Hosts[e.Host].Deleted })
+	// Removed clients, ACLs and certificates and finished edits stay, so that a host returning after a long time cannot restore them.
 }
 
 // Active returns the hosts that have joined and have not been removed.

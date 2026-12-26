@@ -238,6 +238,12 @@ func (d ref) apply(was object, edits []mesh.Edit) (object, error) {
 				for _, k := range readOnly {
 					delete(body, k)
 				}
+				if e.Replace && hostConfig[d.kind] == nil && d.kind != "projects" { // Incus adds settings of its own to the others
+					o = maps.Clone(o)
+					o["config"], o["devices"] = object{}, object{}
+					maps.Copy(o, body)
+					break
+				}
 				if c, ok := body["config"].(object); ok {
 					for _, k := range hostConfig[d.kind] {
 						delete(c, k)

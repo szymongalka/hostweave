@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"hostweave/internal/incus"
 	"hostweave/internal/mesh"
 )
 
@@ -90,15 +91,39 @@ func (s *Server) shared(r *request, target string) error {
 	if err != nil {
 		return err
 	}
-	res := all(r.Context(), members(have), func(m Member) (answer, error) {
-		return m.call(r.Context(), r.Method, r.url(), body, "")
-	})
+	if r.Method == http.MethodDelete && d.kind == "certificates" {
+		for _, a := range have {
+			c, _ := decode[struct{ Name string }](strings.NewReader(string(a.Metadata)))
+			if name, ok := strings.CutPrefix(c.Name, incus.CertName); ok { // the agents would add it again
+				return fail(http.StatusBadRequest, "Hostweave manages this certificate; remove it with: hostweave cert remove %s", name)
+			}
+		}
+	}
+	// Incus refuses to remove what is in use. The hosts that use it most are asked first, so that a refusal leaves it on all.
+	slices.SortStableFunc(have, func(a, b result) int { return b.uses(d.kind) - a.uses(d.kind) })
+	var res []result
+	for _, a := range have {
+		res = append(res, all(r.Context(), []Member{a.Member}, func(m Member) (answer, error) {
+			return m.call(r.Context(), r.Method, r.url(), body, "")
+		})...)
+		if err := res[len(res)-1].err; err != nil && !isOffline(err) {
+			break
+		}
+	}
 	return s.finish(r, d, res, append(away, silent...), func(Member) []mesh.Edit {
 		if r.Method == http.MethodPost {
 			return nil
 		}
 		return []mesh.Edit{d.edit(mesh.EditDelete, nil)}
 	})
+}
+
+// uses counts the objects that use the definition. Images do not stop the removal of a pool.
+func (a answer) uses(kind string) int {
+	v, _ := decode[struct {
+		UsedBy []string `json:"used_by"`
+	}](strings.NewReader(string(a.Metadata)))
+	return len(slices.DeleteFunc(v.UsedBy, func(u string) bool { return kind == "storage-pools" && strings.HasPrefix(u, "/1.0/images/") }))
 }
 
 // allPresent: access to Incus is not left for later; certificates that Hostweave keeps have their own way.
@@ -121,7 +146,8 @@ func (s *Server) absent(r *request, d ref, host string) *Member {
 // changeAbsent keeps the settings meant for one host until it comes back. The web UI sends them for every host with
 // each change, together with the common ones, which follow in a request without a target.
 func (s *Server) changeAbsent(r *request, d ref, m Member) error {
-	if r.Method != http.MethodPut && r.Method != http.MethodPatch || d.kind == "certificates" {
+	// A full replacement of the settings of Incus is not kept, because nobody knows what it would remove there.
+	if r.Method != http.MethodPut && r.Method != http.MethodPatch || d.kind == "certificates" || d.kind == "" && r.Method == http.MethodPut {
 		return offline(m)
 	}
 	b, err := r.body()
@@ -371,12 +397,30 @@ func (s *Server) change(r *request, only *Member, check func(was, want object) e
 			return m.call(r.Context(), http.MethodPost, d.listURL(""), fresh, "")
 		})...)
 	}
+	if slices.ContainsFunc(res, func(a result) bool { return a.err != nil && !isOffline(a.err) }) {
+		res = r.takeBack(d, res, have)
+	}
 	return s.finish(r, d, res, away, func(Member) []mesh.Edit {
 		edits := d.diff(was, want)
 		if everywhere[kind] && len(edits) > 0 {
 			edits = append([]mesh.Edit{d.edit(mesh.EditAdd, fresh)}, edits...)
 		}
 		return edits
+	})
+}
+
+// takeBack restores the definition where the change was made, when another host has refused it. Otherwise saving again
+// would find nothing to change here and leave the others different. Hosts taken back do not count as done.
+func (r *request) takeBack(d ref, res, before []result) []result {
+	done := slices.DeleteFunc(slices.Clone(res), func(a result) bool { return a.err != nil })
+	back := all(r.Context(), members(done), func(m Member) (answer, error) {
+		if i := slices.IndexFunc(before, func(a result) bool { return a.ID == m.ID }); i >= 0 {
+			return m.call(r.Context(), http.MethodPut, d.url(), before[i].Metadata, "")
+		}
+		return m.call(r.Context(), http.MethodDelete, d.url(), nil, "")
+	})
+	return slices.DeleteFunc(res, func(a result) bool {
+		return a.err == nil && slices.ContainsFunc(back, func(b result) bool { return b.ID == a.ID && b.err == nil })
 	})
 }
 

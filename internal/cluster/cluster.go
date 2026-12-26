@@ -294,8 +294,12 @@ func get(ctx context.Context, path string) func(Member) (answer, error) {
 
 // find returns the host that has the object. The same name may exist on several hosts, because they are independent.
 func (r *request) find(path string) (Member, error) {
-	var found []Member
-	var failed error
+	found, failed := r.search(path)
+	return one(found, failed)
+}
+
+// search returns the hosts that have the object, and the error of a host that could not tell.
+func (r *request) search(path string) (found []Member, failed error) {
 	for _, a := range all(r.Context(), r.online(), get(r.Context(), path)) {
 		switch {
 		case a.err == nil:
@@ -304,6 +308,10 @@ func (r *request) find(path string) (Member, error) {
 			failed = a.err
 		}
 	}
+	return found, failed
+}
+
+func one(found []Member, failed error) (Member, error) {
 	switch {
 	case len(found) == 1:
 		return found[0], nil
@@ -316,15 +324,19 @@ func (r *request) find(path string) (Member, error) {
 }
 
 func (r *request) findInstance(name string) (Member, error) {
-	m, err := r.find("/1.0/instances/" + url.PathEscape(name) + "?project=" + url.QueryEscape(r.project()))
-	if isNotFound(err) {
-		for _, o := range r.members {
-			if !o.Online && o.has(name, r.project()) {
+	found, failed := r.search("/1.0/instances/" + url.PathEscape(name) + "?project=" + url.QueryEscape(r.project()))
+	for _, o := range r.members { // also those that do not answer, from what they last reported
+		if (!o.Online || failed != nil) && o.has(name, r.project()) && !slices.ContainsFunc(found, func(m Member) bool { return m.ID == o.ID }) {
+			if len(found) == 0 {
 				return Member{}, offline(o)
 			}
+			found = append(found, o)
 		}
 	}
-	return m, err
+	if len(found) == 1 && failed != nil && !r.read() { // a change must not guess
+		return Member{}, failed
+	}
+	return one(found, failed)
 }
 
 func (m Member) has(instance, project string) bool {

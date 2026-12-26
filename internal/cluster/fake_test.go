@@ -31,6 +31,7 @@ type fakeIncus struct {
 	ops     map[string]object
 	subs    map[chan []byte]bool
 	broken  string // path whose changes fail
+	down    bool   // does not answer
 	log     []string
 }
 
@@ -84,6 +85,9 @@ func (f *fakeIncus) list() []mesh.Instance {
 }
 
 func (f *fakeIncus) RoundTrip(r *http.Request) (*http.Response, error) {
+	if f.down {
+		return nil, io.ErrUnexpectedEOF
+	}
 	r = r.Clone(r.Context())
 	r.URL.Host = strings.TrimPrefix(f.URL, "http://")
 	r.URL.Scheme = "http"
@@ -200,7 +204,7 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, object{"cpu": object{"total": 8, "architecture": "x86_64", "sockets": []any{}}, "memory": object{"used": 4 << 30, "total": 16 << 30},
 			"load": object{"average1min": 0.5, "average5min": 0.4, "average10min": 0.3, "processes": 200}, "gpu": object{"cards": []any{}}, "network": object{"cards": []any{}}, "storage": object{"disks": []any{}}, "usb": object{"devices": []any{}}, "pci": object{"devices": []any{}}, "system": object{}}, nil)
 		return
-	case "warnings", "storage-volumes", "network-allocations", "certificates":
+	case "warnings", "storage-volumes", "network-allocations":
 		reply(w, []any{}, nil)
 		return
 	case "metadata":
@@ -260,6 +264,10 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		if parts[0] == "instances" {
 			f.async(w, "Deleting instance", "/1.0/"+item, func() { delete(f.objects, item) })
+			return
+		}
+		if used, _ := o["used_by"].([]any); len(used) > 0 {
+			reply(w, nil, fail(http.StatusBadRequest, "in use"))
 			return
 		}
 		delete(f.objects, item)

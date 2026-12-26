@@ -55,3 +55,22 @@ func TestMissedEdits(t *testing.T) {
 		t.Fatal("changes for a removed host stay")
 	}
 }
+
+func TestReplaceAfterDelete(t *testing.T) {
+	s := NewState()
+	edit := func(op string) Edit { return Edit{Host: 2, Op: op, Kind: "profiles", Name: "web"} }
+	for _, c := range []struct {
+		op   string
+		want bool
+	}{{EditCreate, false}, {EditDelete, false}, {EditCreate, true}, {EditCreate, true}} {
+		s.Record([]Edit{edit(c.op)})
+		if got := s.Missed(2); len(got) != 1 || got[0].Replace != c.want {
+			t.Fatal(c.op, got)
+		}
+	}
+	s.Made(s.Missed(2))
+	s.Record([]Edit{edit(EditCreate)})
+	if s.Missed(2)[0].Replace {
+		t.Fatal("replaces after the host has caught up")
+	}
+}

@@ -25,11 +25,18 @@ func (s *Server) instances(r *request, target string) error {
 	case name == "": // a change of the state of all instances
 		return unsupported()
 	}
-	m, err := r.findInstance(name)
+	var m Member
+	var err error
+	move := len(r.path) == 2 && r.Method == http.MethodPost // there the target is the new host
+	if target != "" && !move {
+		m, err = r.member(target)
+	} else {
+		m, err = r.findInstance(name)
+	}
 	if err != nil {
 		return err
 	}
-	if len(r.path) == 2 && r.Method == http.MethodPost {
+	if move {
 		b, err := r.body()
 		if err != nil {
 			return err

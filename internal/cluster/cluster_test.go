@@ -114,6 +114,110 @@ func TestInstances(t *testing.T) {
 	}
 }
 
+func TestDoubledNameOnSilentHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	waw, fra := n.hosts[0], n.hosts[1]
+	waw.instance("web", "container", "Running")
+	waw.instance("db", "container", "Running")
+	fra.instance("web", "container", "Running")
+	refused := func(want int, name string) {
+		t.Helper()
+		for _, c := range [][3]string{{"DELETE", "", ""}, {"PUT", "/state", `{"action":"stop"}`}, {"PUT", "", `{"description":"x"}`}, {"POST", "", `{"name":"new"}`}, {"POST", "/exec", `{}`}} {
+			if code, v, _ := n.ask(c[0], "/1.0/instances/"+name+c[1]+"?project=default", c[2]); code != want {
+				t.Fatal(c, code, v)
+			}
+		}
+		if l := append(waw.sent("P"), waw.sent("DELETE")...); len(l) != 0 {
+			t.Fatal("guessed the host", l)
+		}
+	}
+	n.offline["fra"] = true
+	refused(http.StatusConflict, "web")
+	if code, _, _ := n.ask("GET", "/1.0/instances/web?project=default", ""); code != http.StatusConflict {
+		t.Fatal(code)
+	}
+	if code, _, _ := n.ask("PUT", "/1.0/instances/web/state?project=default&target=fra", `{"action":"stop"}`); code != http.StatusServiceUnavailable {
+		t.Fatal(code)
+	}
+	// It counts as available, but does not answer.
+	n.offline["fra"], fra.down = false, true
+	refused(http.StatusConflict, "web")
+	refused(http.StatusServiceUnavailable, "db") // may have been created there a moment ago
+	if code, _, _ := n.ask("GET", "/1.0/instances/db?project=default", ""); code != 200 {
+		t.Fatal(code)
+	}
+	fra.down = false
+	for _, h := range n.hosts { // with the host given there is nothing to guess
+		if code, v, _ := n.ask("GET", "/1.0/instances/web?project=default&target="+h.name, ""); code != 200 || v.(object)["location"] != h.name {
+			t.Fatal(code, v)
+		}
+	}
+	if code, _, _ := n.ask("PUT", "/1.0/instances/web/state?project=default&target=waw", `{"action":"stop"}`); code != http.StatusAccepted || len(waw.sent("PUT")) != 1 || len(fra.sent("PUT")) != 0 {
+		t.Fatal(code)
+	}
+}
+
+func TestRefusedChange(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "hel")
+	waw, fra, hel := n.hosts[0], n.hosts[1], n.hosts[2]
+	n.offline["hel"], fra.broken = true, "profiles"
+	n.hosts[0].put("profiles/web", object{"description": "", "config": object{}, "devices": object{}, "used_by": []any{}})
+	save := func(name string) int {
+		code, _, _ := n.ask("PATCH", "/1.0/profiles/"+name+"?project=default", `{"config":{"limits.cpu":"2"}}`)
+		return code
+	}
+	for range 2 { // saving again must not pretend that all is well
+		if save("default") != http.StatusBadRequest || save("web") != http.StatusBadRequest {
+			t.Fatal("accepted")
+		}
+		if text(waw.objects["profiles/default"]["config"]) != "{}" || text(waw.objects["profiles/web"]["config"]) != "{}" || len(n.state.Missed(0)) != 0 {
+			t.Fatal("changed only on some hosts")
+		}
+	}
+	fra.broken = ""
+	if save("default") != 200 || n.back(3) != nil {
+		t.Fatal("not saved")
+	}
+	for _, f := range []*fakeIncus{waw, fra, hel} {
+		if text(f.objects["profiles/default"]["config"]) != `{"limits.cpu":"2"}` {
+			t.Fatal(f.name, f.objects["profiles/default"])
+		}
+	}
+}
+
+func TestRecreatedWhileSilent(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.ask("POST", "/1.0/profiles?project=default", `{"name":"web","config":{"security.privileged":"true"},"devices":{"gpu":{"type":"gpu"}}}`)
+	n.offline["fra"] = true
+	n.ask("DELETE", "/1.0/profiles/web?project=default", "")
+	n.ask("POST", "/1.0/profiles?project=default", `{"name":"web","config":{"limits.cpu":"1"}}`)
+	if err := n.back(2); err != nil {
+		t.Fatal(err)
+	}
+	if p := n.hosts[1].objects["profiles/web"]; text(p["config"])+text(p["devices"]) != `{"limits.cpu":"1"}{}` {
+		t.Fatal("kept settings of the removed one", text(p))
+	}
+}
+
+func TestRefusedForSilentHostAndCertificates(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.offline["fra"] = true
+	if code, _, _ := n.ask("PUT", "/1.0?target=fra", `{"config":{"core.https_address":":9443"}}`); code != http.StatusServiceUnavailable {
+		t.Fatal("a change that is not kept was accepted", code)
+	}
+	n.offline["fra"] = false
+	for _, f := range n.hosts {
+		f.objects["certificates/aa"] = object{"name": "hostweave-user-tom", "fingerprint": "aa"}
+		f.objects["certificates/bb"] = object{"name": "tom", "fingerprint": "bb"}
+	}
+	if code, v, _ := n.ask("DELETE", "/1.0/certificates/aa", ""); code != http.StatusBadRequest || !strings.Contains(v.(string), "hostweave cert remove tom") {
+		t.Fatal(code, v)
+	}
+	if code, v, _ := n.ask("DELETE", "/1.0/certificates/bb", ""); code != 200 {
+		t.Fatal(code, v)
+	}
+}
+
 func TestSharedChange(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]
@@ -299,6 +403,22 @@ func TestSharedCreate(t *testing.T) {
 	}
 	if _, v, _ := n.ask("GET", "/1.0/networks?recursion=1&project=default", ""); len(v.([]any)) != 2 {
 		t.Fatal(text(v))
+	}
+}
+
+func TestDeleteInUse(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "hel")
+	for _, f := range n.hosts {
+		f.put("networks/lab0", object{"type": "bridge", "managed": true, "config": object{}, "used_by": []any{}})
+	}
+	n.hosts[1].objects["networks/lab0"]["used_by"] = []any{"/1.0/instances/db"}
+	if code, v, _ := n.ask("DELETE", "/1.0/networks/lab0?project=default", ""); code != http.StatusBadRequest || v != "fra: in use" {
+		t.Fatal(code, v)
+	}
+	for _, f := range n.hosts {
+		if f.objects["networks/lab0"] == nil {
+			t.Fatal("removed from", f.name)
+		}
 	}
 }
 

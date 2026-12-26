@@ -28,6 +28,7 @@ type Edit struct {
 	Kind, Project, Name string          // Kind is empty for the settings of Incus itself
 	Path                []string        // the field, for example config, limits.cpu
 	Value               json.RawMessage `json:",omitempty"`
+	Replace             bool            `json:",omitempty"` // EditCreate after a removal that the host has missed as well
 	Updated             int64
 	Done                bool // set by the host after making the change; the value is no longer needed
 }
@@ -62,6 +63,9 @@ func (s *State) Record(edits []Edit) {
 	}
 	for i, e := range edits {
 		e.Updated, e.Done = now+int64(i), false
+		if old, ok := s.Edits[e.Key()]; ok && !old.Done && e.Op == EditCreate {
+			e.Replace = old.Op == EditDelete || old.Replace
+		}
 		s.Edits[e.Key()] = e
 	}
 }

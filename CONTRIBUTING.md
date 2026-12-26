@@ -5,7 +5,7 @@
 
     make release URL=https://example.com/26.12.0    # also install.sh for files served from that address
 
-A pushed version tag builds a draft release on GitHub. Its files are available after the draft is published.
+A pushed version tag builds and publishes a release on GitHub.
 The `latest` address in the documentation skips pre-releases; install those from `releases/download/TAG/install.sh`.
 
 To run only the panel interface, on sample data and without the agent, use `cd web && npm run dev`.

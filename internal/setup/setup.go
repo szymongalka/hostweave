@@ -138,7 +138,7 @@ func Create(name, endpoint string) error {
 }
 
 func finish(l network.Local, st mesh.State) error {
-	for _, f := range []string{"acls.json", "web.json"} { // leftovers of a previous network
+	for _, f := range []string{"acls.json", "web.json", "moves.json"} { // leftovers of a previous network
 		_ = os.Remove(filepath.Join(system.StateDir, f))
 	}
 	if err := system.WriteJSON("state.json", st); err != nil {

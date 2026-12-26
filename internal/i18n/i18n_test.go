@@ -107,6 +107,7 @@ func TestText(t *testing.T) {
 		"something nobody has translated":   "something nobody has translated",
 		"addresses: v1: no such host: x; y": "adresy: v1: nie ma hosta x; y",
 		"no such host: network":             "nie ma hosta network",
+		"db → krk: error: the move was interrupted, the instance runs on the old host again (delete an unfinished copy on the new one, if there is any)": "db → krk: błąd: przenoszenie zostało przerwane, instancja znów działa na starym hoście (usuń niedokończoną kopię na nowym, jeśli tam jest)",
 	} {
 		if got := Text(en); got != pl {
 			t.Errorf("%q: got %q, want %q", en, got, pl)

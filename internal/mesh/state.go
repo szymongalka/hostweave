@@ -70,9 +70,10 @@ type Nic struct {
 }
 
 // NeedsFilter reports whether the NIC could still use the address of another instance. The filter waits until
-// a running instance uses its pinned address, or it would cut the instance off. A value set by the user stays.
-func (n Nic) NeedsFilter() bool {
-	return n.Filter == "" && !n.VLAN && n.IP != "" && (n.Current == "" || n.Current == n.IP)
+// an instance that is on uses its pinned address, or it would cut the instance off: a new one may be just getting
+// another address from DHCP. A value set by the user stays.
+func (n Nic) NeedsFilter(off bool) bool {
+	return n.Filter == "" && !n.VLAN && n.IP != "" && (n.Current == n.IP || n.Current == "" && off)
 }
 
 type Job struct {

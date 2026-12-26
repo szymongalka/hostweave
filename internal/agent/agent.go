@@ -39,9 +39,12 @@ type Agent struct {
 	netMu     sync.Mutex
 	kick      chan struct{}
 	incusKick chan struct{}
-	insts     []mesh.Instance // last list read from Incus
-	certs     []string        // certificates from the registry found in Incus
-	revoked   int             // removed hosts that no longer have access to Incus; used only by the Incus loop
+	insts     []mesh.Instance      // last list read from Incus
+	certs     []string             // certificates from the registry found in Incus
+	moves     []moving             // instances stopped for a move, saved in moves.json
+	broken    map[moving]time.Time // moves that left the instance stopped, with the time of the first attempt to start it
+	remoteMu  sync.Mutex           // one change of the Incus remotes at a time
+	revoked   int                  // removed hosts that no longer have access to Incus; used only by the Incus loop
 	clients   map[string]mesh.ClientStat
 	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
@@ -59,6 +62,13 @@ func Load() (*Agent, error) {
 	}
 	if err := system.ReadJSON("acls.json", &a.acls); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
+	}
+	if err := system.ReadJSON(movesFile, &a.moves); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	a.broken = map[moving]time.Time{}
+	for _, m := range a.moves {
+		a.broken[m] = time.Time{}
 	}
 	return a, nil
 }
@@ -208,6 +218,9 @@ func (a *Agent) syncIncus() {
 	a.setErr("ACL", a.syncACLs())
 	a.setErr("certificates", a.syncCerts())
 	insts := a.addresses()
+	if insts != nil {
+		a.setErr("moving", a.resumeMoves(insts))
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	changed := a.saved != saved

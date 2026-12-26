@@ -41,6 +41,7 @@ type Agent struct {
 	incusKick chan struct{}
 	insts     []mesh.Instance // last list read from Incus
 	certs     []string        // certificates from the registry found in Incus
+	revoked   int             // removed hosts that no longer have access to Incus; used only by the Incus loop
 	clients   map[string]mesh.ClientStat
 	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
@@ -174,9 +175,33 @@ func (a *Agent) incusLoop() {
 
 func (a *Agent) configureIncus() {
 	a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
+	a.revokeTrust() // again and again, because a request from before the removal may have finished after it
+}
+
+// revokeTrust takes the access used for moving instances away from removed hosts. Their numbers are never reused.
+func (a *Agent) revokeTrust() {
+	gone := removedHosts(a.snapshot().State)
+	err := incus.RevokeTrust(gone)
+	a.setErr("incus-trust", err)
+	if err == nil {
+		a.revoked = len(gone)
+	}
+}
+
+func removedHosts(s mesh.State) []int {
+	var out []int
+	for id, h := range s.Hosts {
+		if h.Deleted {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (a *Agent) syncIncus() {
+	if len(removedHosts(a.snapshot().State)) != a.revoked {
+		a.revokeTrust()
+	}
 	a.mu.Lock()
 	saved := a.saved
 	a.mu.Unlock()

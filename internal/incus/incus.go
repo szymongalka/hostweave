@@ -210,7 +210,8 @@ func Instances() ([]mesh.Instance, error) {
 			if mac == "" {
 				mac = r.Config["volatile."+dev+".hwaddr"]
 			}
-			n := mesh.Nic{Device: dev, Network: d["network"], MAC: strings.ToLower(mac), IP: d["ipv4.address"]}
+			n := mesh.Nic{Device: dev, Network: d["network"], MAC: strings.ToLower(mac), IP: d["ipv4.address"],
+				Filter: d[FilterKey], VLAN: d["vlan"] != "" || d["vlan.tagged"] != ""}
 			if r.State != nil {
 				for _, i := range r.State.Network {
 					for _, a := range i.Addresses {
@@ -229,8 +230,13 @@ func Instances() ([]mesh.Instance, error) {
 	return out, nil
 }
 
-// PinIP stores the address in the NIC configuration, so it travels with the instance.
-func PinIP(in mesh.Instance, dev, ip string) error {
+const (
+	AddressKey = "ipv4.address"
+	FilterKey  = "security.ipv4_filtering" // the NIC can send only from its own address and MAC
+)
+
+// SetNIC stores a setting in the NIC configuration, so it travels with the instance.
+func SetNIC(in mesh.Instance, dev, key, value string) error {
 	path := "/1.0/instances/" + url.PathEscape(in.Name) + "?project=" + url.QueryEscape(in.Project)
 	var cur struct {
 		Expanded map[string]map[string]string `json:"expanded_devices"`
@@ -242,6 +248,6 @@ func PinIP(in mesh.Instance, dev, ip string) error {
 	if d == nil {
 		return ErrNotFound
 	}
-	d["ipv4.address"] = ip
+	d[key] = value
 	return Call("PATCH", path, map[string]any{"devices": map[string]any{dev: d}}, nil)
 }

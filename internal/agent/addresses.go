@@ -28,7 +28,7 @@ func (a *Agent) addresses() []mesh.Instance {
 		in      mesh.Instance
 		dev, ip string
 	}
-	var pins []pin
+	var pins, open []pin
 	mine := map[string]string{} // MAC -> address
 	a.mu.Lock()
 	for i := range insts {
@@ -72,6 +72,9 @@ func (a *Agent) addresses() []mesh.Instance {
 				pins = append(pins, pin{insts[i], n.Device, ip})
 				n.IP = ip
 			}
+			if n.NeedsFilter() {
+				open = append(open, pin{insts[i], n.Device, ip})
+			}
 		}
 	}
 	for ip, l := range a.state.Leases {
@@ -85,13 +88,20 @@ func (a *Agent) addresses() []mesh.Instance {
 	a.mu.Unlock()
 	var perr error
 	for _, p := range pins {
-		if err := incus.PinIP(p.in, p.dev, p.ip); err != nil {
+		if err := incus.SetNIC(p.in, p.dev, incus.AddressKey, p.ip); err != nil {
 			perr = errors.Join(perr, fmt.Errorf("%s: %w", p.in.Name, err))
 		} else {
 			log.Printf("%s: pinned address %s", p.in.Name, p.ip)
 		}
 	}
 	a.setErr("addresses", perr)
+	var ferr error
+	for _, p := range open {
+		if err := incus.SetNIC(p.in, p.dev, incus.FilterKey, "true"); err != nil {
+			ferr = errors.Join(ferr, fmt.Errorf("%s: %w", p.in.Name, err))
+		}
+	}
+	a.setErr("address-filter", ferr)
 	return insts
 }
 

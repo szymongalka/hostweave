@@ -135,7 +135,10 @@ func TestAddressFilter(t *testing.T) {
 		for k, v := range extra {
 			eth0[k] = v
 		}
-		in := map[string]any{"name": name, "project": "default", "expanded_devices": map[string]any{"eth0": eth0}}
+		in := map[string]any{"name": name, "project": "default", "status": "Running", "expanded_devices": map[string]any{"eth0": eth0}}
+		if current == "" {
+			in["status"] = "Stopped"
+		}
 		if current != "" {
 			in["state"] = map[string]any{"network": map[string]any{"eth0": map[string]any{
 				"hwaddr": mac, "addresses": []map[string]string{{"address": current}}}}}
@@ -148,7 +151,9 @@ func TestAddressFilter(t *testing.T) {
 		inst("restart", "02:00:00:00:00:03", "100.80.0.3", "100.80.0.33", nil),
 		inst("router", "02:00:00:00:00:04", "100.80.0.4", "100.80.0.4", map[string]string{incus.FilterKey: "false"}),
 		inst("vlan", "02:00:00:00:00:05", "100.80.0.5", "100.80.0.5", map[string]string{"vlan": "7"}),
+		inst("starting", "02:00:00:00:00:06", "", "", nil), // it is just getting an address from DHCP
 	}
+	list[5]["status"] = "Running"
 	eth0 := func(in map[string]any) map[string]string {
 		return in["expanded_devices"].(map[string]any)["eth0"].(map[string]string)
 	}
@@ -168,7 +173,7 @@ func TestAddressFilter(t *testing.T) {
 		incusReply(w, in)
 	}))
 	a.addresses()
-	for i, want := range []string{"true", "true", "", "false", ""} {
+	for i, want := range []string{"true", "true", "", "false", "", ""} {
 		if got := eth0(list[i])[incus.FilterKey]; got != want {
 			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
 		}

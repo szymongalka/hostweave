@@ -72,7 +72,7 @@ func (a *Agent) addresses() []mesh.Instance {
 				pins = append(pins, pin{insts[i], n.Device, ip})
 				n.IP = ip
 			}
-			if n.NeedsFilter() {
+			if n.NeedsFilter(insts[i].Status == "Stopped") {
 				open = append(open, pin{insts[i], n.Device, ip})
 			}
 		}

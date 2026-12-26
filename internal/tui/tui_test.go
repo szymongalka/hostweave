@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"hostweave/internal/cert"
 	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/profile"
@@ -52,6 +53,16 @@ func testView() mesh.View {
 		p.Rules = append(p.Rules, mesh.Rule{ID: fmt.Sprint(i + 1), Host: i % 3, Proto: "tcp", Ports: fmt.Sprint(8000 + i), From: "internet", Note: strings.Repeat("é", 60)})
 	}
 	v.State.Access = mesh.Access{Cur: p, Updated: 1}
+	for i, c := range []mesh.Cert{{Name: "jan-laptop"}, {Name: "ola-tablet"}, {Name: "old", Deleted: true}} {
+		c.Fingerprint, c.Expires = strings.Repeat(fmt.Sprint(i), 64), now+90*86400
+		v.State.Certs[c.Fingerprint] = c
+		for id, st := range v.Status {
+			if i == 0 || id == 1 {
+				st.Certs = append(st.Certs, c.Fingerprint)
+				v.Status[id] = st
+			}
+		}
+	}
 	v.State.Settings = mesh.Settings{DNS: []string{"100.96.0.53"}, Search: []string{"internal.example.com", "app.example.com"}}
 	return v
 }
@@ -98,7 +109,7 @@ func testProfile(m model) model {
 
 func TestTUINavigation(t *testing.T) {
 	m := testModel(80, 24)
-	for _, want := range []int{tabClients, tabAccess, tabHosts, tabFirewall, tabInstances} {
+	for _, want := range []int{tabClients, tabAccess, tabCerts, tabHosts, tabFirewall, tabInstances} {
 		if m = press(m, "tab"); m.tab != want {
 			t.Fatalf("tab %d, want %d", m.tab, want)
 		}
@@ -355,6 +366,8 @@ func longView() mesh.View {
 		name := fmt.Sprintf("n%02d-%s", i, strings.Repeat("m", 28))
 		ip := fmt.Sprintf("100.96.2.%d", i+1)
 		v.State.Clients[ip] = mesh.Client{IP: ip, Name: name, User: name}
+		f := fmt.Sprintf("%064d", i)
+		v.State.Certs[f] = mesh.Cert{Fingerprint: f, Name: name}
 		acc.Cur.Groups[name] = []string{"100.80.0.5:443/tcp", "hosts:22/tcp", "instances", "isolated"}
 		acc.Cur.Users[name] = []string{name}
 	}
@@ -376,6 +389,7 @@ func TestTUIFits(t *testing.T) {
 			screens := map[string]model{
 				"move": press(base, "m", "down", "down"), "key": press(base, "tab", "r"), "client removal": press(base, "tab", "x"),
 				"new client": press(base, "tab", "a", "enter"), "revert": press(base, "z"),
+				"cert":  send(base, doneMsg{cert: cert.File{Cert: mesh.Cert{Name: strings.Repeat("c", 32)}, Path: strings.Repeat("p", 150), Password: strings.Repeat("P", 26)}}),
 				"token": send(base, doneMsg{token: strings.Repeat("x", 350)}), "waiting": press(base, "t"),
 			}
 			for tab := range tabCount {
@@ -404,7 +418,7 @@ func TestTUIFits(t *testing.T) {
 				switch {
 				case s.mode == "profile":
 					keys, lists = i18n.T("enter close"), false
-				case s.mode == "token":
+				case s.mode == "token", s.mode == "cert":
 					keys, lists = i18n.T("enter close"), false
 				case s.mode != "":
 					keys, lists = i18n.T("esc cancel"), s.mode != "ask"
@@ -428,5 +442,34 @@ func TestTUIProfileWithoutPublicHosts(t *testing.T) {
 	}
 	if m = press(send(m, viewMsg{v: v}), "enter"); m.busy || !strings.Contains(m.form.err, "public host") {
 		t.Fatal("issued a profile without a public host", m.form.err)
+	}
+}
+
+func TestTUICerts(t *testing.T) {
+	m := press(testModel(120, 30), "right", "right", "right")
+	for _, want := range []string{"jan-laptop", "active", "being added", "waw1, home", "being removed"} {
+		if !strings.Contains(m.View(), want) {
+			t.Fatalf("missing %q:\n%s", want, m.View())
+		}
+	}
+	if a := press(m, "x"); a.mode != "ask" || a.busy || !press(a, "y").busy {
+		t.Fatal("removing a certificate requires confirmation")
+	}
+	if a := press(m, "down", "down", "x"); a.mode != "" || !strings.Contains(a.note, "fra1") {
+		t.Fatal("a certificate that is being removed can be removed again", a.note)
+	}
+	if bad := press(m, "a", "Bad name", "enter"); bad.busy || bad.form.err == "" {
+		t.Fatal("accepted an invalid name")
+	}
+	m = press(m, "a", "new", "enter")
+	if !m.busy {
+		t.Fatal("the certificate was not created")
+	}
+	m = send(m, doneMsg{cert: cert.File{Cert: mesh.Cert{Name: "new"}, Path: "new.p12", Password: "SECRET"}})
+	if m = press(m, "esc", "q", "n"); !strings.Contains(m.View(), "SECRET") {
+		t.Fatal("the password disappeared before it was read")
+	}
+	if m = press(m, "enter"); m.mode != "" || m.cert.Password != "" {
+		t.Fatal("the password stayed in the model")
 	}
 }

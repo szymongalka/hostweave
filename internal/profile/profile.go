@@ -4,10 +4,8 @@
 package profile
 
 import (
-	"errors"
 	"fmt"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +13,7 @@ import (
 	"rsc.io/qr"
 
 	"hostweave/internal/mesh"
+	"hostweave/internal/system"
 )
 
 func Text(c mesh.Client, h mesh.Host, s mesh.Settings, priv string) string {
@@ -49,16 +48,7 @@ func Write(dir string, c mesh.Client, hosts []mesh.Host, s mesh.Settings, priv s
 	var out []string
 	for _, h := range hosts {
 		p := filepath.Join(dir, Path(c, h))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			return out, err
-		}
-		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // never overwrite existing files
-		if err != nil {
-			return out, err
-		}
-		_, err = f.WriteString(Text(c, h, s, priv))
-		if err = errors.Join(err, f.Close()); err != nil {
-			_ = os.Remove(p)
+		if err := system.WritePrivate(p, []byte(Text(c, h, s, priv))); err != nil {
 			return out, err
 		}
 		out = append(out, p)

@@ -320,11 +320,52 @@ func TestPanelFiles(t *testing.T) {
 	}
 }
 
+// Certificates of the network come and go while the panel runs, without ending sessions.
+func TestPanelNetworkCerts(t *testing.T) {
+	stateDirForTest(t)
+	mine, err := ServerCert("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, base, browser := testPanel(t, Config{}, &mine)
+	p.sessions["s"] = session{"jan", time.Now().Add(time.Hour)}
+	browser.Transport.(*http.Transport).TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(8) // like a real browser
+	status := func() int {
+		browser.CloseIdleConnections()
+		r, err := browser.Get(base + "/api/view")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		return r.StatusCode
+	}
+	if status() != http.StatusUnauthorized {
+		t.Fatal("let in without a certificate on the list")
+	}
+	p.setCerts([]Cert{{"jan", Fingerprint(mine.Leaf)}})
+	if status() != http.StatusOK {
+		t.Fatal("a certificate of the network does not work")
+	}
+	r, err := browser.Get(base + "/api/view") // the connection stays open
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Body.Close()
+	p.setCerts(nil)
+	if r, err = browser.Get(base + "/api/view"); err != nil || r.StatusCode != http.StatusUnauthorized {
+		t.Fatal("a removed certificate works on an open connection", err)
+	}
+	_ = r.Body.Close()
+	if len(p.sessions) != 1 {
+		t.Fatal("changing certificates ended a session")
+	}
+}
+
 // A panel that cannot start or has stopped reports an error, and the agent keeps trying.
 func TestPanelFailure(t *testing.T) {
 	stateDirForTest(t)
 	var s Server
-	sync := func() error { return s.Sync("100.64.0.999", http.NotFoundHandler()) } // address that does not exist
+	sync := func() error { return s.Sync("100.64.0.999", nil, http.NotFoundHandler()) } // address that does not exist
 	if err := sync(); err != nil || s.cur != nil {
 		t.Fatal("the panel should be off by default", err)
 	}

@@ -8,7 +8,7 @@ import type { Client, ClientReq, Host, Job } from "./api";
 import { Wall } from "./firewall";
 import { message, t } from "./i18n";
 import { Icon } from "./Icon";
-import { ago, clientConfig, clientLabel, clientList, clientState, clientType, hostIP, instanceJobs, instanceRows, labelHelp, newKeys, path, profileName, type Row, splitList, stale, userGroups, webui } from "./model";
+import { ago, clientConfig, clientLabel, clientList, clientState, clientType, hostIP, instanceJobs, instanceRows, labelHelp, newKeys, path, profileName, type Row, save, splitList, stale, userGroups, webui } from "./model";
 import { useStore } from "./store";
 import { Aside, Danger, Details, head, Page, row, State } from "./ui";
 
@@ -200,11 +200,6 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
       current = false;
     };
   }, [text]);
-  const download = (file: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    Object.assign(document.createElement("a"), { href: url, download: file }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000); // Safari starts the download after a moment
-  };
   return (
     <Aside title={t("Configuration: %s", clientLabel(client))} close={close}>
       <Notification severity="caution" title={t("Download now")}>
@@ -214,7 +209,7 @@ const Config = ({ client, privateKey, close }: { client: Client; privateKey: str
         <>
           <Select label={t("Location")} value={host.ID} onChange={(e) => setId(+e.target.value)} options={locations.map((h) => ({ label: h.Name, value: h.ID }))} help={t("A separate profile for each location, always with the address %s.", client.IP)} />
           {qr && <img className="qr" src={qr} alt={t("QR code of the profile %s for %s", clientLabel(client), host.Name)} />}
-          <Button hasIcon onClick={() => download(profileName(host))}>
+          <Button hasIcon onClick={() => save(text, profileName(host), "text/plain")}>
             <Icon name="download" />
             <span>{t("Download %s", profileName(host))}</span>
           </Button>

@@ -49,7 +49,7 @@ Install the packages yourself, copy the program to the host and run `./hostweave
 
 First move the instances: `remove` frees their addresses, so other instances can get them.
 Then on another host run `hostweave remove home`, and on the host being removed `hostweave leave`. The latter stops the services
-and removes the keys, interfaces and firewall. The `net0` and `pub0` networks, the web UI address and the program files
+and removes the keys, interfaces and firewall. Certificates for the Incus web UI stay in Incus on that host; remove them there with `incus config trust remove`. The `net0` and `pub0` networks, the web UI address and the program files
 stay, because Incus uses them.
 After `leave` the host can return with a new invite.
 

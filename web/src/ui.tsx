@@ -146,8 +146,10 @@ const columns = {
   Type: t("Type"),
   User: t("User"),
   Users: t("Users"),
+  "Valid until": t("Valid until"),
   Version: t("Version"),
   "Via host": t("Via host"),
+  "Waiting for": t("Waiting for"),
 };
 type Column = keyof typeof columns;
 

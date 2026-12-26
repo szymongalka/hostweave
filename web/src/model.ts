@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Access, Client, Host, Instance, Policy, Settings, Stamp, View } from "./api";
+import type { Access, Cert, Client, Host, Instance, Policy, Settings, Stamp, View } from "./api";
 import { t } from "./i18n";
 
 export const adminGroup = "admin"; // built in: the whole network
@@ -44,6 +44,21 @@ export const clientList = (v: View) =>
   Object.values(v.State.Clients)
     .filter((c) => !c.Deleted)
     .sort((a, b) => clientLabel(a).localeCompare(clientLabel(b)));
+
+// Same rules as in internal/mesh/cert.go: a removed certificate stays on the list while some host still accepts it.
+export const certWaits = (v: View, c: Cert) => activeHosts(v).filter((h) => (v.Status[h.ID]?.Certs ?? []).includes(c.Fingerprint) === c.Deleted);
+export const certList = (v: View) =>
+  Object.values(v.State.Certs ?? {})
+    .filter((c) => !c.Deleted || certWaits(v, c).length > 0)
+    .sort((a, b) => a.Name.localeCompare(b.Name) || a.Fingerprint.localeCompare(b.Fingerprint));
+export const certState = (v: View, c: Cert, now: number): "being removed" | "expired" | "being added" | "active" =>
+  c.Deleted ? "being removed" : now / 1000 >= c.Expires ? "expired" : certWaits(v, c).length ? "being added" : "active";
+
+export function save(content: BlobPart, file: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  Object.assign(document.createElement("a"), { href: url, download: file }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); // Safari starts the download after a moment
+}
 
 // A client belongs to the host with the highest Claim, same as in the agent.
 export function clientState(v: View, c: Client, now: number) {

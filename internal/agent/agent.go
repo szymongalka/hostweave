@@ -40,6 +40,7 @@ type Agent struct {
 	kick      chan struct{}
 	incusKick chan struct{}
 	insts     []mesh.Instance // last list read from Incus
+	certs     []string        // certificates from the registry found in Incus
 	clients   map[string]mesh.ClientStat
 	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
@@ -141,7 +142,7 @@ func (a *Agent) Run() error {
 			a.gossip()
 		}
 		a.network()
-		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), a.api))
+		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), a.panelCerts(), a.api))
 		select {
 		case <-tick.C:
 		case <-a.kick:
@@ -180,6 +181,7 @@ func (a *Agent) syncIncus() {
 	saved := a.saved
 	a.mu.Unlock()
 	a.setErr("ACL", a.syncACLs())
+	a.setErr("certificates", a.syncCerts())
 	insts := a.addresses()
 	a.mu.Lock()
 	defer a.mu.Unlock()

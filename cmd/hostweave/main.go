@@ -35,6 +35,11 @@ const usage = `hostweave - a shared network for standalone Incus hosts
   hostweave client add NAME --user U     add a client and save a profile for each public host
       [--external] [--phone] [--ip ADDRESS] [--out DIR] [--qr]
   hostweave client rekey|enable|disable|remove CLIENT
+  hostweave cert                         certificates for logging in to Incus on all hosts and to the panel
+  hostweave cert add NAME [--out DIR]    create one and save it for the browser
+  hostweave cert add NAME --file FILE.crt
+                                       add an existing one
+  hostweave cert remove NAME
   hostweave dns [SERVERS|off] [--search DOMAINS]
                                        DNS written to client profiles
   hostweave endpoint IP|none             change the public address of this host
@@ -86,7 +91,7 @@ func main() {
 	asJSON := fs.Bool("json", false, i18n.T("output in JSON"))
 	user := fs.String("user", "", i18n.T("owner of the device; for OIDC the sub or e-mail of the administrator"))
 	ip := fs.String("ip", "", i18n.T("fixed client address"))
-	out := fs.String("out", "", i18n.T("directory for profiles"))
+	out := fs.String("out", "", i18n.T("directory for profiles and certificates"))
 	onHost := fs.String("host", "", i18n.T("host of the rule, or all"))
 	from := fs.String("from", "internet", i18n.T("where connections are allowed from"))
 	note := fs.String("note", "", i18n.T("rule description"))
@@ -98,6 +103,7 @@ func main() {
 	clientID := fs.String("client-id", "", i18n.T("client ID of the panel at the OIDC issuer"))
 	panelURL := fs.String("url", "", i18n.T("panel address in the browser, e.g. https://panel.example.com"))
 	secretFile := fs.String("secret-file", "", i18n.T("file with the OIDC secret; - means standard input"))
+	certFile := fs.String("file", "", i18n.T("existing certificate in PEM format"))
 	var args []string
 	if len(os.Args) > 2 {
 		args = parse(fs, os.Args[2:])
@@ -145,6 +151,8 @@ func main() {
 		}
 	case "client":
 		err = cmdClient(args, *user, *ip, *out, *external, *phone, *asQR)
+	case "cert":
+		err = cmdCert(args, *out, *certFile)
 	case "dns":
 		err = cmdDNS(args, *search)
 	case "endpoint":

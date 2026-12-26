@@ -2,7 +2,8 @@
 
 // Sample agent for `npm run dev`. It is not part of the built panel.
 import type { Plugin } from "vite";
-import type { Access, Client, ClientReq, Instance, Policy, PolicyReq, Rule, Settings, Status } from "./src/api";
+import { createHash } from "node:crypto";
+import type { Access, Cert, Client, ClientReq, Instance, Policy, PolicyReq, Rule, Settings, Status } from "./src/api";
 
 const stamp = () => `${Date.now()}000000`;
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -19,7 +20,10 @@ const instance = (Name: string, IP: string, Type = "container", Status = "Runnin
 });
 const status = (Paths: Status["Paths"], Instances: Instance[], Errors: string[] | null = null): Status => ({ Paths, Instances, Jobs: null, Clients: {}, Policy: 0, Errors, Version: "26.12.0 (0a1b2c3)" });
 
+const cert = (Name: string, Fingerprint: string, years = 2, Deleted = false): Cert => ({ Fingerprint, Name, Expires: seconds() + years * 31_536_000, Deleted });
+
 const state = {
+  Certs: Object.fromEntries([cert("jan-laptop", "a".repeat(64)), cert("anna-office", "b".repeat(64), 1), cert("old-tablet", "c".repeat(64), 1, true)].map((c) => [c.Fingerprint, c])),
   Hosts: Object.fromEntries([host(1, "waw-1", "198.51.100.11:51820"), host(2, "fra-1", "203.0.113.20:51820"), host(3, "home"), host(4, "office")].map((h) => [h.ID, h])),
   Clients: Object.fromEntries([client("jan", "laptop", "100.96.10.10", 5), client("jan", "phone", "100.96.10.11", 25), client("anna", "accounting", "100.112.10.10", 25), client("piotr", "tablet", "100.112.10.11", 25)].map((c) => [c.IP, c])),
   Access: {
@@ -46,6 +50,10 @@ const statuses: Record<number, Status> = {
 };
 statuses[1].Clients = { "100.96.10.10": { Claim: 2, Handshake: seconds() } };
 statuses[2].Clients = { "100.96.10.11": { Claim: 1, Handshake: seconds() - 7000 } };
+
+for (const s of Object.values(statuses)) s.Certs = ["a".repeat(64)];
+statuses[1].Certs!.push("b".repeat(64));
+statuses[4].Certs!.push("c".repeat(64));
 
 const edit: Record<string, (p: { [K in keyof Policy]: NonNullable<Policy[K]> }, q: PolicyReq) => void> = {
   lock: (p, q) => p.Locked.push(q.Host!),
@@ -92,6 +100,17 @@ const routes: Record<string, (q: any) => unknown> = {
     else if (q.Action === "remove") c.Deleted = true;
     else c.Disabled = q.Action === "disable";
     return c;
+  },
+  "POST /cert": (q: { Action: string; Name: string; Data: string; Fingerprint: string }) => {
+    if (q.Action === "add") {
+      if (Object.values(state.Certs).some((c) => !c.Deleted && c.Name === q.Name)) throw new Error(`certificate ${q.Name} already exists`);
+      const id = createHash("sha256").update(Buffer.from(q.Data, "base64")).digest("hex");
+      for (const n of [1, 2, 3]) setTimeout(() => statuses[n].Certs!.push(id), 2000 * n);
+      return (state.Certs[id] = cert(q.Name, id));
+    }
+    state.Certs[q.Fingerprint].Deleted = true;
+    for (const n of [1, 2, 3]) setTimeout(() => (statuses[n].Certs = statuses[n].Certs!.filter((f) => f !== q.Fingerprint)), 2000 * n);
+    return state.Certs[q.Fingerprint];
   },
   "POST /move": (q: { Name: string; Project: string; From: number; To: number }) => {
     const text = `${q.Name} → ${state.Hosts[q.To].Name}`;

@@ -133,6 +133,11 @@ type ClientReq struct {
 	Keepalive                      int
 }
 
+type CertReq struct {
+	Action, Name, Fingerprint string
+	Data                      []byte // DER, without the private key
+}
+
 // IssueClient creates the key locally; only the public part reaches the agent.
 func IssueClient(r ClientReq) (mesh.Client, string, error) {
 	var c mesh.Client

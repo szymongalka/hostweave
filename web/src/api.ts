@@ -8,6 +8,7 @@ export type Stamp = number | string; // nanoseconds; a string when the number do
 
 export type Host = { ID: number; Name: string; PubKey: string; Endpoint: string; Deleted: boolean; Pending: boolean };
 export type Client = { IP: string; Name: string; User: string; PubKey: string; Keepalive: number; Disabled: boolean; Deleted: boolean };
+export type Cert = { Fingerprint: string; Name: string; Expires: number; Deleted: boolean };
 export type Settings = { DNS: List; Search: List; Updated: Stamp };
 export type Rule = { ID: string; Host: number; Proto: string; Ports: string; From: string; Note: string };
 export type Policy = { Locked: number[] | null; Rules: Rule[] | null; Groups: Record<string, string[]> | null; Users: Record<string, string[]> | null };
@@ -16,10 +17,10 @@ export type Nic = { Device: string; Network: string; IP: string; Current: string
 export type Instance = { Name: string; Project: string; Type: string; Status: string; Nics: Nic[] | null };
 export type Job = { ID: string; Text: string; Done: boolean; Error: boolean; Started: number };
 export type ClientStat = { Claim: number; Handshake: number };
-export type Status = { Paths: Record<number, number> | null; Instances: Instance[] | null; Jobs: Job[] | null; Clients: Record<string, ClientStat> | null; Policy: Stamp; Errors: List; Version: string };
+export type Status = { Paths: Record<number, number> | null; Instances: Instance[] | null; Jobs: Job[] | null; Clients: Record<string, ClientStat> | null; Certs?: List; Policy: Stamp; Errors: List; Version: string };
 export type View = {
   Self: number;
-  State: { Hosts: Record<number, Host>; Clients: Record<string, Client>; Access: Access; Settings: Settings };
+  State: { Hosts: Record<number, Host>; Clients: Record<string, Client>; Certs?: Record<string, Cert> | null; Access: Access; Settings: Settings };
   Status: Record<number, Status>;
   Age: Record<number, number>;
 };

@@ -43,6 +43,7 @@ type panel struct {
 	mu       sync.Mutex
 	sessions map[string]session
 	provider *oidc.Provider
+	certs    []Cert // of the whole network; a change here does not end sessions
 }
 
 func newPanel(cfg Config, cert tls.Certificate, handler http.Handler) *panel {
@@ -57,17 +58,36 @@ func newPanel(cfg Config, cert tls.Certificate, handler http.Handler) *panel {
 	p.srv.WriteTimeout = time.Minute
 	p.srv.MaxHeaderBytes = 64 << 10
 	p.srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
-	if len(cfg.Certs) > 0 { // without this the browser does not offer a certificate; who checks the fingerprint
-		p.srv.TLSConfig.ClientAuth = tls.RequestClientCert
+	p.srv.TLSConfig.SessionTicketsDisabled = true // a resumed connection would not ask for a certificate added since
+	asking := p.srv.TLSConfig.Clone()             // the browser offers a certificate only when asked; who checks the fingerprint
+	asking.ClientAuth = tls.RequestClientCert
+	asking.NextProtos = []string{"h2", "http/1.1"}
+	p.srv.TLSConfig.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		if len(p.allCerts()) > 0 {
+			return asking, nil
+		}
+		return nil, nil
 	}
 	return p
+}
+
+func (p *panel) allCerts() []Cert {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Concat(p.cfg.Certs, p.certs)
+}
+
+func (p *panel) setCerts(certs []Cert) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.certs = certs
 }
 
 // Server is the running panel, or nothing when it is off.
 type Server struct{ cur *panel }
 
-// Sync starts, stops and reloads the panel when its configuration changes.
-func (s *Server) Sync(ip string, handler http.Handler) error {
+// Sync starts, stops and reloads the panel when its configuration changes. It lets in certs besides those from the configuration.
+func (s *Server) Sync(ip string, certs []Cert, handler http.Handler) error {
 	c, err := LoadConfig()
 	if s.cur != nil {
 		select {
@@ -82,6 +102,9 @@ func (s *Server) Sync(ip string, handler http.Handler) error {
 			s.cur = nil
 		}
 	}
+	if s.cur != nil {
+		s.cur.setCerts(certs)
+	}
 	if err != nil || !c.On || s.cur != nil {
 		return err
 	}
@@ -94,6 +117,7 @@ func (s *Server) Sync(ip string, handler http.Handler) error {
 		return err
 	}
 	p := newPanel(c, cert, handler)
+	p.setCerts(certs)
 	go func() { p.failed <- p.srv.ServeTLS(l, "", "") }()
 	s.cur = p
 	return nil
@@ -124,9 +148,10 @@ func (p *panel) who(r *http.Request) (login, name string) {
 	now := time.Now()
 	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
 		c := r.TLS.PeerCertificates[0]
-		i := slices.IndexFunc(p.cfg.Certs, func(k Cert) bool { return k.Fingerprint == Fingerprint(c) })
+		certs := p.allCerts()
+		i := slices.IndexFunc(certs, func(k Cert) bool { return k.Fingerprint == Fingerprint(c) })
 		if i >= 0 && now.After(c.NotBefore) && now.Before(c.NotAfter) {
-			return "certificate", p.cfg.Certs[i].Name
+			return "certificate", certs[i].Name
 		}
 	}
 	if k, err := r.Cookie(sessionCookie); err == nil {

@@ -106,6 +106,7 @@ func (a *Agent) serve() error {
 	})
 	loc.HandleFunc("POST /move", api.Handle(a.move))
 	loc.HandleFunc("POST /client", api.Handle(a.client))
+	loc.HandleFunc("POST /cert", api.Handle(a.cert))
 	loc.HandleFunc("POST /policy", api.Handle(a.policy))
 	loc.HandleFunc("POST /remove", api.Handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
 	loc.HandleFunc("POST /dns", api.Handle(func(s mesh.Settings) (bool, error) { return true, a.setDNS(s) }))

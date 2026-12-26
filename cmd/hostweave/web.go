@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"hostweave/internal/agent"
+	"hostweave/internal/api"
 	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 	"hostweave/internal/panel"
@@ -40,7 +41,14 @@ func printWeb(c panel.Config, ip string) error {
 	if o := c.OIDC; o != nil {
 		fmt.Println(i18n.T("OIDC: %s, user %s, panel address %s", o.Issuer, o.User, o.URL))
 	}
-	if len(c.Certs) == 0 && c.OIDC == nil {
+	shared := 0
+	if v, err := api.View(); err == nil { // they work without any setting here
+		shared = len(v.State.CertList())
+		if shared > 0 {
+			fmt.Println(i18n.T("Certificates of the whole network: %d, see hostweave cert", shared))
+		}
+	}
+	if shared == 0 && len(c.Certs) == 0 && c.OIDC == nil {
 		fmt.Println(i18n.T("Nobody can log in until you add a client certificate or OIDC."))
 	}
 	return nil

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { AccessPage } from "./access";
 import { brand, Mark } from "./brand";
+import { Certs } from "./certs";
 import { Firewall } from "./firewall";
 import { message, otherLanguage, otherLanguageName, setLanguage, t } from "./i18n";
 import { Icon } from "./Icon";
@@ -17,6 +18,7 @@ const pages = [
   ["instances", t("Instances"), "pods"],
   ["clients", t("Clients"), "user-group"],
   ["access", t("Access"), "private-key"],
+  ["certificates", t("Certificates"), "certificate"],
   ["hosts", t("Hosts"), "machines"],
   ["firewall", t("Firewall"), "security"],
   ["settings", t("Settings"), "settings"],
@@ -108,6 +110,7 @@ export const App = () => {
         <Route path="/instances" element={<Instances />} />
         <Route path="/clients" element={<Clients />} />
         <Route path="/access" element={<AccessPage />} />
+        <Route path="/certificates" element={<Certs />} />
         <Route path="/hosts" element={<Hosts />} />
         <Route path="/firewall" element={<Firewall />} />
         <Route path="/settings" element={<Settings />} />

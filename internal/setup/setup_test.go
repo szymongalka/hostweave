@@ -50,3 +50,20 @@ func TestAgentStartsAfterFailedNetwork(t *testing.T) {
 		t.Fatal("stopped the old agent although the new one cannot start", ran, err)
 	}
 }
+
+func TestNoMoves(t *testing.T) {
+	v := mesh.View{Self: 1, Status: map[int]mesh.Status{
+		1: {Jobs: []mesh.Job{{ID: "a", Done: true}}},
+		2: {Jobs: []mesh.Job{{ID: "b"}}},
+	}}
+	if err := noMoves(v, nil); err != nil {
+		t.Fatal("only unfinished moves from this host count:", err)
+	}
+	v.Status[1] = mesh.Status{Jobs: []mesh.Job{{ID: "a", Done: true}, {ID: "c"}}}
+	if noMoves(v, nil) == nil {
+		t.Fatal("the agent would stop in the middle of a move")
+	}
+	if err := noMoves(mesh.View{}, errors.New("agent is down")); err != nil {
+		t.Fatal("a dead agent must not block the upgrade:", err)
+	}
+}

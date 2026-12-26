@@ -6,6 +6,7 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 
 - The agent starts BIRD again when it stops, and reports an error when that fails.
 - A failed network restart during `upgrade` no longer leaves the host without the agent.
+- `upgrade` and `leave` refuse to interrupt moving an instance.
 
 ## 26.12.1
 

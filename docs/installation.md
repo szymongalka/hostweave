@@ -39,6 +39,8 @@ Upgrade hosts one at a time:
 
     curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- upgrade
 
+While a host is moving an instance to another one, `upgrade` refuses to run on it. Try again when the move is done.
+
 ## Without the installer
 
 Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments.

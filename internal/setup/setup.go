@@ -27,6 +27,9 @@ func Leave() error {
 	if os.Geteuid() != 0 {
 		return errors.New("run as root")
 	}
+	if err := noMoves(api.View()); err != nil {
+		return err
+	}
 	var err error
 	if system.Exists("/etc/systemd/system/hostweave.service") {
 		_, err = system.Run("systemctl", "disable", "--now", "hostweave", "hostweave-net")
@@ -56,10 +59,27 @@ func Upgrade() error {
 	if _, err := agent.Load(); err != nil {
 		return err
 	}
+	if err := noMoves(api.View()); err != nil {
+		return err
+	}
 	if err := installServices(); err != nil {
 		return err
 	}
 	fmt.Println(i18n.T("Upgraded."))
+	return nil
+}
+
+// noMoves refuses to stop the agent while it moves an instance: the copy would break off
+// and nobody would start the instance again. An agent that does not answer moves nothing.
+func noMoves(v mesh.View, err error) error {
+	if err != nil {
+		return nil
+	}
+	for _, j := range v.Status[v.Self].Jobs {
+		if !j.Done {
+			return fmt.Errorf("this host is moving an instance (%s); try again when it is done", j.Text)
+		}
+	}
 	return nil
 }
 

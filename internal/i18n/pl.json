@@ -514,6 +514,7 @@
   "This host is no longer in the network. If it is still listed, run on another host: hostweave remove NAME": "Ten host nie należy już do sieci. Jeśli jest nadal na liście, wykonaj na innym: hostweave remove NAZWA",
   "this host is not in a network yet (hostweave init or join): %w": "ten host nie należy jeszcze do sieci (hostweave init lub join): %w",
   "this Incus version does not announce instance addresses over BGP; 7.2 or newer is needed (or 7.0.1 LTS)": "ta wersja Incusa nie ogłasza adresów instancji po BGP; potrzebna 7.2 lub nowsza (albo 7.0.1 LTS)",
+  "this host is moving an instance (%s); try again when it is done": "ten host przenosi instancję (%s); spróbuj ponownie, gdy skończy",
   "this instance is already being moved": "ta instancja jest już przenoszona",
   "This is the only public host; the network will fall apart without it.": "To jedyny host publiczny; bez niego sieć się rozpadnie.",
   "this is the only public host; the network would fall apart without it": "to jedyny host publiczny; bez niego sieć się rozpadnie",

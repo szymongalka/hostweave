@@ -2,7 +2,7 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Unreleased
+## 26.12.3
 
 - `hostweave setup` guides through the first host: the network, a storage pool, a WireGuard profile, a certificate and the panel.
   The installer starts it when run without arguments.

@@ -27,7 +27,7 @@ import (
 	"hostweave/internal/system"
 )
 
-const setupDir = "hostweave" // for the files the user takes to the device
+const setupDir = "hostweave-files" // for the user's device; not "hostweave", which may be the program itself
 
 const (
 	stepHost = iota
@@ -68,6 +68,12 @@ type task struct {
 	run  func(*plan) error
 	hand string // how to do it later
 	err  error
+}
+
+// handErr is an error of a step that got far enough to need another command than usual to finish it.
+type handErr struct {
+	error
+	hand string
 }
 
 // plan is what the user chose and what came out of it.
@@ -237,6 +243,9 @@ func (m wizard) readAccess(f *form) error {
 		}
 	}
 	// Checked now, because a key that cannot be saved is lost.
+	if st, err := os.Stat(setupDir); err == nil && !st.IsDir() {
+		return fmt.Errorf("%s is not a directory; move it or run the setup elsewhere", setupDir)
+	}
 	var files []string
 	if vpn {
 		files = append(files, profile.Path(mesh.Client{User: p.user, Name: p.device}, mesh.Host{ID: 1, Name: p.name}))
@@ -257,11 +266,12 @@ func (m wizard) choose() []task {
 	f, p := m.forms[stepAccess].fields, m.plan
 	out := []task{{name: i18n.T("Create the network, host %s with address %s", p.name, p.ip), run: func(p *plan) error { return setup.Create(p.name, p.ip) }}}
 	if f[accessPool].pick == yes {
-		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "incus storage create default dir"})
+		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "incus storage create default dir"},
+			task{name: i18n.T("Use this pool for new instances"), run: func(*plan) error { return incus.UsePool() }, hand: "incus profile device add default root disk path=/ pool=default"})
 	}
 	if f[accessVPN].pick == yes {
 		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "hostweave client add " + p.device + " --user " + p.user},
-			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "hostweave user set " + p.user + " " + mesh.AdminGroup})
+			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "hostweave user set " + p.user + " " + mesh.AdminGroup + " && hostweave confirm"})
 	}
 	if f[accessCert].pick == yes {
 		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "hostweave cert add " + p.certName()})
@@ -278,11 +288,14 @@ func addVPN(p *plan) error {
 		return err
 	}
 	v, err := api.View()
-	if err != nil {
-		return err
+	if err == nil {
+		p.profiles, err = profile.Write(setupDir, c, v.State.PublicHosts(), v.State.Settings, key)
 	}
-	p.profiles, err = profile.Write(setupDir, c, v.State.PublicHosts(), v.State.Settings, key)
-	return err
+	if err != nil { // the client exists, but its key is lost
+		p.profiles = nil
+		return handErr{err, "hostweave client rekey " + c.Label()}
+	}
+	return nil
 }
 
 func grantAll(p *plan) error {
@@ -401,8 +414,12 @@ func (m wizard) report(dir, sudoUser string) string {
 			say("- " + t.name)
 		case t.err != nil:
 			say("✗ " + t.name + "\n  " + i18n.Text(t.err.Error()))
-			if t.hand != "" {
-				say("  " + i18n.T("Fix the cause and run: %s", t.hand))
+			hand := t.hand
+			if e, ok := errors.AsType[handErr](t.err); ok {
+				hand = e.hand
+			}
+			if hand != "" {
+				say("  " + i18n.T("Fix the cause and run: %s", hand))
 			}
 		default:
 			say("✓ " + t.name)

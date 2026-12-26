@@ -165,11 +165,13 @@ func HasPool() (bool, error) {
 	return len(pools) > 0, err
 }
 
-// CreatePool keeps instances in a plain directory, which works on every disk, and makes it the default for new ones.
+// CreatePool keeps instances in a plain directory, which works on every disk.
 func CreatePool() error {
-	if err := Call("POST", "/1.0/storage-pools", map[string]any{"name": "default", "driver": "dir"}, nil); err != nil {
-		return err
-	}
+	return Call("POST", "/1.0/storage-pools", map[string]any{"name": "default", "driver": "dir"}, nil)
+}
+
+// UsePool puts the disks of new instances in the pool from CreatePool.
+func UsePool() error {
 	return Call("PATCH", "/1.0/profiles/default", map[string]any{"devices": map[string]any{
 		"root": map[string]string{"type": "disk", "path": "/", "pool": "default"}}}, nil)
 }

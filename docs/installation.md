@@ -24,7 +24,7 @@ The setup asks for the host name, its public address and your own access. Nothin
 - creates a [certificate](access.md#certificates-for-the-incus-web-ui) for the Incus web UI,
 - turns on the [web panel](panel.md), if you want it.
 
-The files for your device are in the `hostweave` directory where you ran the command. At the end the setup prints
+The files for your device are in the `hostweave-files` directory where you ran the command. At the end the setup prints
 how to copy and use them, and the password of the certificate, which is not shown again. When a step after creating the network fails, the others
 are still done, and the command that finishes it is printed.
 

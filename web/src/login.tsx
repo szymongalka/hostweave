@@ -37,7 +37,7 @@ export const Login = ({ oidc, expired }: { oidc: boolean; expired: boolean }) =>
         <span>{t("Log in with OIDC")}</span>
       </Button>
     )}
-    <Button hasIcon onClick={() => location.reload()}>
+    <Button hasIcon onClick={() => void fetch("/api/session").finally(() => location.reload())}>
       <Icon name="certificate" />
       <span>{t("Log in with a certificate")}</span>
     </Button>

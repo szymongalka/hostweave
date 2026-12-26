@@ -5,6 +5,7 @@ package network
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 
@@ -87,6 +88,19 @@ func ensureBird(id int, st mesh.State) error {
 		}
 		birdReload = false
 	}
+	return nil
+}
+
+// KeepBird starts BIRD again when it has stopped; without it the host loses its routes to the others.
+// Only the agent may call it: BIRD waits for net-up, so starting it from there would never finish.
+func KeepBird() error {
+	if _, err := system.Run("systemctl", "is-active", "--quiet", "bird"); err == nil {
+		return nil
+	}
+	if _, err := system.Run("systemctl", "start", "bird"); err != nil {
+		return err
+	}
+	log.Print("BIRD was not running, started it again")
 	return nil
 }
 

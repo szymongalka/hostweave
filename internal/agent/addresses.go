@@ -28,7 +28,7 @@ func (a *Agent) addresses() []mesh.Instance {
 		in      mesh.Instance
 		dev, ip string
 	}
-	var pins []pin
+	var pins, open []pin
 	mine := map[string]string{} // MAC -> address
 	a.mu.Lock()
 	for i := range insts {
@@ -43,6 +43,9 @@ func (a *Agent) addresses() []mesh.Instance {
 			}
 			if ip == "" {
 				ip = a.state.LeaseOf(n.MAC, n.Network)
+			}
+			if ip == "" && n.Current == "" && insts[i].Status != "Stopped" {
+				continue // just getting an address from DHCP; another one would work only after a restart
 			}
 			if ip == "" || mesh.PoolOf(ip) != n.Network || !a.state.FreeFor(ip, n.MAC) {
 				old := ip
@@ -72,6 +75,9 @@ func (a *Agent) addresses() []mesh.Instance {
 				pins = append(pins, pin{insts[i], n.Device, ip})
 				n.IP = ip
 			}
+			if n.NeedsFilter(insts[i].Status == "Stopped") {
+				open = append(open, pin{insts[i], n.Device, ip})
+			}
 		}
 	}
 	for ip, l := range a.state.Leases {
@@ -85,13 +91,20 @@ func (a *Agent) addresses() []mesh.Instance {
 	a.mu.Unlock()
 	var perr error
 	for _, p := range pins {
-		if err := incus.PinIP(p.in, p.dev, p.ip); err != nil {
+		if err := incus.SetNIC(p.in, p.dev, incus.AddressKey, p.ip); err != nil {
 			perr = errors.Join(perr, fmt.Errorf("%s: %w", p.in.Name, err))
 		} else {
 			log.Printf("%s: pinned address %s", p.in.Name, p.ip)
 		}
 	}
 	a.setErr("addresses", perr)
+	var ferr error
+	for _, p := range open {
+		if err := incus.SetNIC(p.in, p.dev, incus.FilterKey, "true"); err != nil {
+			ferr = errors.Join(ferr, fmt.Errorf("%s: %w", p.in.Name, err))
+		}
+	}
+	a.setErr("address-filter", ferr)
 	return insts
 }
 
@@ -110,14 +123,12 @@ func (a *Agent) holds(host int, mac string) bool {
 	return false
 }
 
-func (a *Agent) publish(insts []mesh.Instance) {
+func (a *Agent) publish() {
 	peers, _ := network.Peers("wg0")
-	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Instances: insts, Version: version.String()}
+	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Version: version.String()}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if insts == nil {
-		st.Instances = a.status[a.Local.ID].Instances
-	}
+	st.Instances = a.insts
 	for id, h := range a.state.Hosts {
 		if p, ok := peers[h.PubKey]; ok && p.Fresh() {
 			st.Endpoints[id] = p.Endpoint

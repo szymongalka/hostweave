@@ -39,13 +39,16 @@ Upgrade hosts one at a time:
 
     curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- upgrade
 
+While a host is moving an instance to another one, `upgrade` refuses to run on it. Try again when the move is done.
+
 ## Without the installer
 
 Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments.
 
 ## Removing a host
 
-First move the instances: `remove` frees their addresses, so other instances can get them.
+First move the instances: `remove` frees their addresses, so other instances can get them,
+and takes away the access to Incus the host got when it moved instances to others.
 Then on another host run `hostweave remove home`, and on the host being removed `hostweave leave`. The latter stops the services
 and removes the keys, interfaces and firewall. The `net0` and `pub0` networks, the web UI address and the program files
 stay, because Incus uses them.

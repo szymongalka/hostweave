@@ -2,6 +2,19 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
+## 26.12.2
+
+- The agent starts BIRD again when it stops, and reports an error when that fails.
+- A failed network restart during `upgrade` no longer leaves the host without the agent.
+- `upgrade` and `leave` refuse to interrupt moving an instance.
+- An instance stopped for a move starts again when the agent or the host restarts in the middle of it.
+- An Incus that does not answer no longer delays the network, reverting changes and signs of life for other hosts.
+- A new instance keeps the address it got from DHCP, so other hosts can reach it at once and not only after its restart.
+- Removing a host also takes away its access to Incus on the other hosts, given when it moved instances to them.
+- Instances can no longer send from the address of another instance: the agent sets `security.ipv4_filtering` on their NICs.
+  An instance that uses more addresses, such as a router or one with a floating address, needs it set to `false`
+  before the upgrade, see [Access and firewall](docs/access.md#traffic-between-instances).
+
 ## 26.12.1
 
 - `init`, `join` and `upgrade` finish only after the agent answers, so the next command works right away.

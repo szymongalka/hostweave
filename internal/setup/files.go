@@ -3,6 +3,7 @@
 package setup
 
 import (
+	"errors"
 	"net"
 	"os"
 	"time"
@@ -92,12 +93,25 @@ func installServices() error {
 	if _, err := system.Run("sync"); err != nil { // the links must survive a power loss too
 		return err
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}, {"stop", "hostweave"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {
-		if _, err := system.RunIn(time.Minute, "", "systemctl", args...); err != nil {
+	return errors.Join(startServices(func(args ...string) error {
+		_, err := system.RunIn(time.Minute, "", "systemctl", args...)
+		return err
+	}), waitForAgent())
+}
+
+// startServices restarts everything with the new program. Once the old agent is stopped, a failure must not
+// end the sequence: the new agent repairs the network by itself, and without it changes would not revert.
+func startServices(systemctl func(args ...string) error) error {
+	for _, args := range [][]string{{"daemon-reload"}, {"enable", "hostweave-net", "hostweave", "bird"}} {
+		if err := systemctl(args...); err != nil {
 			return err
 		}
 	}
-	return waitForAgent()
+	var errs []error
+	for _, args := range [][]string{{"stop", "hostweave"}, {"restart", "hostweave-net"}, {"start", "bird"}, {"restart", "hostweave"}} {
+		errs = append(errs, systemctl(args...))
+	}
+	return errors.Join(errs...)
 }
 
 // waitForAgent makes commands run right after the installation work.

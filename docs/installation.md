@@ -14,9 +14,25 @@ Then the program checks the other requirements and does not join the network if 
 
 It must have a public address and open ports UDP 51820 (hosts) and 51821 (clients):
 
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh
+
+The setup asks for the host name, its public address and your own access. Nothing changes until you accept the summary. It then:
+
+- creates the network,
+- creates a storage pool in a plain directory, if Incus has none; choose "I will add it myself" to use ZFS or Btrfs,
+- creates a WireGuard profile for your device, with access to the whole network,
+- creates a [certificate](access.md#certificates-for-the-incus-web-ui) for the Incus web UI,
+- turns on the [web panel](panel.md), if you want it.
+
+The files for your device are in the `hostweave` directory where you ran the command. At the end the setup prints
+how to copy and use them, and the password of the certificate, which is not shown again. When a step after creating the network fails, the others
+are still done, and the command that finishes it is printed.
+
+Without questions, only the network:
+
     curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
 
-On a new Incus, also create a storage pool, for example a plain directory:
+Then on a new Incus also create a storage pool:
 
     sudo incus storage create default dir
     sudo incus profile device add default root disk path=/ pool=default
@@ -43,7 +59,7 @@ While a host is moving an instance to another one, `upgrade` refuses to run on i
 
 ## Without the installer
 
-Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments.
+Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments, or `./hostweave setup` for the guided setup.
 
 ## Removing a host
 

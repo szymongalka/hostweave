@@ -158,6 +158,22 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 		"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "name": "eth0"}}}, nil)
 }
 
+// HasPool reports whether there is any storage pool. Without one no instance can be created.
+func HasPool() (bool, error) {
+	var pools []string
+	err := Call("GET", "/1.0/storage-pools", nil, &pools)
+	return len(pools) > 0, err
+}
+
+// CreatePool keeps instances in a plain directory, which works on every disk, and makes it the default for new ones.
+func CreatePool() error {
+	if err := Call("POST", "/1.0/storage-pools", map[string]any{"name": "default", "driver": "dir"}, nil); err != nil {
+		return err
+	}
+	return Call("PATCH", "/1.0/profiles/default", map[string]any{"devices": map[string]any{
+		"root": map[string]string{"type": "disk", "path": "/", "pool": "default"}}}, nil)
+}
+
 func diff(cur, want map[string]string) map[string]string {
 	d := map[string]string{}
 	for k, v := range want {

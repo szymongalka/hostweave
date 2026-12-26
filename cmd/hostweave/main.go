@@ -23,6 +23,7 @@ import (
 const usage = `hostweave - a shared network for standalone Incus hosts
 
   hostweave                              text interface (TUI)
+  hostweave setup                        guided setup of the first host
   hostweave init --name N --endpoint IP  create the network on the first, public host
   hostweave invite                       print the command that joins a new host (valid for one hour)
   hostweave join TOKEN --name N [--endpoint IP]
@@ -117,7 +118,14 @@ func main() {
 	var err error
 	switch cmd {
 	case "tui":
-		err = tui.Run()
+		if os.Geteuid() == 0 && !setup.InNetwork() {
+			err = tui.Setup()
+		} else {
+			err = tui.Run()
+		}
+	case "setup":
+		need(0)
+		err = tui.Setup()
 	case "init":
 		need(0)
 		err = setup.Init(*name, *endpoint)

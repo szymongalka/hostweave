@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package tui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"hostweave/internal/cert"
+)
+
+func wizardSend(m wizard, msgs ...tea.Msg) wizard {
+	for _, msg := range msgs {
+		next, _ := m.Update(msg)
+		m = next.(wizard)
+	}
+	return m
+}
+
+func wizardPress(m wizard, keys ...tea.KeyType) wizard {
+	for _, k := range keys {
+		m = wizardSend(m, tea.KeyMsg{Type: k})
+	}
+	return m
+}
+
+func testWizard(w, h int) wizard {
+	return wizardSend(newWizard("waw", "203.0.113.5", "jan"), tea.WindowSizeMsg{Width: w, Height: h})
+}
+
+func TestSetupWizard(t *testing.T) {
+	t.Chdir(t.TempDir())
+	m := wizardPress(testWizard(80, 24), tea.KeyEnter)
+	if !m.busy || m.step != stepHost {
+		t.Fatal("the host was not checked")
+	}
+	if bad := wizardSend(m, checkedMsg{err: errors.New("cannot install")}); bad.step != stepHost || bad.busy || !strings.Contains(bad.View(), "cannot install") {
+		t.Fatal("a failed check must keep the user on the first screen")
+	}
+	if n := len(wizardSend(m, checkedMsg{hasPool: true}).choose()); n != 4 {
+		t.Fatal("an existing storage pool must stay alone", n)
+	}
+	m = wizardSend(m, checkedMsg{})
+	if m = wizardPress(m, tea.KeyEnter); m.step != stepSummary || len(m.tasks) != 0 {
+		t.Fatal("something started before the summary was accepted")
+	}
+	if n := len(m.choose()); n != 5 {
+		t.Fatal(n)
+	}
+
+	back := wizardPress(m, tea.KeyEsc, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyRight, tea.KeyDown, tea.KeyRight, tea.KeyEnter)
+	if back.step != stepAccess || !strings.Contains(back.forms[stepAccess].err, "needs a certificate") {
+		t.Fatal("a panel nobody can log in to", back.forms[stepAccess].err)
+	}
+	if err := os.Mkdir(setupDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(setupDir, "jan-laptop.p12"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if again := wizardPress(m, tea.KeyEsc, tea.KeyEnter); again.step != stepAccess || !strings.Contains(again.forms[stepAccess].err, "already exists") {
+		t.Fatal("the new key would have nowhere to go")
+	}
+
+	m = wizardPress(m, tea.KeyEnter)
+	if m.step != stepRun || wizardPress(m, tea.KeyCtrlC, tea.KeyEsc).quit {
+		t.Fatal("the installation can be interrupted halfway")
+	}
+	if _, cmd := m.Update(taskMsg{errors.New("no")}); cmd == nil || cmd() != tea.Quit() {
+		t.Fatal("went on without a network")
+	}
+	if out := wizardSend(m, taskMsg{errors.New("no")}).report("/home/jan", "jan"); strings.Contains(out, "1. ") || !strings.Contains(out, "- Create the VPN") {
+		t.Fatal(out)
+	}
+
+	m = wizardSend(m, taskMsg{}, taskMsg{errors.New("disk full")}, taskMsg{}, taskMsg{}, taskMsg{})
+	m.plan.profiles, m.plan.cert = []string{"hostweave/jan/laptop/waw.conf"}, cert.File{Path: "hostweave/jan-laptop.p12", Password: "SECRET"}
+	out := m.report("/home/jan", "jan")
+	for _, want := range []string{"✗ Create a storage pool", "disk full", "incus storage create default dir", "scp -r jan@203.0.113.5:/home/jan/hostweave .", "SECRET", "https://100.64.0.1:8443", "hostweave invite"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestSetupWizardFits(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, size := range [][2]int{{80, 24}, {120, 45}} {
+		m := testWizard(size[0], size[1])
+		private := m
+		private.forms[stepHost].fields = append([]field{}, m.forms[stepHost].fields...)
+		private.forms[stepHost].fields[hostIP].text = "192.168.1.5"
+		access := wizardSend(m, checkedMsg{})
+		screens := map[string]wizard{
+			"host": m, "error": wizardSend(private, checkedMsg{err: errors.New("cannot install:\n" + strings.Repeat("  - a long reason for the refusal\n", 20))}),
+			"summary": wizardPress(access, tea.KeyEnter), "running": wizardPress(access, tea.KeyEnter, tea.KeyEnter),
+		}
+		for i := range 6 {
+			screens["access "+string(rune('0'+i))] = access
+			access = wizardPress(access, tea.KeyDown)
+		}
+		for name, s := range screens {
+			if raw := s.screen(); lipgloss.Width(raw) > size[0] || lipgloss.Height(raw) > size[1] {
+				t.Errorf("%s: %dx%d does not fit in %v\n%s", name, lipgloss.Width(raw), lipgloss.Height(raw), size, raw)
+			}
+		}
+	}
+	if scpHost("[2001:db8::1]:51820") != "[2001:db8::1]" || scpHost("203.0.113.5:51820") != "203.0.113.5" {
+		t.Fatal("wrong address for scp")
+	}
+}

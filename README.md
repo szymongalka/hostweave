@@ -19,10 +19,13 @@ You need Debian 13 on x86_64. The installer adds the missing packages, including
 
 On the first host, with a public address:
 
-    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh
+
+It asks a few questions and prepares the host, a WireGuard profile and a certificate for the Incus web UI. Then create an invite:
+
     sudo hostweave invite
 
-The second command prints the command to run on the next host.
+It prints the command to run on the next host.
 
 Plain `hostweave` opens the TUI. For the other commands run `hostweave help`.
 

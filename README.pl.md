@@ -19,10 +19,13 @@ Potrzebny jest Debian 13 na x86_64. Instalator doda brakujące pakiety, w tym In
 
 Na pierwszym hoście, z publicznym adresem:
 
-    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh
+
+Kreator zada kilka pytań i przygotuje hosta, profil WireGuard oraz certyfikat do webui Incusa. Potem utwórz zaproszenie:
+
     sudo hostweave invite
 
-Drugie polecenie wypisze komendę do uruchomienia na kolejnym hoście.
+Polecenie wypisze komendę do uruchomienia na kolejnym hoście.
 
 Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
 

@@ -2,7 +2,7 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Unreleased
+## 26.12.2
 
 - The agent starts BIRD again when it stops, and reports an error when that fails.
 - A failed network restart during `upgrade` no longer leaves the host without the agent.

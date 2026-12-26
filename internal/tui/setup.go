@@ -208,6 +208,10 @@ func (m wizard) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.step == stepHost {
 		name, ip := strings.TrimSpace(f.fields[hostName].text), strings.TrimSpace(f.fields[hostIP].text)
+		if ip == "" {
+			f.at, f.err = hostIP, i18n.T("Enter the public address of this host.")
+			return m, nil
+		}
 		m.plan.name, m.plan.ip, m.busy = name, ip, true
 		return m, func() tea.Msg {
 			if err := setup.Check(name, ip); err != nil {
@@ -266,18 +270,18 @@ func (m wizard) choose() []task {
 	f, p := m.forms[stepAccess].fields, m.plan
 	out := []task{{name: i18n.T("Create the network, host %s with address %s", p.name, p.ip), run: func(p *plan) error { return setup.Create(p.name, p.ip) }}}
 	if f[accessPool].pick == yes {
-		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "incus storage create default dir"},
-			task{name: i18n.T("Use this pool for new instances"), run: func(*plan) error { return incus.UsePool() }, hand: "incus profile device add default root disk path=/ pool=default"})
+		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "sudo incus storage create default dir"},
+			task{name: i18n.T("Use this pool for new instances"), run: func(*plan) error { return incus.UsePool() }, hand: "sudo incus profile device add default root disk path=/ pool=default"})
 	}
 	if f[accessVPN].pick == yes {
-		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "hostweave client add " + p.device + " --user " + p.user},
-			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "hostweave user set " + p.user + " " + mesh.AdminGroup + " && hostweave confirm"})
+		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "sudo hostweave client add " + p.device + " --user " + p.user},
+			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "sudo hostweave user set " + p.user + " " + mesh.AdminGroup + " && sudo hostweave confirm"})
 	}
 	if f[accessCert].pick == yes {
-		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "hostweave cert add " + p.certName()})
+		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "sudo hostweave cert add " + p.certName()})
 	}
 	if p.panel {
-		out = append(out, task{name: i18n.T("Turn on the web panel"), run: turnOnPanel, hand: "hostweave web on"})
+		out = append(out, task{name: i18n.T("Turn on the web panel"), run: turnOnPanel, hand: "sudo hostweave web on"})
 	}
 	return out
 }
@@ -293,7 +297,7 @@ func addVPN(p *plan) error {
 	}
 	if err != nil { // the client exists, but its key is lost
 		p.profiles = nil
-		return handErr{err, "hostweave client rekey " + c.Label()}
+		return handErr{err, "sudo hostweave client rekey " + c.Label()}
 	}
 	return nil
 }
@@ -445,7 +449,7 @@ func (m wizard) report(dir, sudoUser string) string {
 		step(i18n.T("Import %s into the browser. Password (shown only now): %s", p.cert.Path, p.cert.Password))
 	}
 	step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
-	if p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "hostweave web on" && t.err != nil }) {
+	if p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "sudo hostweave web on" && t.err != nil }) {
 		step(i18n.T("Open the panel: https://%s:%d", mesh.HostIP(1), panel.WebPort))
 	}
 	if len(p.profiles) > 0 || p.cert.Path != "" {

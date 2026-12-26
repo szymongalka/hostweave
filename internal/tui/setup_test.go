@@ -36,6 +36,9 @@ func testWizard(w, h int) wizard {
 
 func TestSetupWizard(t *testing.T) {
 	t.Chdir(t.TempDir())
+	if m := wizardPress(wizardSend(newWizard("waw", "", "jan"), tea.WindowSizeMsg{Width: 80, Height: 24}), tea.KeyEnter); m.busy || m.forms[stepHost].at != hostIP || strings.Contains(m.View(), "--endpoint") {
+		t.Fatal("a missing address must be asked for in words of the wizard")
+	}
 	m := wizardPress(testWizard(80, 24), tea.KeyEnter)
 	if !m.busy || m.step != stepHost {
 		t.Fatal("the host was not checked")
@@ -49,6 +52,11 @@ func TestSetupWizard(t *testing.T) {
 	m = wizardSend(m, checkedMsg{})
 	if m = wizardPress(m, tea.KeyEnter); m.step != stepSummary || len(m.tasks) != 0 {
 		t.Fatal("something started before the summary was accepted")
+	}
+	for _, s := range m.choose() {
+		if s.hand != "" && !strings.HasPrefix(s.hand, "sudo ") {
+			t.Fatal("the user is not root after the setup", s.hand)
+		}
 	}
 	if n := len(m.choose()); n != 6 {
 		t.Fatal(n)
@@ -88,13 +96,13 @@ func TestSetupWizard(t *testing.T) {
 		t.Fatal(out)
 	}
 
-	m = wizardSend(m, taskMsg{}, taskMsg{errors.New("disk full")}, taskMsg{errors.New("no pool")}, taskMsg{handErr{errors.New("not saved"), "hostweave client rekey jan/laptop"}}, taskMsg{}, taskMsg{})
+	m = wizardSend(m, taskMsg{}, taskMsg{errors.New("disk full")}, taskMsg{errors.New("no pool")}, taskMsg{handErr{errors.New("not saved"), "sudo hostweave client rekey jan/laptop"}}, taskMsg{}, taskMsg{})
 	m.plan.profiles, m.plan.cert = []string{setupDir + "/jan/laptop/waw.conf"}, cert.File{Path: setupDir + "/jan-laptop.p12", Password: "SECRET"}
 	out := m.report("/home/jan", "jan")
 	if strings.Contains(out, "client add") {
 		t.Error("adding the client again would fail")
 	}
-	for _, want := range []string{"✗ Create a storage pool", "disk full", "incus storage create default dir", "incus profile device add default root", "not saved", "run: hostweave client rekey jan/laptop", "scp -r jan@203.0.113.5:/home/jan/hostweave-files .", "SECRET", "https://100.64.0.1:8443", "hostweave invite"} {
+	for _, want := range []string{"✗ Create a storage pool", "disk full", "incus storage create default dir", "incus profile device add default root", "not saved", "run: sudo hostweave client rekey jan/laptop", "scp -r jan@203.0.113.5:/home/jan/hostweave-files .", "SECRET", "https://100.64.0.1:8443", "hostweave invite"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}

@@ -110,14 +110,12 @@ func (a *Agent) holds(host int, mac string) bool {
 	return false
 }
 
-func (a *Agent) publish(insts []mesh.Instance) {
+func (a *Agent) publish() {
 	peers, _ := network.Peers("wg0")
-	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Instances: insts, Version: version.String()}
+	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Version: version.String()}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if insts == nil {
-		st.Instances = a.status[a.Local.ID].Instances
-	}
+	st.Instances = a.insts
 	for id, h := range a.state.Hosts {
 		if p, ok := peers[h.PubKey]; ok && p.Fresh() {
 			st.Endpoints[id] = p.Endpoint

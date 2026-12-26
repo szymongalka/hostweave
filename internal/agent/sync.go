@@ -78,9 +78,15 @@ func (a *Agent) news() bool {
 	return true
 }
 
+// poke makes both loops run now.
 func (a *Agent) poke() {
+	signal(a.kick)
+	signal(a.incusKick)
+}
+
+func signal(c chan struct{}) {
 	select {
-	case a.kick <- struct{}{}:
+	case c <- struct{}{}:
 	default:
 	}
 }

@@ -7,6 +7,7 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - The agent starts BIRD again when it stops, and reports an error when that fails.
 - A failed network restart during `upgrade` no longer leaves the host without the agent.
 - `upgrade` and `leave` refuse to interrupt moving an instance.
+- An Incus that does not answer no longer delays the network, reverting changes and signs of life for other hosts.
 
 ## 26.12.1
 

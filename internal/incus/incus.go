@@ -21,10 +21,13 @@ import (
 	"hostweave/internal/mesh"
 )
 
+// SocketPath is a variable for tests.
+var SocketPath = "/var/lib/incus/unix.socket"
+
 var incusHTTP = &http.Client{
 	Timeout: 20 * time.Second,
 	Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", "/var/lib/incus/unix.socket")
+		return (&net.Dialer{}).DialContext(ctx, "unix", SocketPath)
 	}},
 }
 

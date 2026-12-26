@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -37,15 +38,17 @@ type Agent struct {
 	applied   int64 // applied access policy version
 	netMu     sync.Mutex
 	kick      chan struct{}
+	incusKick chan struct{}
+	insts     []mesh.Instance // last list read from Incus
 	clients   map[string]mesh.ClientStat
-	acls      map[string]aclMark // used only by the main loop
+	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
 	api       http.Handler // socket endpoints, shared with the panel
 	web       panel.Server // used only by the main loop
 }
 
 func Load() (*Agent, error) {
-	a := &Agent{state: mesh.NewState(), status: map[int]mesh.Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]mesh.ClientStat{}, acls: map[string]aclMark{}, kick: make(chan struct{}, 1)}
+	a := &Agent{state: mesh.NewState(), status: map[int]mesh.Status{}, seen: map[int]time.Time{}, started: time.Now(), errs: map[string]string{}, clients: map[string]mesh.ClientStat{}, acls: map[string]aclMark{}, kick: make(chan struct{}, 1), incusKick: make(chan struct{}, 1)}
 	if err := system.ReadJSON("local.json", &a.Local); err != nil {
 		return nil, fmt.Errorf("this host is not in a network yet (hostweave init or join): %w", err)
 	}
@@ -109,18 +112,31 @@ func (a *Agent) call(addr, path string, in, out any) error {
 	return api.Peer(addr, a.Local.Secret, path, in, out)
 }
 
+// incusPatience is how long the start waits for Incus. A healthy one makes it, a hung one must not hold up the network.
+const incusPatience = 15 * time.Second
+
 func (a *Agent) Run() error {
 	a.network()
-	a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
+	configured, learned, listed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		a.configureIncus()
+		close(configured)
+		<-learned
+		a.syncIncus()
+		close(listed)
+		a.incusLoop()
+	}()
+	waitUpTo(incusPatience, configured)
 	if err := a.serve(); err != nil {
 		return err
 	}
 	a.gossip() // learn the leases of others before assigning our own
+	close(learned)
 	go a.trackClients()
-	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
+	waitUpTo(incusPatience, listed) // do not tell the others that this host has no instances
+	tick := time.NewTicker(4 * time.Second)
 	for {
-		a.setErr("ACL", a.syncACLs())
-		a.publish(a.addresses())
+		a.publish()
 		if a.news() {
 			a.gossip()
 		}
@@ -129,9 +145,51 @@ func (a *Agent) Run() error {
 		select {
 		case <-tick.C:
 		case <-a.kick:
-		case <-slow.C:
-			a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
 		}
+	}
+}
+
+func waitUpTo(d time.Duration, done <-chan struct{}) {
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
+}
+
+// incusLoop runs beside the main loop, because Incus may take long to answer or not answer at all,
+// and the network, the signs of life and reverting changes cannot wait for it.
+func (a *Agent) incusLoop() {
+	tick, slow := time.NewTicker(4*time.Second), time.NewTicker(time.Minute)
+	for {
+		select {
+		case <-tick.C:
+		case <-a.incusKick:
+		case <-slow.C:
+			a.configureIncus()
+		}
+		a.syncIncus()
+	}
+}
+
+func (a *Agent) configureIncus() {
+	a.setErr("incus-config", incus.EnsureNetworks(a.Local.ID, a.snapshot().State.Settings))
+}
+
+func (a *Agent) syncIncus() {
+	a.mu.Lock()
+	saved := a.saved
+	a.mu.Unlock()
+	a.setErr("ACL", a.syncACLs())
+	insts := a.addresses()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	changed := a.saved != saved
+	if insts != nil { // otherwise Incus did not answer: the last known list stays
+		changed = changed || !reflect.DeepEqual(a.insts, insts)
+		a.insts = insts
+	}
+	if changed {
+		signal(a.kick) // the other hosts should know at once
 	}
 }
 

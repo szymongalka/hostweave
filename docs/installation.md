@@ -28,6 +28,13 @@ The files for your device are in the `hostweave-files` directory where you ran t
 how to copy and use them, and the password of the certificate, which is not shown again. When a step after creating the network fails, the others
 are still done, and the command that finishes it is printed.
 
+If the connection breaks while the setup is working, run `sudo ./hostweave upgrade`, or the installer with `upgrade` at its end.
+It finishes the installation of the host. Then create your access, if it is missing:
+
+    sudo hostweave client add laptop --user jan
+    sudo hostweave user set jan admin && sleep 10 && sudo hostweave confirm
+    sudo hostweave cert add jan-laptop
+
 Without questions, only the network:
 
     curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5

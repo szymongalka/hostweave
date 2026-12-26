@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,7 +82,7 @@ type plan struct {
 	name, ip, user, device string
 	profiles               []string
 	cert                   cert.File
-	panel                  bool
+	panel, vpn             bool
 }
 
 func (p plan) certName() string {
@@ -208,6 +209,10 @@ func (m wizard) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.step == stepHost {
 		name, ip := strings.TrimSpace(f.fields[hostName].text), strings.TrimSpace(f.fields[hostIP].text)
+		if ip == "" {
+			f.at, f.err = hostIP, i18n.T("Enter the public address of this host.")
+			return m, nil
+		}
 		m.plan.name, m.plan.ip, m.busy = name, ip, true
 		return m, func() tea.Msg {
 			if err := setup.Check(name, ip); err != nil {
@@ -234,6 +239,7 @@ func (m wizard) readAccess(f *form) error {
 		f.at = accessCert
 		return errors.New("logging in to the panel needs a certificate")
 	}
+	p.vpn = vpn
 	if !vpn && !crt {
 		return nil
 	}
@@ -266,18 +272,18 @@ func (m wizard) choose() []task {
 	f, p := m.forms[stepAccess].fields, m.plan
 	out := []task{{name: i18n.T("Create the network, host %s with address %s", p.name, p.ip), run: func(p *plan) error { return setup.Create(p.name, p.ip) }}}
 	if f[accessPool].pick == yes {
-		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "incus storage create default dir"},
-			task{name: i18n.T("Use this pool for new instances"), run: func(*plan) error { return incus.UsePool() }, hand: "incus profile device add default root disk path=/ pool=default"})
+		out = append(out, task{name: i18n.T("Create a storage pool for instances"), run: func(*plan) error { return incus.CreatePool() }, hand: "sudo incus storage create default dir"},
+			task{name: i18n.T("Use this pool for new instances"), run: func(*plan) error { return incus.UsePool() }, hand: "sudo incus profile device add default root disk path=/ pool=default"})
 	}
 	if f[accessVPN].pick == yes {
-		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "hostweave client add " + p.device + " --user " + p.user},
-			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "hostweave user set " + p.user + " " + mesh.AdminGroup + " && hostweave confirm"})
+		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "sudo hostweave client add " + p.device + " --user " + p.user},
+			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "sudo hostweave user set " + p.user + " " + mesh.AdminGroup + " && sleep 10 && sudo hostweave confirm"})
 	}
 	if f[accessCert].pick == yes {
-		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "hostweave cert add " + p.certName()})
+		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "sudo hostweave cert add " + p.certName()})
 	}
 	if p.panel {
-		out = append(out, task{name: i18n.T("Turn on the web panel"), run: turnOnPanel, hand: "hostweave web on"})
+		out = append(out, task{name: i18n.T("Turn on the web panel"), run: turnOnPanel, hand: "sudo hostweave web on"})
 	}
 	return out
 }
@@ -293,7 +299,7 @@ func addVPN(p *plan) error {
 	}
 	if err != nil { // the client exists, but its key is lost
 		p.profiles = nil
-		return handErr{err, "hostweave client rekey " + c.Label()}
+		return handErr{err, "sudo hostweave client rekey " + c.Label()}
 	}
 	return nil
 }
@@ -436,7 +442,7 @@ func (m wizard) report(dir, sudoUser string) string {
 		if user == "" {
 			user = "root"
 		}
-		step(i18n.T("On your device, copy the files:") + fmt.Sprintf("\n   scp -r %s@%s:%s .", user, scpHost(p.ip), filepath.Join(dir, setupDir)))
+		step(i18n.T("On your device, copy the files:") + "\n   scp -r " + quote(user+"@"+scpHost(p.ip)+":"+filepath.Join(dir, setupDir)) + " .")
 	}
 	if len(p.profiles) > 0 {
 		step(i18n.T("Import %s into the WireGuard app and turn it on.", strings.Join(p.profiles, ", ")))
@@ -444,8 +450,10 @@ func (m wizard) report(dir, sudoUser string) string {
 	if p.cert.Path != "" {
 		step(i18n.T("Import %s into the browser. Password (shown only now): %s", p.cert.Path, p.cert.Password))
 	}
-	step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
-	if p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "hostweave web on" && t.err != nil }) {
+	if p.vpn { // without it nothing below can be reached yet
+		step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
+	}
+	if p.vpn && p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "sudo hostweave web on" && t.err != nil }) {
 		step(i18n.T("Open the panel: https://%s:%d", mesh.HostIP(1), panel.WebPort))
 	}
 	if len(p.profiles) > 0 || p.cert.Path != "" {
@@ -455,6 +463,9 @@ func (m wizard) report(dir, sudoUser string) string {
 	say(i18n.T("Add the next host: sudo hostweave invite"))
 	return b.String()
 }
+
+// quote keeps spaces in a path and the brackets of an IPv6 address, which are a pattern in zsh, away from the shell.
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 func scpHost(ip string) string {
 	if a, err := netip.ParseAddrPort(ip); err == nil {
@@ -466,26 +477,42 @@ func scpHost(ip string) string {
 	return ip
 }
 
+// filesDir avoids the home directory of root, as after sudo -i: the user could not copy the files from there.
+func filesDir(cwd, home string) string {
+	if cwd == "/root" || strings.HasPrefix(cwd, "/root/") {
+		return home
+	}
+	return cwd
+}
+
 // Setup runs the wizard for the first host.
 func Setup() error {
 	if setup.InNetwork() {
-		return errors.New("this host is already in a network; run hostweave to manage it")
+		return errors.New("this host is already in a network; run hostweave to manage it, or ./hostweave upgrade to finish an interrupted installation")
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("run as root")
 	}
 	name, _ := os.Hostname()
 	name, _, _ = strings.Cut(name, ".")
-	last, err := tea.NewProgram(newWizard(name, publicIP(), os.Getenv("SUDO_USER")), tea.WithAltScreen()).Run()
+	sudoUser := os.Getenv("SUDO_USER")
+	dir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	m := last.(wizard)
-	if m.quit || len(m.tasks) == 0 {
-		return nil
+	if u, err := user.Lookup(sudoUser); err == nil {
+		if dir = filesDir(dir, u.HomeDir); os.Chdir(dir) != nil {
+			return fmt.Errorf("cannot enter %s", dir)
+		}
 	}
-	dir, _ := os.Getwd()
-	fmt.Print(m.report(dir, os.Getenv("SUDO_USER")))
+	last, err := tea.NewProgram(newWizard(name, publicIP(), sudoUser), tea.WithAltScreen()).Run()
+	m, _ := last.(wizard)
+	if len(m.tasks) > 0 { // also after an error: the password is nowhere else
+		fmt.Print(m.report(dir, sudoUser))
+	}
+	if err != nil || m.quit || len(m.tasks) == 0 {
+		return err
+	}
 	if slices.ContainsFunc(m.tasks, func(t task) bool { return t.err != nil }) {
 		return errors.New("not everything succeeded")
 	}

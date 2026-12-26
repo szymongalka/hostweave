@@ -90,6 +90,7 @@ the agent does the same on the others, so an instance keeps its rules after a mo
       incus config device set vpn eth0 security.ipv4_filtering=false
 
   If `eth0` still comes only from a profile, use `override` instead of `set`.
+  A running instance that does not use its assigned address yet gets the filter only when it does, at the latest after its restart.
 - Use addresses in rules. Incus does not support names of other ACLs on bridge networks.
 - Projects with `features.networks=false` use the shared networks and ACLs. Hostweave does not connect a project's own networks.
 - Incus refuses to delete an ACL that an instance uses. The host then shows an error and tries again.

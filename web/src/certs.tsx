@@ -65,6 +65,7 @@ export const Certs = () => {
     setId(id);
     setAdding(add);
     setFresh(undefined);
+    setRemoving(false);
   };
   // The agent gets only the certificate, without the key.
   const create = async (name: string) => {

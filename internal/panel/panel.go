@@ -181,6 +181,7 @@ func (p *panel) who(r *http.Request) (login, name string) {
 func (p *panel) guard(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if login, _ := p.who(r); login == "" {
+			w.Header().Set("Connection", "close") // the browser is asked for a certificate only on a new one
 			http.Error(w, "login required", http.StatusUnauthorized)
 			return
 		}
@@ -192,6 +193,7 @@ func (p *panel) session(w http.ResponseWriter, r *http.Request) {
 	hasOIDC := p.cfg.OIDC != nil
 	login, name := p.who(r)
 	if login == "" {
+		w.Header().Set("Connection", "close")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(struct{ OIDC bool }{hasOIDC})

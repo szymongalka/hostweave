@@ -2,7 +2,7 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Unreleased
+## 26.12.4
 
 - The panel shows the instances of all hosts together in the Incus web UI, at `/ui/`, as if the hosts were a cluster.
   They stay independent, see [Web panel](docs/panel.md#remote-incus).

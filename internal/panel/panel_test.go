@@ -330,8 +330,8 @@ func TestPanelNetworkCerts(t *testing.T) {
 	p, base, browser := testPanel(t, Config{}, &mine)
 	p.sessions["s"] = session{"jan", time.Now().Add(time.Hour)}
 	browser.Transport.(*http.Transport).TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(8) // like a real browser
-	status := func() int {
-		browser.CloseIdleConnections()
+	browser.Transport.(*http.Transport).ForceAttemptHTTP2 = true
+	status := func() int { // no new connection is forced here; the panel itself has to end the refused one
 		r, err := browser.Get(base + "/api/view")
 		if err != nil {
 			t.Fatal(err)

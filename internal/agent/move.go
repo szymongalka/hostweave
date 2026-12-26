@@ -59,6 +59,10 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 			return mesh.Job{}, errors.New("this instance is already being moved")
 		}
 	}
+	if slices.ContainsFunc(a.moves, func(m moving) bool { return m.Name == r.Name && m.Project == r.Project }) {
+		a.mu.Unlock()
+		return mesh.Job{}, errors.New("this instance is already being moved")
+	}
 	now := time.Now()
 	job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", r.Project, r.Name, now.UnixNano()), Text: r.Name + " → " + dst.Name + ": preparing", Started: now.Unix()}
 	a.jobs = append(a.jobs, job)
@@ -95,12 +99,17 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 			return errors.New("the instance has no pinned address yet, try again in a moment")
 		}
 	}
-	remote := fmt.Sprintf("hostweave-h%d", dst.ID)
+	remote := remoteName(dst.ID)
 	if err := a.ensureRemote(remote, dst.ID); err != nil {
 		return err
 	}
 	running := in.Status == "Running"
 	if running {
+		m := moving{Project: in.Project, Name: in.Name, To: dst.ID}
+		if err := a.setMoving(m, true); err != nil {
+			return err
+		}
+		defer func() { _ = a.setMoving(m, false) }()
 		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {
 			return fmt.Errorf("could not stop the instance: %w", err)
@@ -124,6 +133,8 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	}
 	return nil
 }
+
+func remoteName(host int) string { return fmt.Sprintf("hostweave-h%d", host) }
 
 func (a *Agent) ensureRemote(remote string, id int) error {
 	if _, err := system.Run("incus", "query", remote+":/1.0/instances"); err == nil {

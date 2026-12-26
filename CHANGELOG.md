@@ -7,6 +7,7 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - The agent starts BIRD again when it stops, and reports an error when that fails.
 - A failed network restart during `upgrade` no longer leaves the host without the agent.
 - `upgrade` and `leave` refuse to interrupt moving an instance.
+- An instance stopped for a move starts again when the agent or the host restarts in the middle of it.
 - An Incus that does not answer no longer delays the network, reverting changes and signs of life for other hosts.
 - Removing a host also takes away its access to Incus on the other hosts, given when it moved instances to them.
 - Instances can no longer send from the address of another instance: the agent sets `security.ipv4_filtering` on their NICs.

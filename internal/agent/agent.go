@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,8 @@ type Agent struct {
 	kick      chan struct{}
 	incusKick chan struct{}
 	insts     []mesh.Instance // last list read from Incus
+	moves     []moving        // instances stopped for a move, saved in moves.json
+	broken    []moving        // moves cut short by the end of the previous agent; used only by the Incus loop
 	revoked   int             // removed hosts that no longer have access to Incus; used only by the Incus loop
 	clients   map[string]mesh.ClientStat
 	acls      map[string]aclMark // used only by the Incus loop
@@ -59,6 +62,10 @@ func Load() (*Agent, error) {
 	if err := system.ReadJSON("acls.json", &a.acls); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if err := system.ReadJSON(movesFile, &a.moves); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	a.broken = slices.Clone(a.moves)
 	return a, nil
 }
 
@@ -206,6 +213,9 @@ func (a *Agent) syncIncus() {
 	a.mu.Unlock()
 	a.setErr("ACL", a.syncACLs())
 	insts := a.addresses()
+	if insts != nil {
+		a.setErr("moving", a.resumeMoves(insts))
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	changed := a.saved != saved

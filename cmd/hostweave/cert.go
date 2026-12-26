@@ -58,24 +58,36 @@ func cmdCert(args []string, out, file string) error {
 		fmt.Println(i18n.T("Password: %s", f.Password))
 		fmt.Println(i18n.T("Copy the file to your device, import it into the browser and delete it here.\nThen open the Incus web UI: https://%s:8443", mesh.HostIP(v.Self)))
 	case len(args) == 2 && args[0] == "remove":
-		for _, c := range v.State.CertList() {
-			if c.Name != args[1] && c.Fingerprint != args[1] {
-				continue
-			}
-			if err := api.Local("POST", "/cert", api.CertReq{Action: "remove", Fingerprint: c.Fingerprint}, &c); err != nil {
-				return err
-			}
-			fmt.Println(i18n.T("Removed certificate %s", c.Name))
-			for _, h := range v.State.Active() {
-				if v.Stale(h.ID) {
-					fmt.Println(i18n.T("Note: %s is not responding and will get this change once it is back.", h.Name))
-				}
-			}
-			return nil
+		c, err := certToRemove(v, args[1])
+		if err != nil {
+			return err
 		}
-		return errors.New("no such certificate")
+		if err := api.Local("POST", "/cert", api.CertReq{Action: "remove", Fingerprint: c.Fingerprint}, &c); err != nil {
+			return err
+		}
+		fmt.Println(i18n.T("Removed certificate %s", c.Name))
+		for _, h := range v.State.Active() {
+			if v.Stale(h.ID) {
+				fmt.Println(i18n.T("Note: %s is not responding and will get this change once it is back.", h.Name))
+			}
+		}
 	default:
 		return errors.New(certUsage)
 	}
 	return nil
+}
+
+// certToRemove finds a certificate by its name or fingerprint.
+func certToRemove(v mesh.View, key string) (mesh.Cert, error) {
+	err := errors.New("no such certificate")
+	for _, c := range v.CertList() {
+		switch {
+		case c.Name != key && c.Fingerprint != key:
+		case c.Deleted: // but there may be a new one with the same name
+			err = fmt.Errorf("certificate %s is already being removed; waiting for: %s", c.Name, strings.Join(v.CertWaits(c), ", "))
+		default:
+			return c, nil
+		}
+	}
+	return mesh.Cert{}, err
 }

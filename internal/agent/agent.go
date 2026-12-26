@@ -40,6 +40,7 @@ type Agent struct {
 	kick      chan struct{}
 	incusKick chan struct{}
 	insts     []mesh.Instance      // last list read from Incus
+	certs     []string             // certificates from the registry found in Incus
 	moves     []moving             // instances stopped for a move, saved in moves.json
 	broken    map[moving]time.Time // moves that left the instance stopped, with the time of the first attempt to start it
 	remoteMu  sync.Mutex           // one change of the Incus remotes at a time
@@ -152,7 +153,8 @@ func (a *Agent) Run() error {
 			a.gossip()
 		}
 		a.network()
-		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), a.api))
+		certs, removed := a.panelCerts()
+		a.setErr("panel", a.web.Sync(mesh.HostIP(a.Local.ID), certs, removed, a.api))
 		select {
 		case <-tick.C:
 		case <-a.kick:
@@ -215,6 +217,7 @@ func (a *Agent) syncIncus() {
 	saved := a.saved
 	a.mu.Unlock()
 	a.setErr("ACL", a.syncACLs())
+	a.setErr("certificates", a.syncCerts())
 	insts := a.addresses()
 	if insts != nil {
 		a.setErr("moving", a.resumeMoves(insts))

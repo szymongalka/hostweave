@@ -56,6 +56,10 @@ func ruleForm(hosts []mesh.Host, id int) form {
 	}}
 }
 
+func certForm() form {
+	return form{title: i18n.T("New certificate"), fields: []field{{label: i18n.T("Name"), hint: i18n.T("e.g. jan-laptop"), limit: 32}}}
+}
+
 // groupForm creates a new group when name is empty and edits an existing one otherwise.
 func groupForm(name string, places []string) form {
 	f := form{title: i18n.T("New group"), fields: []field{
@@ -206,6 +210,9 @@ func (m model) formKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				text += " " + i18n.T("Give the user a group on the Access tab.")
 			}
 			cmd = issue(text, r, m.v.State.PublicHosts())
+		case "newcert":
+			err = m.form.checkLabel(0)
+			cmd = issueCert(strings.TrimSpace(m.form.fields[0].text))
 		case "rule":
 			var r mesh.Rule
 			r, err = m.form.rule(m.hosts)

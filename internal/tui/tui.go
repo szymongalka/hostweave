@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"hostweave/internal/api"
+	"hostweave/internal/cert"
 	"hostweave/internal/i18n"
 	"hostweave/internal/mesh"
 )
@@ -20,6 +21,7 @@ const (
 	tabInstances = iota
 	tabClients
 	tabAccess
+	tabCerts
 	tabHosts
 	tabFirewall
 	tabCount
@@ -34,6 +36,7 @@ type (
 	doneMsg struct {
 		text, token string
 		profile     profileBox
+		cert        cert.File
 		err         error
 	}
 )
@@ -51,7 +54,7 @@ type model struct {
 	tab     int
 	cur     [tabCount]int
 	w, h    int
-	mode    string // "", "move", "ask", "token", "client", "rule", "group", "groups", "profile"
+	mode    string // "", "move", "ask", "token", "client", "rule", "group", "groups", "profile", "newcert", "cert"
 	busy    bool   // waiting for the agent
 	pick    int
 	hosts   []mesh.Host // hosts offered in the open dialog; fixed, so that a refresh cannot change the target
@@ -62,6 +65,7 @@ type model struct {
 	ask     question
 	form    form
 	profile profileBox
+	cert    cert.File // with the password, until the dialog is closed
 	token   string
 	note    string
 	noteBad bool
@@ -113,6 +117,13 @@ func issue(text string, r api.ClientReq, hosts []mesh.Host) tea.Cmd {
 	}
 }
 
+func issueCert(name string) tea.Cmd {
+	return func() tea.Msg {
+		f, err := cert.Issue(name, "")
+		return doneMsg{text: i18n.T("Created certificate %s", name), cert: f, err: err}
+	}
+}
+
 func (m model) ids(tab int) []string {
 	var out []string
 	switch tab {
@@ -130,6 +141,10 @@ func (m model) ids(tab int) []string {
 		}
 		for _, g := range m.v.Policy().GroupNames() {
 			out = append(out, "group "+g)
+		}
+	case tabCerts:
+		for _, c := range m.v.CertList() {
+			out = append(out, c.Fingerprint)
 		}
 	default:
 		for _, h := range m.v.State.Active() {
@@ -223,6 +238,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.note = i18n.Text(msg.err.Error())
 		case msg.token != "":
 			m.token, m.mode = msg.token, "token"
+		case msg.cert.Path != "":
+			m.cert, m.mode = msg.cert, "cert"
 		case msg.profile.key != "":
 			m.profile, m.mode = msg.profile, "profile"
 		}
@@ -237,6 +254,7 @@ func (m *model) closeDialog() {
 	m.mode, m.token, m.hosts = "", "", nil
 	m.user, m.groups, m.marked = "", nil, nil
 	m.ask, m.form, m.profile = question{}, form{}, profileBox{}
+	m.cert = cert.File{}
 }
 
 func (m *model) warn(text string) { m.note, m.noteBad = text, true }
@@ -299,6 +317,8 @@ func (m model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.clientKey(k)
 		case tabAccess:
 			return m.accessKey(k)
+		case tabCerts:
+			return m.certKey(k)
 		case tabHosts:
 			return m.hostKey(k)
 		case tabFirewall:
@@ -309,6 +329,12 @@ func (m model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) dialogKey(k string) (tea.Model, tea.Cmd) {
+	if m.mode == "cert" { // the password is shown only once, so only enter closes it
+		if k == "enter" {
+			m.closeDialog()
+		}
+		return m, nil
+	}
 	if k == "esc" || k == "q" || k == "n" || (m.mode == "token" && k == "enter") {
 		m.closeDialog()
 		return m, nil
@@ -453,6 +479,26 @@ func (m model) accessKey(k string) (tea.Model, tea.Cmd) {
 			m.confirm(i18n.T("Remove group %s?", g), i18n.T("No user has it, so nobody will lose access."), i18n.T("y remove"),
 				propose(i18n.T("removing group %s", g), mesh.Change{Action: "group-remove", Name: g}))
 		}
+	}
+	return m, nil
+}
+
+func (m model) certKey(k string) (tea.Model, tea.Cmd) {
+	switch k {
+	case "a":
+		m.mode, m.form = "newcert", certForm()
+	case "x":
+		certs := m.v.CertList()
+		if len(certs) == 0 {
+			return m, nil
+		}
+		c := certs[m.cur[tabCerts]]
+		if c.Deleted {
+			m.warn(i18n.T("Certificate %s is already being removed. Waiting for: %s", c.Name, strings.Join(m.v.CertWaits(c), ", ")))
+			return m, nil
+		}
+		m.confirm(i18n.T("Remove certificate %s?", c.Name), i18n.T("It will stop working in Incus on all hosts and in the panel. It cannot be added again."), i18n.T("y remove"),
+			do(i18n.T("Removed certificate %s", c.Name), "/cert", api.CertReq{Action: "remove", Fingerprint: c.Fingerprint}))
 	}
 	return m, nil
 }

@@ -4,8 +4,10 @@ package system
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // All files live in one directory; the system only has links to them.
@@ -77,4 +79,38 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 	}
 	defer dir.Close()
 	return dir.Sync() // without this the old version could come back after a power loss
+}
+
+// WritePrivate creates a file with a key, readable only by its owner. It never overwrites.
+// Under sudo the owner is the user who called it, because that user will copy the file to a device.
+func WritePrivate(path string, data []byte) error {
+	uid, gid := -1, -1 // no change
+	if os.Geteuid() == 0 {
+		u, e1 := strconv.Atoi(os.Getenv("SUDO_UID"))
+		g, e2 := strconv.Atoi(os.Getenv("SUDO_GID"))
+		if e1 == nil && e2 == nil {
+			uid, gid = u, g
+		}
+	}
+	var made []string
+	for d := filepath.Dir(path); !Exists(d); d = filepath.Dir(d) {
+		made = append(made, d)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	for _, d := range made {
+		if err := os.Lchown(d, uid, gid); err != nil {
+			return err
+		}
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Chown(uid, gid), f.Close()); err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }

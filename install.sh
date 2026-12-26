@@ -1,5 +1,6 @@
 #!/bin/sh
 # Installs Hostweave on Debian 13 and passes the arguments to the program:
+#   curl -fsSL URL/install.sh | sudo sh    # guided setup of the first host
 #   curl -fsSL URL/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
 # "make release" fills in the address and checksum of the matching program.
 set -eu
@@ -57,7 +58,7 @@ install_program() {
 
 # In a function, so that a download cut short runs nothing.
 main() {
-	[ $# -gt 0 ] || fail "give a command: init, join or upgrade"
+	[ $# -gt 0 ] || set -- setup
 	[ "$(id -u)" = 0 ] || fail "run as root"
 	[ "$(uname -m)" = x86_64 ] || fail "only x86_64 is supported"
 	if [ "$1" != upgrade ] && [ -e "$root/data/local.json" ]; then

@@ -4,6 +4,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ func (m model) screen() string {
 	if m.mode == "profile" {
 		return m.profileView()
 	}
-	tabs := []string{i18n.T("Instances"), i18n.T("Clients"), i18n.T("Access"), i18n.T("Hosts"), "Firewall"}
+	tabs := []string{i18n.T("Instances"), i18n.T("Clients"), i18n.T("Access"), i18n.T("Certificates"), i18n.T("Hosts"), "Firewall"}
 	for i, t := range tabs {
 		if i == m.tab {
 			tabs[i] = sTitle.Underline(true).Render(t)
@@ -40,7 +41,7 @@ func (m model) screen() string {
 		}
 	}
 	self := m.v.State.Hosts[m.v.Self]
-	top := sTitle.Render("Hostweave") + "  " + strings.Join(tabs, "  ") + "   " + sMuted.Render(cell(self.Name+" "+mesh.HostIP(self.ID), m.w-57))
+	top := sTitle.Render("Hostweave") + "  " + strings.Join(tabs, "  ") + "   " + sMuted.Render(cell(self.Name+" "+mesh.HostIP(self.ID), m.w-71))
 
 	box := m.dialog()
 	var foot []string
@@ -86,6 +87,8 @@ func (m model) list(space int) []string {
 		return m.table(m.clientRows(), m.cur[m.tab], space, i18n.T("No clients. Press a to add the first one."))
 	case tabAccess:
 		return m.split(m.userRows(), m.groupRows(), space, i18n.T("No users. They appear once clients are added."))
+	case tabCerts:
+		return m.table(m.certRows(), m.cur[m.tab], space, i18n.T("No certificates. Press a to create the first one."))
 	case tabHosts:
 		return m.table(m.hostRows(), m.cur[m.tab], space, "")
 	}
@@ -198,6 +201,28 @@ func placesText(p mesh.Policy, group string) string {
 		return i18n.T("all (whole network, built in)")
 	}
 	return strings.Join(p.Groups[group], ", ")
+}
+
+func (m model) certRows() [][]col {
+	wide := max(0, m.w-80) / 3
+	head := m.columns([]string{i18n.T("NAME"), i18n.T("STATE"), i18n.T("VALID UNTIL"), i18n.T("WAITING FOR"), i18n.T("FINGERPRINT")}, 20+wide, 13, 11, 16+wide)
+	rows := [][]col{head}
+	now := time.Now()
+	for _, c := range m.v.CertList() {
+		st, ss := m.v.CertState(c, now), sWarn
+		switch st {
+		case "active":
+			ss = sGood
+		case "expired":
+			ss = sBad
+		}
+		waits := strings.Join(m.v.CertWaits(c), ", ")
+		if st == "expired" {
+			waits = ""
+		}
+		rows = append(rows, cells(head, col{text: c.Name}, col{text: i18n.Text(st), style: ss}, col{text: time.Unix(c.Expires, 0).Format(time.DateOnly)}, col{text: waits, style: sWarn}, col{text: c.Fingerprint, style: sMuted}))
+	}
+	return rows
 }
 
 func (m model) hostRows() [][]col {
@@ -330,6 +355,8 @@ func (m model) keys() string {
 		} else {
 			s += i18n.T("a new group  e edit  x remove")
 		}
+	case tabCerts:
+		s += i18n.T("a new certificate  x remove")
 	case tabHosts:
 		s += i18n.T("x remove host  t invite host")
 	case tabFirewall:
@@ -377,7 +404,7 @@ func (m model) dialog() string {
 			sMuted.Render(i18n.T("Without any group the user has no access to anything.\nspace select  enter save  esc cancel")))
 	case "ask":
 		return box.Render(sBad.Render(m.ask.title) + "\n" + m.ask.body + "\n" + sMuted.Render(m.ask.yes+"  "+i18n.T("esc cancel")))
-	case "client", "rule", "group":
+	case "client", "rule", "group", "newcert":
 		s := m.form.view(w - 2)
 		if m.mode == "rule" && m.form.fields[ruleFrom].pick == fromInternet {
 			s += sWarn.Render(i18n.T("The port will be public: anyone on the internet can connect to it.")) + "\n"
@@ -387,12 +414,25 @@ func (m model) dialog() string {
 			keys = i18n.T("↑↓ field  enter save  esc cancel")
 			s += sMuted.Render(i18n.T("Targets: all, hosts, instances, isolated, clients or a network address.\nPort after a colon: 100.80.0.5:443, hosts:22/tcp. No port means all.")) + "\n"
 		}
+		if m.mode == "newcert" {
+			s += sWarn.Render(i18n.T("It gives full control over Incus on every host, and so over the hosts themselves.")) + "\n"
+		}
 		if m.form.err != "" {
 			s += sBad.Render(strings.TrimRight(cell(m.form.err, 3*(w-2)), " ")) + "\n"
 		}
 		return box.Render(s + sMuted.Render(keys))
+	case "cert":
+		return box.Render(sTitle.Render(i18n.T("Certificate %s", m.cert.Cert.Name)) + "\n" + i18n.T("File: %s", absolute(m.cert.Path)) + "\n" + i18n.T("Password: %s", m.cert.Password) + "\n" +
+			sWarn.Render(i18n.T("The password will not be shown again.")) + "\n" + i18n.T("Copy the file to your device, import it into the browser and delete it here.\nThen open the Incus web UI: https://%s:8443", mesh.HostIP(m.v.Self)) + "\n" + sMuted.Render(i18n.T("enter close")))
 	case "token":
 		return box.Render(sTitle.Render(i18n.T("Run on the new host (valid for one hour, one use):")) + "\n" + m.token + "\n" + sMuted.Render(i18n.T("For copying, this command is easier: hostweave invite")+"\n"+i18n.T("enter close")))
 	}
 	return ""
+}
+
+func absolute(path string) string {
+	if p, err := filepath.Abs(path); err == nil {
+		return p
+	}
+	return path
 }

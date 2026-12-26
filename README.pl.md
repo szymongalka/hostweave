@@ -9,6 +9,7 @@
 - Hosty z publicznym adresem, za NAT i za CGNAT. Hostweave potrzebuje z internetu tylko portów WireGuarda.
 - Bez klastra Incusa i bez serwera głównego. Instancjami zarządzasz jak dotąd w webui Incusa.
 - Klienci WireGuard z dostępem według grup, zapora hostów i wspólne ACL.
+- Jeden certyfikat otwiera webui Incusa na każdym hoście.
 - Zmiana grup lub zapory cofa się sama, jeśli jej nie potwierdzisz.
 - Jeden plik programu: agent, polecenia, TUI i opcjonalny panel WWW.
 
@@ -18,10 +19,13 @@ Potrzebny jest Debian 13 na x86_64. Instalator doda brakujące pakiety, w tym In
 
 Na pierwszym hoście, z publicznym adresem:
 
-    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh
+
+Kreator zada kilka pytań i przygotuje hosta, profil WireGuard oraz certyfikat do webui Incusa. Potem utwórz zaproszenie:
+
     sudo hostweave invite
 
-Drugie polecenie wypisze komendę do uruchomienia na kolejnym hoście.
+Polecenie wypisze komendę do uruchomienia na kolejnym hoście.
 
 Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
 
@@ -30,7 +34,7 @@ Wszystkie hosty muszą być zaufane. Zanim zaczniesz, przeczytaj [model zaufania
 ## Dokumentacja (po angielsku)
 
 - [Instalacja, aktualizacja i pliki](docs/installation.md)
-- [Klienci, grupy i zapora](docs/access.md)
+- [Klienci, grupy, certyfikaty i zapora](docs/access.md)
 - [Panel WWW](docs/panel.md)
 - [Architektura](docs/architecture.md)
 - [Współpraca](CONTRIBUTING.md) i [zgłaszanie luk](SECURITY.md)

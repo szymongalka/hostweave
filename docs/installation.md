@@ -14,9 +14,32 @@ Then the program checks the other requirements and does not join the network if 
 
 It must have a public address and open ports UDP 51820 (hosts) and 51821 (clients):
 
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh
+
+The setup asks for the host name, its public address and your own access. Nothing changes until you accept the summary. It then:
+
+- creates the network,
+- creates a storage pool in a plain directory, if Incus has none; choose "I will add it myself" to use ZFS or Btrfs,
+- creates a WireGuard profile for your device, with access to the whole network,
+- creates a [certificate](access.md#certificates-for-the-incus-web-ui) for the Incus web UI,
+- turns on the [web panel](panel.md), if you want it.
+
+The files for your device are in the `hostweave-files` directory where you ran the command. At the end the setup prints
+how to copy and use them, and the password of the certificate, which is not shown again. When a step after creating the network fails, the others
+are still done, and the command that finishes it is printed.
+
+If the connection breaks while the setup is working, run `sudo ./hostweave upgrade`, or the installer with `upgrade` at its end.
+It finishes the installation of the host. Then create your access, if it is missing:
+
+    sudo hostweave client add laptop --user jan
+    sudo hostweave user set jan admin && sleep 10 && sudo hostweave confirm
+    sudo hostweave cert add jan-laptop
+
+Without questions, only the network:
+
     curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
 
-On a new Incus, also create a storage pool, for example a plain directory:
+Then on a new Incus also create a storage pool:
 
     sudo incus storage create default dir
     sudo incus profile device add default root disk path=/ pool=default
@@ -43,14 +66,14 @@ While a host is moving an instance to another one, `upgrade` refuses to run on i
 
 ## Without the installer
 
-Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments.
+Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments, or `./hostweave setup` for the guided setup.
 
 ## Removing a host
 
 First move the instances: `remove` frees their addresses, so other instances can get them,
 and takes away the access to Incus the host got when it moved instances to others.
 Then on another host run `hostweave remove home`, and on the host being removed `hostweave leave`. The latter stops the services
-and removes the keys, interfaces and firewall. The `net0` and `pub0` networks, the web UI address and the program files
+and removes the keys, interfaces and firewall. Certificates for the Incus web UI stay in Incus on that host; remove them there with `incus config trust remove`. The `net0` and `pub0` networks, the web UI address and the program files
 stay, because Incus uses them.
 After `leave` the host can return with a new invite.
 

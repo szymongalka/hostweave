@@ -32,6 +32,26 @@ Groups are assigned to a user and cover all of the user's devices. Without a gro
 The built-in `admin` group covers the whole network. Groups say where a device may connect;
 they do not restrict connections from instances to a device.
 
+## Certificates for the Incus web UI
+
+    hostweave cert add jan-laptop
+    hostweave cert add ci --file ci.crt
+    hostweave cert
+    hostweave cert remove jan-laptop
+
+A certificate is added once and Incus accepts it on every host, also on those that join later. The first command creates a key
+and writes it with the certificate to `jan-laptop.p12`. Import the file into the browser with the printed password and open
+`https://100.64.0.N:8443`. The key exists only in that file. The certificate is valid for 2 years.
+`--file` adds a certificate you already have, for example from `incus remote generate-certificate`.
+The same is in the TUI and in the web panel, where the key is created in the browser.
+
+- A certificate gives full control over Incus on every host, and so over the hosts. It also opens the web panel, where it is on.
+- `hostweave cert` shows the hosts that have not applied a change yet. A host that is offline accepts a removed certificate until it is back.
+- A removed certificate cannot be added again; create a new one.
+- The agent restores a certificate removed directly in Incus, so remove it with Hostweave.
+  It does not touch certificates added directly in Incus.
+- The web UI is reachable only from the network, so the device also needs a WireGuard client with a group such as `hosts:8443`.
+
 ## Host firewall
 
     hostweave firewall

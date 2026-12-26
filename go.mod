@@ -8,6 +8,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	golang.org/x/oauth2 v0.38.0
 	rsc.io/qr v0.2.0
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (
@@ -27,6 +28,7 @@ require (
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
-	golang.org/x/sys v0.36.0 // indirect
-	golang.org/x/text v0.3.8 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )

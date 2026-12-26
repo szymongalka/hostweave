@@ -83,8 +83,11 @@ func noMoves(v mesh.View, err error) error {
 	return nil
 }
 
+// InNetwork reports whether this host already belongs to a network.
+func InNetwork() bool { return system.Exists(filepath.Join(system.StateDir, "local.json")) }
+
 func prepare(name string) error {
-	if _, err := os.Stat(system.StateDir + "/local.json"); err == nil {
+	if InNetwork() {
 		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
 	}
 	if !mesh.NameRE.MatchString(name) {
@@ -93,17 +96,34 @@ func prepare(name string) error {
 	return preflight()
 }
 
-func Init(name, endpoint string) error {
-	ep, err := mesh.NormEndpoint(endpoint)
-	if err != nil {
+// Check finds what would stop Create, without changing anything.
+func Check(name, endpoint string) error {
+	if ep, err := mesh.NormEndpoint(endpoint); err != nil {
 		return err
-	}
-	if ep == "" {
+	} else if ep == "" {
 		return errors.New("the first host needs a public address (--endpoint)")
 	}
-	if err := prepare(name); err != nil {
+	return prepare(name)
+}
+
+func Init(name, endpoint string) error {
+	if err := Create(name, endpoint); err != nil {
 		return err
 	}
+	printDone(name, 1)
+	return nil
+}
+
+func printDone(name string, id int) {
+	fmt.Println(i18n.T("Done. This host is %s (%s).", name, mesh.HostIP(id)))
+}
+
+// Create starts a new network with this host as the first one.
+func Create(name, endpoint string) error {
+	if err := Check(name, endpoint); err != nil {
+		return err
+	}
+	ep, _ := mesh.NormEndpoint(endpoint)
 	priv, pub, err := network.GenKey()
 	if err != nil {
 		return err
@@ -131,7 +151,6 @@ func finish(l network.Local, st mesh.State) error {
 	if err := installServices(); err != nil {
 		return fmt.Errorf("the host is in the network, but the services did not start: %w\nFix the cause and run: systemctl restart hostweave-net bird hostweave", err)
 	}
-	fmt.Println(i18n.T("Done. This host is %s (%s).", st.Hosts[l.ID].Name, mesh.HostIP(l.ID)))
 	return nil
 }
 
@@ -206,5 +225,8 @@ func Join(token, name, endpoint string) (err error) {
 	if err = network.EnsureWG(t.ID, priv); err != nil {
 		return err
 	}
-	return finish(network.Local{ID: t.ID, PrivateKey: priv, Secret: r.Secret}, st)
+	if err = finish(network.Local{ID: t.ID, PrivateKey: priv, Secret: r.Secret}, st); err == nil {
+		printDone(name, t.ID)
+	}
+	return err
 }

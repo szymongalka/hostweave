@@ -50,13 +50,14 @@ It does not touch traffic, which is carried by the kernel, WireGuard and the rou
 | Directory | Contents |
 |---|---|
 | `cmd/hostweave` | commands |
-| `internal/mesh` | network model: hosts, addresses, clients, access; no system access |
+| `internal/mesh` | network model: hosts, addresses, clients, certificates, access; no system access |
 | `internal/network` | WireGuard, GRE, BIRD, nftables |
 | `internal/i18n` | Polish interface text |
 | `internal/incus` | the Incus API |
 | `internal/agent` | state sync, moving, API |
 | `internal/api` | connections to the agent and request types |
 | `internal/panel`, `web` | the panel server and interface |
+| `internal/cert` | keys and files of Incus certificates |
 | `internal/profile` | client profiles |
 | `internal/setup` | installation, upgrade, leaving |
 | `internal/system` | system commands and files |

@@ -38,6 +38,7 @@ type State struct {
 	Leases   map[string]Lease
 	Clients  map[string]Client
 	ACLs     map[string]ACL
+	Certs    map[string]Cert // key: fingerprint
 	Access   Access
 	Settings Settings
 }
@@ -50,6 +51,7 @@ type Status struct {
 	Instances []Instance
 	Jobs      []Job
 	Clients   map[string]ClientStat // key: client address
+	Certs     []string              // fingerprints from the registry that Incus on this host accepts
 	Policy    int64                 // access policy version applied on this host
 	Errors    []string
 	Version   string // program version on this host
@@ -86,7 +88,7 @@ type Snapshot struct {
 }
 
 func NewState() State {
-	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, ACLs: map[string]ACL{}}
+	return State{Hosts: map[int]Host{}, Leases: map[string]Lease{}, Clients: map[string]Client{}, ACLs: map[string]ACL{}, Certs: map[string]Cert{}}
 }
 
 func Stamp(prev int64) int64 { return max(time.Now().UnixNano(), prev+1) }
@@ -170,6 +172,15 @@ func (s *State) Merge(o State) {
 		cur := s.ACLs[n]
 		s.ACLs[n] = newer(cur, c, cur.Updated, c.Updated)
 	}
+	for f, c := range o.Certs {
+		if c.Fingerprint != f || ValidCert(c) != nil {
+			continue
+		}
+		if cur, ok := s.Certs[f]; ok {
+			c = mergeCert(cur, c)
+		}
+		s.Certs[f] = c
+	}
 	if validAccess(o.Access) == nil {
 		s.Access = newer(s.Access, o.Access, s.Access.Updated, o.Access.Updated)
 	}
@@ -177,7 +188,7 @@ func (s *State) Merge(o State) {
 }
 
 func (s State) Clone() State {
-	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.ACLs), s.Access, s.Settings}
+	return State{maps.Clone(s.Hosts), maps.Clone(s.Leases), maps.Clone(s.Clients), maps.Clone(s.ACLs), maps.Clone(s.Certs), s.Access, s.Settings}
 }
 
 func (s *State) Prune(now time.Time) {
@@ -186,7 +197,7 @@ func (s *State) Prune(now time.Time) {
 			delete(s.Leases, ip)
 		}
 	}
-	// Removed clients and ACLs stay, so that a host returning after a long time cannot restore them.
+	// Removed clients, ACLs and certificates stay, so that a host returning after a long time cannot restore them.
 }
 
 // Active returns the hosts that have joined and have not been removed.

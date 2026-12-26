@@ -128,7 +128,7 @@ func (a *Agent) publish() {
 	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Version: version.String()}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	st.Instances = a.insts
+	st.Instances, st.Certs = a.insts, a.certs
 	for id, h := range a.state.Hosts {
 		if p, ok := peers[h.PubKey]; ok && p.Fresh() {
 			st.Endpoints[id] = p.Endpoint

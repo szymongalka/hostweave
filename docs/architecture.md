@@ -54,6 +54,7 @@ It does not touch traffic, which is carried by the kernel, WireGuard and the rou
 | `internal/network` | WireGuard, GRE, BIRD, nftables |
 | `internal/i18n` | Polish interface text |
 | `internal/incus` | the Incus API |
+| `internal/cluster` | all hosts as one Incus cluster, for the web UI |
 | `internal/agent` | state sync, moving, API |
 | `internal/api` | connections to the agent and request types |
 | `internal/panel`, `web` | the panel server and interface |

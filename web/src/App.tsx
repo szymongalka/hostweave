@@ -71,7 +71,15 @@ const Navigation = () => {
             </div>
             <div className="p-panel__content">
               <div className="p-side-navigation--icons is-dark sidenav-scroll">
-                <ul className="p-side-navigation__list sidenav-list">{pages.map(([to, label, icon]) => item(to, label, icon))}</ul>
+                <ul className="p-side-navigation__list sidenav-list">
+                  {pages.map(([to, label, icon]) => item(to, label, icon))}
+                  <SideNavigationItem>
+                    <a className="p-side-navigation__link" href="/ui/">
+                      <Icon name="cluster-host" className="p-side-navigation__icon is-light" />
+                      <span className="p-side-navigation__label">{t("Remote Incus")}</span>
+                    </a>
+                  </SideNavigationItem>
+                </ul>
               </div>
               <div className="p-side-navigation--icons is-dark sidenav-bottom">
                 <ul className="p-side-navigation__list sidenav-list">

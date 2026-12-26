@@ -9,6 +9,7 @@
 - Hosty z publicznym adresem, za NAT i za CGNAT. Hostweave potrzebuje z internetu tylko portów WireGuarda.
 - Bez klastra Incusa i bez serwera głównego. Instancjami zarządzasz jak dotąd w webui Incusa.
 - Klienci WireGuard z dostępem według grup, zapora hostów i wspólne ACL.
+- Wszystkie hosty razem w jednym webui Incusa, jak w klastrze, choć każdy pozostaje niezależny.
 - Jeden certyfikat otwiera webui Incusa na każdym hoście.
 - Zmiana grup lub zapory cofa się sama, jeśli jej nie potwierdzisz.
 - Jeden plik programu: agent, polecenia, TUI i opcjonalny panel WWW.

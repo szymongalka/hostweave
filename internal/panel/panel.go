@@ -4,6 +4,7 @@
 package panel
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -43,11 +44,15 @@ type panel struct {
 	mu       sync.Mutex
 	sessions map[string]session
 	provider *oidc.Provider
-	certs    []Cert // of the whole network; a change here does not end sessions
+	incus    http.Handler // the Incus web UI and API of all hosts
+	ctx      context.Context
+	stop     context.CancelFunc // ends open consoles too
+	certs    []Cert             // of the whole network; a change here does not end sessions
 }
 
-func newPanel(cfg Config, cert tls.Certificate, handler http.Handler) *panel {
-	p := &panel{cfg: cfg, mux: http.NewServeMux(), client: &http.Client{Timeout: 10 * time.Second}, failed: make(chan error, 1), sessions: map[string]session{}}
+func newPanel(cfg Config, cert tls.Certificate, handler, incus http.Handler) *panel {
+	p := &panel{cfg: cfg, mux: http.NewServeMux(), client: &http.Client{Timeout: 10 * time.Second}, failed: make(chan error, 1), sessions: map[string]session{}, incus: incus}
+	p.ctx, p.stop = context.WithCancel(context.Background())
 	p.mux.HandleFunc("GET /api/session", p.session)
 	p.mux.Handle("/api/", http.StripPrefix("/api", p.guard(handler)))
 	p.mux.HandleFunc("GET /auth/oidc", p.login)
@@ -87,18 +92,18 @@ func (p *panel) setCerts(certs []Cert) {
 type Server struct{ cur *panel }
 
 // Sync starts, stops and reloads the panel when its configuration changes. It lets in certs besides those from the configuration.
-func (s *Server) Sync(ip string, certs []Cert, handler http.Handler) error {
+func (s *Server) Sync(ip string, certs []Cert, handler, incus http.Handler) error {
 	c, err := LoadConfig()
 	if s.cur != nil {
 		select {
 		case err := <-s.cur.failed: // the next round tries again
-			_ = s.cur.srv.Close()
+			s.cur.close()
 			s.cur = nil
 			return err
 		default:
 		}
 		if err != nil || !reflect.DeepEqual(c, s.cur.cfg) {
-			_ = s.cur.srv.Close()
+			s.cur.close()
 			s.cur = nil
 		}
 	}
@@ -116,14 +121,23 @@ func (s *Server) Sync(ip string, certs []Cert, handler http.Handler) error {
 	if err != nil {
 		return err
 	}
-	p := newPanel(c, cert, handler)
+	p := newPanel(c, cert, handler, incus)
 	p.setCerts(certs)
 	go func() { p.failed <- p.srv.ServeTLS(l, "", "") }()
 	s.cur = p
 	return nil
 }
 
+func (p *panel) close() {
+	p.stop()
+	_ = p.srv.Close()
+}
+
 func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if forIncus(r.URL.Path) {
+		p.serveIncus(w, r)
+		return
+	}
 	h := w.Header()
 	h.Set("Content-Security-Policy", webCSP)
 	h.Set("X-Content-Type-Options", "nosniff")

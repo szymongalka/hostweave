@@ -11,6 +11,12 @@ The `latest` address in the documentation skips pre-releases; install those from
 To run only the panel interface, on sample data and without the agent, use `cd web && npm run dev`.
 The program and tests also work without building the panel.
 
+To check a new version of the Incus web UI, build it and open it over simulated hosts:
+
+    HOSTWEAVE_UI=path/to/build/ui go test -run TestDemo -timeout 0 -v ./internal/cluster
+
+`internal/cluster` depends on what the web UI expects from a cluster. Never change the web UI itself for it.
+
 ## Rules
 
 - Choose the simplest solution. A new dependency, option or layer must have a concrete reason.

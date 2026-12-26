@@ -79,9 +79,13 @@ func (a *Agent) serve() error {
 		api.Reply(w, api.InviteResp{Token: t}, err)
 	}))
 
+	proxy := incusProxy()
+	peers.HandleFunc(incusPath+"/", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) { proxy.ServeHTTP(w, r) }))
+
 	loc := http.NewServeMux()
 	loc.HandleFunc("GET /view", func(w http.ResponseWriter, _ *http.Request) {
 		s := a.snapshot()
+		s.State.Edits = nil // may hold passwords, for example from cloud-init
 		v := mesh.View{Self: a.Local.ID, State: s.State, Status: s.Status, Age: map[int]int{}}
 		a.mu.Lock()
 		for id, t := range a.seen {
@@ -111,7 +115,7 @@ func (a *Agent) serve() error {
 	loc.HandleFunc("POST /remove", api.Handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
 	loc.HandleFunc("POST /dns", api.Handle(func(s mesh.Settings) (bool, error) { return true, a.setDNS(s) }))
 	loc.HandleFunc("POST /endpoint", api.Handle(func(s string) (bool, error) { return true, a.setEndpoint(s) }))
-	a.api = loc
+	a.api, a.view = loc, a.clusterView()
 	for _, ip := range []string{mesh.UnderlayIP(a.Local.ID), mesh.HostIP(a.Local.ID)} {
 		tl, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", ip, mesh.APIPort))
 		if err != nil {

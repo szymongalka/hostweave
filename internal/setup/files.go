@@ -3,9 +3,11 @@
 package setup
 
 import (
+	"net"
 	"os"
 	"time"
 
+	"hostweave/internal/api"
 	"hostweave/internal/system"
 )
 
@@ -95,5 +97,18 @@ func installServices() error {
 			return err
 		}
 	}
-	return nil
+	return waitForAgent()
+}
+
+// waitForAgent makes commands run right after the installation work.
+func waitForAgent() error {
+	var err error
+	for range 50 {
+		var c net.Conn
+		if c, err = net.Dial("unix", api.SocketPath); err == nil {
+			return c.Close()
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return err
 }

@@ -2,6 +2,10 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
+## Unreleased
+
+- `init`, `join` and `upgrade` finish only after the agent answers, so the next command works right away.
+
 ## 26.12.0
 
 First release: shared host network, stable instance addresses and moving, WireGuard clients, access groups,

@@ -48,6 +48,7 @@ type panel struct {
 	ctx      context.Context
 	stop     context.CancelFunc // ends open consoles too
 	certs    []Cert             // of the whole network; a change here does not end sessions
+	removed  []string           // fingerprints removed from the whole network, refused even when the configuration still has them
 }
 
 func newPanel(cfg Config, cert tls.Certificate, handler, incus http.Handler) *panel {
@@ -79,20 +80,20 @@ func newPanel(cfg Config, cert tls.Certificate, handler, incus http.Handler) *pa
 func (p *panel) allCerts() []Cert {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Concat(p.cfg.Certs, p.certs)
+	return slices.DeleteFunc(slices.Concat(p.cfg.Certs, p.certs), func(c Cert) bool { return slices.Contains(p.removed, c.Fingerprint) })
 }
 
-func (p *panel) setCerts(certs []Cert) {
+func (p *panel) setCerts(certs []Cert, removed []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.certs = certs
+	p.certs, p.removed = certs, removed
 }
 
 // Server is the running panel, or nothing when it is off.
 type Server struct{ cur *panel }
 
-// Sync starts, stops and reloads the panel when its configuration changes. It lets in certs besides those from the configuration.
-func (s *Server) Sync(ip string, certs []Cert, handler, incus http.Handler) error {
+// Sync starts, stops and reloads the panel when its configuration changes. It lets in certs besides those from the configuration, and never those with a removed fingerprint.
+func (s *Server) Sync(ip string, certs []Cert, removed []string, handler, incus http.Handler) error {
 	c, err := LoadConfig()
 	if s.cur != nil {
 		select {
@@ -108,7 +109,7 @@ func (s *Server) Sync(ip string, certs []Cert, handler, incus http.Handler) erro
 		}
 	}
 	if s.cur != nil {
-		s.cur.setCerts(certs)
+		s.cur.setCerts(certs, removed)
 	}
 	if err != nil || !c.On || s.cur != nil {
 		return err
@@ -122,7 +123,7 @@ func (s *Server) Sync(ip string, certs []Cert, handler, incus http.Handler) erro
 		return err
 	}
 	p := newPanel(c, cert, handler, incus)
-	p.setCerts(certs)
+	p.setCerts(certs, removed)
 	go func() { p.failed <- p.srv.ServeTLS(l, "", "") }()
 	s.cur = p
 	return nil

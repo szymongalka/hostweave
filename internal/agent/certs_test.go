@@ -77,14 +77,14 @@ func TestCerts(t *testing.T) {
 	if err := a.syncCerts(); err != nil || trusted[c.Fingerprint] != "hostweave-user-laptop" || !slices.Equal(a.certs, []string{c.Fingerprint}) {
 		t.Fatal(err, trusted, a.certs)
 	}
-	if p := a.panelCerts(); len(p) != 1 || p[0].Fingerprint != c.Fingerprint {
+	if p, removed := a.panelCerts(); len(p) != 1 || len(removed) != 0 || p[0].Fingerprint != c.Fingerprint {
 		t.Fatal("the certificate does not open the panel", p)
 	}
 
 	if _, err := a.cert(api.CertReq{Action: "remove", Fingerprint: c.Fingerprint}); err != nil {
 		t.Fatal(err)
 	}
-	if len(a.panelCerts()) != 0 {
+	if p, removed := a.panelCerts(); len(p) != 0 || !slices.Equal(removed, []string{c.Fingerprint}) {
 		t.Fatal("a removed certificate still opens the panel")
 	}
 	broken = true

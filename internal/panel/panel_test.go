@@ -344,7 +344,7 @@ func TestPanelNetworkCerts(t *testing.T) {
 	if status() != http.StatusUnauthorized {
 		t.Fatal("let in without a certificate on the list")
 	}
-	p.setCerts([]Cert{{"jan", Fingerprint(mine.Leaf)}})
+	p.setCerts([]Cert{{"jan", Fingerprint(mine.Leaf)}}, nil)
 	if status() != http.StatusOK {
 		t.Fatal("a certificate of the network does not work")
 	}
@@ -353,7 +353,7 @@ func TestPanelNetworkCerts(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = r.Body.Close()
-	p.setCerts(nil)
+	p.setCerts(nil, nil)
 	if r, err = browser.Get(base + "/api/view"); err != nil || r.StatusCode != http.StatusUnauthorized {
 		t.Fatal("a removed certificate works on an open connection", err)
 	}
@@ -363,11 +363,35 @@ func TestPanelNetworkCerts(t *testing.T) {
 	}
 }
 
+// A certificate removed from the network stays out also when hostweave web cert added it to this panel.
+func TestPanelRemovedCert(t *testing.T) {
+	stateDirForTest(t)
+	mine, err := ServerCert("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, base, browser := testPanel(t, Config{Certs: []Cert{{"jan", Fingerprint(mine.Leaf)}}}, &mine)
+	for _, x := range []struct {
+		removed []string
+		want    int
+	}{{nil, http.StatusOK}, {[]string{Fingerprint(mine.Leaf)}, http.StatusUnauthorized}} {
+		p.setCerts(nil, x.removed)
+		r, err := browser.Get(base + "/api/view")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		if r.StatusCode != x.want {
+			t.Error(x.removed, r.StatusCode)
+		}
+	}
+}
+
 // A panel that cannot start or has stopped reports an error, and the agent keeps trying.
 func TestPanelFailure(t *testing.T) {
 	stateDirForTest(t)
 	var s Server
-	sync := func() error { return s.Sync("100.64.0.999", nil, http.NotFoundHandler(), nil) } // address that does not exist
+	sync := func() error { return s.Sync("100.64.0.999", nil, nil, http.NotFoundHandler(), nil) } // address that does not exist
 	if err := sync(); err != nil || s.cur != nil {
 		t.Fatal("the panel should be off by default", err)
 	}

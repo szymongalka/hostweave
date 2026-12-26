@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"hostweave/internal/cert"
+	"hostweave/internal/system"
 )
 
 func wizardSend(m wizard, msgs ...tea.Msg) wizard {
@@ -56,6 +57,9 @@ func TestSetupWizard(t *testing.T) {
 	for _, s := range m.choose() {
 		if s.hand != "" && !strings.HasPrefix(s.hand, "sudo ") {
 			t.Fatal("the user is not root after the setup", s.hand)
+		}
+		if strings.Contains(s.hand, "confirm") && !strings.Contains(s.hand, "sleep 10 && sudo hostweave confirm") {
+			t.Fatal("confirm is refused until the agent has applied the change", s.hand)
 		}
 	}
 	if n := len(m.choose()); n != 6 {
@@ -133,5 +137,18 @@ func TestSetupWizardFits(t *testing.T) {
 	}
 	if scpHost("[2001:db8::1]:51820") != "[2001:db8::1]" || scpHost("203.0.113.5:51820") != "203.0.113.5" {
 		t.Fatal("wrong address for scp")
+	}
+}
+
+// After a broken connection the agent may not run yet, so hostweave alone cannot help.
+func TestSetupInterrupted(t *testing.T) {
+	old := system.StateDir
+	system.StateDir = t.TempDir()
+	defer func() { system.StateDir = old }()
+	if err := system.WriteJSON("local.json", struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Setup(); err == nil || !strings.Contains(err.Error(), "hostweave upgrade") {
+		t.Fatal(err)
 	}
 }

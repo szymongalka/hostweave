@@ -275,7 +275,7 @@ func (m wizard) choose() []task {
 	}
 	if f[accessVPN].pick == yes {
 		out = append(out, task{name: i18n.T("Create the VPN profile %s/%s", p.user, p.device), run: addVPN, hand: "sudo hostweave client add " + p.device + " --user " + p.user},
-			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "sudo hostweave user set " + p.user + " " + mesh.AdminGroup + " && sudo hostweave confirm"})
+			task{name: i18n.T("Give user %s access to the whole network", p.user), run: grantAll, hand: "sudo hostweave user set " + p.user + " " + mesh.AdminGroup + " && sleep 10 && sudo hostweave confirm"})
 	}
 	if f[accessCert].pick == yes {
 		out = append(out, task{name: i18n.T("Create certificate %s for the Incus web UI", p.certName()), run: addCert, hand: "sudo hostweave cert add " + p.certName()})
@@ -473,7 +473,7 @@ func scpHost(ip string) string {
 // Setup runs the wizard for the first host.
 func Setup() error {
 	if setup.InNetwork() {
-		return errors.New("this host is already in a network; run hostweave to manage it")
+		return errors.New("this host is already in a network; run hostweave to manage it, or ./hostweave upgrade to finish an interrupted installation")
 	}
 	if os.Geteuid() != 0 {
 		return errors.New("run as root")

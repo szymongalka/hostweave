@@ -595,7 +595,7 @@
   "this host": "ten host",
   "This host can only be removed from another host of the network.": "Tego hosta można usunąć tylko z innego hosta sieci.",
   "this host is already in a network; ./hostweave upgrade finishes an interrupted installation": "ten host już należy do sieci; przerwaną instalację dokończy ./hostweave upgrade",
-  "this host is already in a network; run hostweave to manage it": "ten host jest już w sieci; aby nią zarządzać, uruchom hostweave",
+  "this host is already in a network; run hostweave to manage it, or ./hostweave upgrade to finish an interrupted installation": "ten host jest już w sieci; aby nią zarządzać, uruchom hostweave, a przerwaną instalację dokończy ./hostweave upgrade",
   "This host is no longer in the network. If it is still listed, run on another host: hostweave remove NAME": "Ten host nie należy już do sieci. Jeśli jest nadal na liście, wykonaj na innym: hostweave remove NAZWA",
   "this host is not in a network yet (hostweave init or join): %w": "ten host nie należy jeszcze do sieci (hostweave init lub join): %w",
   "this Incus version does not announce instance addresses over BGP; 7.2 or newer is needed (or 7.0.1 LTS)": "ta wersja Incusa nie ogłasza adresów instancji po BGP; potrzebna 7.2 lub nowsza (albo 7.0.1 LTS)",

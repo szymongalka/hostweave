@@ -2,7 +2,7 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Unreleased
+## 26.12.1
 
 - `init`, `join` and `upgrade` finish only after the agent answers, so the next command works right away.
 

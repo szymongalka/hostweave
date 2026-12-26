@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,10 +39,11 @@ type Agent struct {
 	netMu     sync.Mutex
 	kick      chan struct{}
 	incusKick chan struct{}
-	insts     []mesh.Instance // last list read from Incus
-	moves     []moving        // instances stopped for a move, saved in moves.json
-	broken    []moving        // moves cut short by the end of the previous agent; used only by the Incus loop
-	revoked   int             // removed hosts that no longer have access to Incus; used only by the Incus loop
+	insts     []mesh.Instance      // last list read from Incus
+	moves     []moving             // instances stopped for a move, saved in moves.json
+	broken    map[moving]time.Time // moves that left the instance stopped, with the time of the first attempt to start it
+	remoteMu  sync.Mutex           // one change of the Incus remotes at a time
+	revoked   int                  // removed hosts that no longer have access to Incus; used only by the Incus loop
 	clients   map[string]mesh.ClientStat
 	acls      map[string]aclMark // used only by the Incus loop
 	aclsSaved map[string]aclMark
@@ -65,7 +65,10 @@ func Load() (*Agent, error) {
 	if err := system.ReadJSON(movesFile, &a.moves); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	a.broken = slices.Clone(a.moves)
+	a.broken = map[moving]time.Time{}
+	for _, m := range a.moves {
+		a.broken[m] = time.Time{}
+	}
 	return a, nil
 }
 

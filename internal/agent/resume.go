@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"slices"
 	"time"
@@ -47,36 +48,46 @@ func (a *Agent) setMoving(m moving, on bool) error {
 // resumeMoves starts the instances left stopped by a move that broke off. The original is removed only after
 // a complete copy, so as long as it is on this host, it is the one to start.
 func (a *Agent) resumeMoves(insts []mesh.Instance) error {
+	a.mu.Lock()
+	for m, since := range a.broken {
+		if since.IsZero() {
+			a.broken[m] = time.Now()
+		}
+	}
+	broken := maps.Clone(a.broken)
+	a.mu.Unlock()
 	var errs []error
-	a.broken = slices.DeleteFunc(a.broken, func(m moving) bool {
-		done, result := a.resume(m, insts)
+	for m, since := range broken {
+		done, result := a.resume(m, since, insts)
 		if !done {
 			if result != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", m.Name, result))
 			}
-			return false
+			continue
 		}
 		if err := a.setMoving(m, false); err != nil {
 			errs = append(errs, err)
-			return false
+			continue
 		}
+		a.mu.Lock()
+		delete(a.broken, m)
+		a.mu.Unlock()
 		if result != nil {
 			now := time.Now()
 			job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", m.Project, m.Name, now.UnixNano()), Text: m.Name + " → " + a.snapshot().State.Hosts[m.To].Name + ": error: " + result.Error(), Started: now.Unix(), Done: true, Error: true}
 			log.Print(job.Text)
 			a.setJob(job)
 		}
-		return true
-	})
+	}
 	return errors.Join(errs...)
 }
 
 // resume reports whether the move needs no more attention, and what to tell the user.
-func (a *Agent) resume(m moving, insts []mesh.Instance) (done bool, result error) {
+func (a *Agent) resume(m moving, since time.Time, insts []mesh.Instance) (done bool, result error) {
 	i := slices.IndexFunc(insts, func(x mesh.Instance) bool { return x.Name == m.Name && x.Project == m.Project })
 	if i >= 0 {
 		if insts[i].Status == "Running" {
-			return time.Since(a.started) > stopSettles, nil
+			return time.Since(since) > stopSettles, nil
 		}
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "start", m.Name, "--project", m.Project); err != nil {
 			return false, err
@@ -84,7 +95,7 @@ func (a *Agent) resume(m moving, insts []mesh.Instance) (done bool, result error
 		return true, errors.New("the move was interrupted, the instance runs on the old host again (delete an unfinished copy on the new one, if there is any)")
 	}
 	err := a.startMoved(m)
-	if err != nil && time.Since(a.started) > resumeLimit {
+	if err != nil && time.Since(since) > resumeLimit {
 		return true, fmt.Errorf("the move was interrupted and the instance could not be started on the new host: %w", err)
 	}
 	return err == nil, err

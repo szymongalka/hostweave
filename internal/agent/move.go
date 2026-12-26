@@ -103,13 +103,21 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	if err := a.ensureRemote(remote, dst.ID); err != nil {
 		return err
 	}
-	running := in.Status == "Running"
+	running, stopped := in.Status == "Running", false
 	if running {
 		m := moving{Project: in.Project, Name: in.Name, To: dst.ID}
 		if err := a.setMoving(m, true); err != nil {
 			return err
 		}
-		defer func() { _ = a.setMoving(m, false) }()
+		defer func() {
+			if stopped {
+				a.mu.Lock()
+				a.broken[m] = time.Time{} // the Incus loop tries to start it
+				a.mu.Unlock()
+				return
+			}
+			_ = a.setMoving(m, false)
+		}()
 		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {
 			return fmt.Errorf("could not stop the instance: %w", err)
@@ -119,6 +127,7 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	if _, err := system.RunIn(24*time.Hour, "", "incus", "move", in.Name, remote+":"+in.Name, "--project", in.Project, "--target-project", in.Project); err != nil {
 		if running {
 			if _, e := system.RunIn(2*time.Minute, "", "incus", "start", in.Name, "--project", in.Project); e != nil {
+				stopped = true
 				return fmt.Errorf("%w; starting it again on the old host failed too: %v", err, e)
 			}
 			return fmt.Errorf("%w (the instance keeps running on the old host)", err)
@@ -128,6 +137,7 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	if running {
 		step("starting")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "start", remote+":"+in.Name, "--project", in.Project); err != nil {
+			stopped = true
 			return fmt.Errorf("moved, but could not start: %w", err)
 		}
 	}
@@ -137,6 +147,8 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 func remoteName(host int) string { return fmt.Sprintf("hostweave-h%d", host) }
 
 func (a *Agent) ensureRemote(remote string, id int) error {
+	a.remoteMu.Lock() // two moves at once would remove each other's remote
+	defer a.remoteMu.Unlock()
 	if _, err := system.Run("incus", "query", remote+":/1.0/instances"); err == nil {
 		return nil
 	}

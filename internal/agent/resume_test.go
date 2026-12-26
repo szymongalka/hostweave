@@ -30,14 +30,13 @@ func fakeCommand(t *testing.T, script string) (starts func() string) {
 func brokenMove(t *testing.T) (*Agent, moving) {
 	t.Helper()
 	a := testAgent(t)
-	a.started = time.Now()
 	a.status[1] = mesh.Status{Seq: 1}
 	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
 	m := moving{Project: "default", Name: "db", To: 2}
 	if err := a.setMoving(m, true); err != nil {
 		t.Fatal(err)
 	}
-	a.broken = []moving{m}
+	a.broken = map[moving]time.Time{m: {}}
 	return a, m
 }
 
@@ -85,26 +84,26 @@ func TestInterruptedMoveStartsThere(t *testing.T) {
 }
 
 func TestInterruptedStopStillRuns(t *testing.T) {
-	a, _ := brokenMove(t)
+	a, m := brokenMove(t)
 	starts := fakeCommand(t, logStart)
 	running := []mesh.Instance{{Name: "db", Project: "default", Status: "Running"}}
 	if _ = a.resumeMoves(running); len(a.broken) != 1 {
 		t.Fatal("Incus may still be stopping the instance")
 	}
-	a.started = a.started.Add(-stopSettles - time.Second)
+	a.broken[m] = time.Now().Add(-stopSettles - time.Second)
 	if _ = a.resumeMoves(running); len(a.broken) != 0 || starts() != "" || len(a.jobs) != 0 {
 		t.Fatal("a running instance needs nothing", a.broken, starts())
 	}
 }
 
 func TestInterruptedMoveGivesUp(t *testing.T) {
-	a, _ := brokenMove(t)
+	a, m := brokenMove(t)
 	fakeCommand(t, `case $2 in *instances/*) echo "not found" >&2; exit 1 ;; esac
 `)
 	if a.resumeMoves([]mesh.Instance{}) == nil || len(a.broken) != 1 {
 		t.Fatal("gave up too early")
 	}
-	a.started = a.started.Add(-resumeLimit - time.Second)
+	a.broken[m] = time.Now().Add(-resumeLimit - time.Second)
 	if err := a.resumeMoves([]mesh.Instance{}); err != nil || len(a.broken) != 0 || len(a.jobs) != 1 {
 		t.Fatal("still looking for a deleted instance", err)
 	}
@@ -128,5 +127,26 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "log.saved"))
 	if !strings.Contains(string(b), `"db"`) || len(savedMoves(t)) != 0 {
 		t.Fatalf("saved while stopped: %s, after: %v", b, savedMoves(t))
+	}
+}
+
+// The copy fails and Incus refuses to start the instance again at once.
+func TestFailedStartIsRepeated(t *testing.T) {
+	a := testAgent(t)
+	a.status[1] = mesh.Status{Seq: 1}
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
+	}))
+	starts := fakeCommand(t, `[ "$1" != move ] || exit 1
+[ "$1" != start ] || [ -e "$log.up" ] || { touch "$log.up"; exit 1; }
+`+logStart)
+	if a.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {}) == nil || starts() != "" {
+		t.Fatal("the first start should fail")
+	}
+	if len(savedMoves(t)) != 1 {
+		t.Fatal("nobody remembers that the instance should run")
+	}
+	if err := a.resumeMoves([]mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}); err != nil || starts() != "db" || len(savedMoves(t)) != 0 {
+		t.Fatal(err, starts())
 	}
 }

@@ -95,6 +95,7 @@ func (a *Agent) network() {
 	a.settle()
 	s := a.snapshot()
 	a.setErr("network", network.Ensure(a.Local, s.State, s.Status))
+	a.setErr("BIRD", network.KeepBird())
 	a.mu.Lock()
 	if a.applied != network.LastPolicy {
 		a.applied = network.LastPolicy

@@ -7,6 +7,7 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - A new instance keeps the address it got from DHCP also when it starts right after being created. Before, it often got
   another one assigned and other hosts could not reach it until a restart.
 - The agent no longer changes an instance that was never started, which could block its first start.
+- Instances can be moved to a host that left the network and joined it again.
 
 ## 26.12.4
 

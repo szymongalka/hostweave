@@ -150,3 +150,24 @@ func TestFailedStartIsRepeated(t *testing.T) {
 		t.Fatal(err, starts())
 	}
 }
+
+// An instance gets its address with the first start, so there is nothing to wait for before it.
+func TestMoveBeforeFirstStart(t *testing.T) {
+	a := testAgent(t)
+	a.status[1] = mesh.Status{Seq: 1}
+	used := "1970-01-01T00:00:00Z"
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": "Stopped", "last_used_at": used,
+			"expanded_devices": map[string]any{"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": "02:00:00:00:00:01"}}}})
+	}))
+	fakeCommand(t, "")
+	move := func() error {
+		return a.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
+	}
+	if err := move(); err != nil {
+		t.Fatal(err)
+	}
+	if used = "2026-12-01T10:00:00Z"; move() == nil {
+		t.Fatal("moved without a pinned address")
+	}
+}

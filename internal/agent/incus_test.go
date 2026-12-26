@@ -127,6 +127,27 @@ func TestRemovedHostLosesIncus(t *testing.T) {
 	}
 }
 
+// A host that joined again still trusts the others from the first time, and Incus adds no certificate twice.
+func TestTrustIsGivenAgain(t *testing.T) {
+	a := testAgent(t)
+	var deleted []string
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.Path)
+			incusReply(w, nil)
+		case r.URL.Path == "/1.0/operations":
+			incusReply(w, map[string]any{})
+		default:
+			incusReply(w, []map[string]string{{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}})
+		}
+	}))
+	fakeCommand(t, "echo token\n")
+	if token, err := a.trustToken(2); err != nil || token != "token" || !slices.Equal(deleted, []string{"/1.0/certificates/aa"}) {
+		t.Fatal(token, err, deleted)
+	}
+}
+
 func TestAddressFilter(t *testing.T) {
 	a := testAgent(t)
 	a.seen = map[int]time.Time{}

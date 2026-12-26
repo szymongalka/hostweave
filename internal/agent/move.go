@@ -95,7 +95,7 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	}
 	in = live[i]
 	for _, n := range in.Nics {
-		if n.IP == "" {
+		if n.IP == "" && !in.New {
 			return errors.New("the instance has no pinned address yet, try again in a moment")
 		}
 	}
@@ -161,7 +161,12 @@ func (a *Agent) ensureRemote(remote string, id int) error {
 	return err
 }
 
+// trustToken lets the host into this Incus. It asks only when it has no access, so an entry it already has, for example
+// from before this host left the network and joined again, is of no use and would make Incus refuse the new one.
 func (a *Agent) trustToken(from int) (string, error) {
+	if err := incus.RevokeTrust([]int{from}); err != nil {
+		return "", err
+	}
 	out, err := system.Run("incus", "config", "trust", "add", incus.TrustName(from), "-q")
 	if err != nil {
 		return "", err

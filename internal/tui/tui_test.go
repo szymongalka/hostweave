@@ -376,7 +376,7 @@ func TestTUIFits(t *testing.T) {
 			screens := map[string]model{
 				"move": press(base, "m", "down", "down"), "key": press(base, "tab", "r"), "client removal": press(base, "tab", "x"),
 				"new client": press(base, "tab", "a", "enter"), "revert": press(base, "z"),
-				"token": send(base, doneMsg{token: strings.Repeat("x", 230)}), "waiting": press(base, "t"),
+				"token": send(base, doneMsg{token: strings.Repeat("x", 350)}), "waiting": press(base, "t"),
 			}
 			for tab := range tabCount {
 				noisy.tab, base.tab = tab, tab

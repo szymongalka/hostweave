@@ -392,7 +392,7 @@ func (m model) dialog() string {
 		}
 		return box.Render(s + sMuted.Render(keys))
 	case "token":
-		return box.Render(sTitle.Render(i18n.T("Run on the new host (valid for one hour, one use):")) + "\nhostweave join " + m.token + "\n" + sMuted.Render(i18n.T("For copying, this command is easier: hostweave invite")+"\n"+i18n.T("enter close")))
+		return box.Render(sTitle.Render(i18n.T("Run on the new host (valid for one hour, one use):")) + "\n" + m.token + "\n" + sMuted.Render(i18n.T("For copying, this command is easier: hostweave invite")+"\n"+i18n.T("enter close")))
 	}
 	return ""
 }

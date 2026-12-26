@@ -22,7 +22,7 @@ import (
 
 const SocketPath = "/run/hostweave.sock"
 
-type InviteResp struct{ Token string }
+type InviteResp struct{ Token, Command string }
 
 type JoinReq struct{ Name, PubKey, Endpoint string }
 

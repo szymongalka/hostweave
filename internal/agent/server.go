@@ -16,6 +16,7 @@ import (
 
 	"hostweave/internal/api"
 	"hostweave/internal/mesh"
+	"hostweave/internal/version"
 )
 
 func remoteID(r *http.Request) int {
@@ -101,7 +102,7 @@ func (a *Agent) serve() error {
 				}
 			}
 		}
-		api.Reply(w, api.InviteResp{Token: t}, err)
+		api.Reply(w, api.InviteResp{Token: t, Command: version.JoinCommand(t)}, err)
 	})
 	loc.HandleFunc("POST /move", api.Handle(a.move))
 	loc.HandleFunc("POST /client", api.Handle(a.client))

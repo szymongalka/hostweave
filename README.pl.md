@@ -14,16 +14,14 @@
 
 ## Szybki start
 
-Potrzebny jest Debian 13, Incus 7.2 lub nowszy oraz pakiety `bird2 wireguard-tools nftables`.
+Potrzebny jest Debian 13 na x86_64. Instalator doda brakujące pakiety, w tym Incusa.
 
 Na pierwszym hoście, z publicznym adresem:
 
-    ./hostweave init --name waw --endpoint 203.0.113.5
-    hostweave invite
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
+    sudo hostweave invite
 
-Na każdym kolejnym:
-
-    ./hostweave join TOKEN --name dom
+Drugie polecenie wypisze komendę do uruchomienia na kolejnym hoście.
 
 Samo `hostweave` otwiera TUI. Pozostałe polecenia: `hostweave help`.
 

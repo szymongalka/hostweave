@@ -4,6 +4,17 @@ package version
 
 import "testing"
 
+func TestJoinCommand(t *testing.T) {
+	defer func() { url = "" }()
+	if got := JoinCommand("abc"); got != "sudo ./hostweave join abc" {
+		t.Error(got)
+	}
+	url = "https://example.com/26.12.0"
+	if got := JoinCommand("abc"); got != "curl -fsSL https://example.com/26.12.0/install.sh | sudo sh -s -- join abc" {
+		t.Error(got)
+	}
+}
+
 func TestFormat(t *testing.T) {
 	for _, c := range []struct{ number, commit, dirty, want string }{
 		{"26.12.0-rc.1", "d1fee50", "", "26.12.0-rc.1 (d1fee50)"},

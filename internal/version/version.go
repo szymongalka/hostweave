@@ -8,6 +8,17 @@ import "runtime/debug"
 // number is the release taken from the Git tag; the Makefile sets it.
 var number string
 
+// url is where the files of this release are available; empty in other builds.
+var url string
+
+// JoinCommand returns the command that joins a new host with the given token.
+func JoinCommand(token string) string {
+	if url == "" {
+		return "sudo ./hostweave join " + token
+	}
+	return "curl -fsSL " + url + "/install.sh | sudo sh -s -- join " + token
+}
+
 // String returns the release and commit, for example "26.12.0-rc.1 (d1fee50)", or only the commit.
 func String() string {
 	var commit, dirty string

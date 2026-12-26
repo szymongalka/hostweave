@@ -2,38 +2,46 @@
 
 ## Requirements
 
-- Debian 13, root access
-- Incus 7.2 or newer (the `stable` channel from https://github.com/zabbly/incus)
-- packages: `bird2 wireguard-tools nftables`
+- Debian 13 on x86_64, root access, `sudo` and `curl`
 - free ports TCP 179 and 7946, UDP 51820 and 51821
 - no other routes in 100.64.0.0/10 and 172.16.0.0/16 and no FRR
 
-The program checks this before installation and changes nothing if something conflicts.
+The installer adds the missing packages: `bird2`, `wireguard-tools`, `nftables` and Incus with its web UI from the `stable` channel of
+https://github.com/zabbly/incus. An Incus that is already there stays as it is and must be 7.2 or newer.
+Then the program checks the other requirements and does not join the network if something conflicts.
 
 ## First host
 
-It must have a public address and open ports UDP 51820 (hosts) and 51821 (clients). Copy the program to the host and run:
+It must have a public address and open ports UDP 51820 (hosts) and 51821 (clients):
 
-    ./hostweave init --name waw --endpoint 203.0.113.5
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
 
-The program installs itself into `/opt/hostweave`, so afterwards you just run `hostweave`.
+On a new Incus, also create a storage pool, for example a plain directory:
+
+    sudo incus storage create default dir
+    sudo incus profile device add default root disk path=/ pool=default
 
 ## Other hosts
 
-On any host in the network, create a one-time token, valid for an hour:
+On any host in the network, create an invite, valid for an hour:
 
-    hostweave invite
+    sudo hostweave invite
 
-On the new host (for a public one add `--endpoint IP`):
-
-    ./hostweave join TOKEN --name home
+Run the printed command on the new host. It installs the same version as the inviting host. Optional arguments at its end:
+`--name home` instead of the system host name, and `--endpoint IP` for a public host.
 
 Repeat a failed or interrupted `join` with the same token. If the host is already in the network and only the installation
-was interrupted, `./hostweave upgrade` finishes it.
+was interrupted, `sudo /opt/hostweave/bin/hostweave upgrade` finishes it.
 
 ## Upgrade
 
-Copy the new binary to the host and run `./hostweave upgrade`. Upgrade hosts one at a time.
+Upgrade hosts one at a time:
+
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- upgrade
+
+## Without the installer
+
+Install the packages yourself, copy the program to the host and run `./hostweave` with the same arguments.
 
 ## Removing a host
 

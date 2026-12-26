@@ -24,7 +24,7 @@ const usage = `hostweave - a shared network for standalone Incus hosts
 
   hostweave                              text interface (TUI)
   hostweave init --name N --endpoint IP  create the network on the first, public host
-  hostweave invite                       print a one-time token for a new host (valid for one hour)
+  hostweave invite                       print the command that joins a new host (valid for one hour)
   hostweave join TOKEN --name N [--endpoint IP]
                                        join this host; --endpoint only for a public host
   hostweave status [--json]              network state
@@ -125,6 +125,7 @@ func main() {
 	case "invite":
 		var r api.InviteResp
 		if err = api.Local("POST", "/invite", nil, &r); err == nil {
+			fmt.Fprintln(os.Stderr, i18n.T("Run on the new host (valid for one hour, one use):")+"\n"+r.Command)
 			fmt.Println(r.Token)
 		}
 	case "status":

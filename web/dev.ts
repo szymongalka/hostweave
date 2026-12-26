@@ -117,7 +117,7 @@ const routes: Record<string, (q: any) => unknown> = {
     delete statuses[id];
     return true;
   },
-  "POST /invite": () => ({ Token: `hostweave1.${"example".repeat(32)}` }),
+  "POST /invite": () => ({ Command: `curl -fsSL https://example.com/26.12.0/install.sh | sudo sh -s -- join hostweave1.${"example".repeat(32)}` }),
 };
 
 export const sampleAgent = (): Plugin => ({

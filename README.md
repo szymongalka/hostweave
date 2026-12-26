@@ -14,16 +14,14 @@ Connects standalone Incus hosts into one network. Instances have addresses from 
 
 ## Quick start
 
-You need Debian 13, Incus 7.2 or newer and the `bird2 wireguard-tools nftables` packages.
+You need Debian 13 on x86_64. The installer adds the missing packages, including Incus.
 
 On the first host, with a public address:
 
-    ./hostweave init --name waw --endpoint 203.0.113.5
-    hostweave invite
+    curl -fsSL https://github.com/szymongalka/hostweave/releases/latest/download/install.sh | sudo sh -s -- init --name waw --endpoint 203.0.113.5
+    sudo hostweave invite
 
-On every other host:
-
-    ./hostweave join TOKEN --name home
+The second command prints the command to run on the next host.
 
 Plain `hostweave` opens the TUI. For the other commands run `hostweave help`.
 

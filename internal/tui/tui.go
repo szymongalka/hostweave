@@ -352,7 +352,7 @@ func (m model) invite() (tea.Model, tea.Cmd) {
 	return m.send(func() tea.Msg {
 		var r api.InviteResp
 		err := api.Local("POST", "/invite", nil, &r)
-		return doneMsg{text: i18n.T("Invite created"), token: r.Token, err: err}
+		return doneMsg{text: i18n.T("Invite created"), token: r.Command, err: err}
 	})
 }
 

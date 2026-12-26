@@ -5,7 +5,6 @@ import QRCode from "qrcode";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Client, ClientReq, Host, Job } from "./api";
-import { brand } from "./brand";
 import { Wall } from "./firewall";
 import { message, t } from "./i18n";
 import { Icon } from "./Icon";
@@ -330,13 +329,13 @@ export const Clients = () => {
 export const Hosts = () => {
   const { view, hosts, send, busy } = useStore();
   const [id, setId] = useState<number>();
-  const [token, setToken] = useState("");
+  const [command, setCommand] = useState("");
   const [removing, setRemoving] = useState(false);
   const picked = hosts.find((h) => h.ID === id);
   const self = picked?.ID === view.Self;
   const lastPublic = !!picked?.Endpoint && hosts.filter((h) => h.Endpoint).length === 1;
   const count = (h: Host) => view.Status[h.ID]?.Instances?.length ?? 0;
-  const invite = async () => setToken((await send<{ Token: string }>("invite", null, t("Invite created")))?.Token ?? "");
+  const invite = async () => setCommand((await send<{ Command: string }>("invite", null, t("Invite created")))?.Command ?? "");
   const remove = async (h: Host) => {
     if (await send("remove", h.ID, t("Removed host %s", h.Name))) setId(undefined);
   };
@@ -367,11 +366,11 @@ export const Hosts = () => {
           {self ? <p className="u-text--muted">{t("The panel runs on this host. It can only be removed from another host.")}</p> : lastPublic && <p className="u-text--muted">{t("This is the only public host; the network will fall apart without it.")}</p>}
         </Aside>
       )}
-      {token && (
-        <Modal close={() => setToken("")} title={t("Add host")} buttonRow={<Button onClick={() => setToken("")}>{t("Close")}</Button>}>
+      {command && (
+        <Modal close={() => setCommand("")} title={t("Add host")} buttonRow={<Button onClick={() => setCommand("")}>{t("Close")}</Button>}>
           <p>{t("Run this command on the new host. The invite works once and is valid for an hour:")}</p>
           <pre className="p-code-snippet__block wrap">
-            sudo {brand.command} join {token} --name new-host
+            {command}
           </pre>
           <p>{t("The host needs internet access. On a public host add --endpoint with its IP address and open UDP ports 51820 and 51821.")}</p>
         </Modal>

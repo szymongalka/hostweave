@@ -126,3 +126,58 @@ func TestRemovedHostLosesIncus(t *testing.T) {
 		t.Fatal(deleted, a.errs)
 	}
 }
+
+func TestAddressFilter(t *testing.T) {
+	a := testAgent(t)
+	a.seen = map[int]time.Time{}
+	inst := func(name, mac, ip, current string, extra map[string]string) map[string]any {
+		eth0 := map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": mac, "ipv4.address": ip}
+		for k, v := range extra {
+			eth0[k] = v
+		}
+		in := map[string]any{"name": name, "project": "default", "expanded_devices": map[string]any{"eth0": eth0}}
+		if current != "" {
+			in["state"] = map[string]any{"network": map[string]any{"eth0": map[string]any{
+				"hwaddr": mac, "addresses": []map[string]string{{"address": current}}}}}
+		}
+		return in
+	}
+	list := []map[string]any{
+		inst("new", "02:00:00:00:00:01", "", "", nil),
+		inst("running", "02:00:00:00:00:02", "100.80.0.2", "100.80.0.2", nil),
+		inst("restart", "02:00:00:00:00:03", "100.80.0.3", "100.80.0.33", nil),
+		inst("router", "02:00:00:00:00:04", "100.80.0.4", "100.80.0.4", map[string]string{incus.FilterKey: "false"}),
+		inst("vlan", "02:00:00:00:00:05", "100.80.0.5", "100.80.0.5", map[string]string{"vlan": "7"}),
+	}
+	eth0 := func(in map[string]any) map[string]string {
+		return in["expanded_devices"].(map[string]any)["eth0"].(map[string]string)
+	}
+	writes := 0
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/1.0/instances" {
+			incusReply(w, list)
+			return
+		}
+		in := list[slices.IndexFunc(list, func(in map[string]any) bool { return "/1.0/instances/"+in["name"].(string) == r.URL.Path })]
+		if r.Method == "PATCH" {
+			writes++
+			var q struct{ Devices map[string]map[string]string }
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			in["expanded_devices"].(map[string]any)["eth0"] = q.Devices["eth0"]
+		}
+		incusReply(w, in)
+	}))
+	a.addresses()
+	for i, want := range []string{"true", "true", "", "false", ""} {
+		if got := eth0(list[i])[incus.FilterKey]; got != want {
+			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
+		}
+	}
+	if eth0(list[0])["ipv4.address"] == "" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
+		t.Error("the filter lost the address")
+	}
+	before := writes
+	if a.addresses(); writes != before {
+		t.Error("the second round changed something again")
+	}
+}

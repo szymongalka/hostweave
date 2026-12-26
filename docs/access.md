@@ -63,6 +63,13 @@ When two disconnected parts of the network change access independently, the newe
 Control it with ACLs in the Incus web UI. When an ACL in the `default` project is created, changed or deleted on one host,
 the agent does the same on the others, so an instance keeps its rules after a move.
 
+- An instance can send only from its own address, so rules can rely on addresses. The agent sets `security.ipv4_filtering=true`
+  on NICs in `net0` and `pub0` that do not have this option, except NICs with a VLAN. An instance that needs more addresses,
+  such as a router or one with a floating address, gets `false`, which the agent leaves alone:
+
+      incus config device set vpn eth0 security.ipv4_filtering=false
+
+  If `eth0` still comes only from a profile, use `override` instead of `set`.
 - Use addresses in rules. Incus does not support names of other ACLs on bridge networks.
 - Projects with `features.networks=false` use the shared networks and ACLs. Hostweave does not connect a project's own networks.
 - Incus refuses to delete an ACL that an instance uses. The host then shows an error and tries again.

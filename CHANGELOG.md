@@ -9,6 +9,9 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - `upgrade` and `leave` refuse to interrupt moving an instance.
 - An Incus that does not answer no longer delays the network, reverting changes and signs of life for other hosts.
 - Removing a host also takes away its access to Incus on the other hosts, given when it moved instances to them.
+- Instances can no longer send from the address of another instance: the agent sets `security.ipv4_filtering` on their NICs.
+  An instance that uses more addresses, such as a router or one with a floating address, needs it set to `false`
+  before the upgrade, see [Access and firewall](docs/access.md#traffic-between-instances).
 
 ## 26.12.1
 

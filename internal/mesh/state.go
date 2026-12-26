@@ -62,6 +62,15 @@ type Instance struct {
 
 type Nic struct {
 	Device, Network, MAC, IP, Current string
+
+	Filter string `json:"-"` // security.ipv4_filtering of the NIC; empty = not set
+	VLAN   bool   `json:"-"` // Incus cannot filter addresses on such a NIC
+}
+
+// NeedsFilter reports whether the NIC could still use the address of another instance. The filter waits until
+// a running instance uses its pinned address, or it would cut the instance off. A value set by the user stays.
+func (n Nic) NeedsFilter() bool {
+	return n.Filter == "" && !n.VLAN && n.IP != "" && (n.Current == "" || n.Current == n.IP)
 }
 
 type Job struct {

@@ -7,6 +7,9 @@ Versions are numbered by year, month and patch, for example `26.12.1`. Pre-relea
 - `hostweave setup` guides through the first host: the network, a storage pool, a WireGuard profile, a certificate and the panel.
   The installer starts it when run without arguments.
 - Certificates for the Incus web UI, managed for all hosts at once in `hostweave cert`, the TUI and the panel. They also open the panel.
+
+## 26.12.2
+
 - The agent starts BIRD again when it stops, and reports an error when that fails.
 - A failed network restart during `upgrade` no longer leaves the host without the agent.
 - `upgrade` and `leave` refuse to interrupt moving an instance.

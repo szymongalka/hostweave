@@ -62,6 +62,25 @@ func TestToken(t *testing.T) {
 	}
 }
 
+func TestLastSeen(t *testing.T) {
+	v := View{Age: map[int]int{1: 3, 2: 900, 3: 10 * 86400}}
+	for id, want := range map[int]string{1: "3 s ago", 2: "15 min ago", 3: "10 days ago", 4: "never"} {
+		if s := v.LastSeen(id); s != want {
+			t.Errorf("host %d: %q, want %q", id, s, want)
+		}
+	}
+}
+
+// What a silent host reported last says nothing about its instances now.
+func TestInstanceStateOnSilentHost(t *testing.T) {
+	v := View{Age: map[int]int{1: 3, 2: 900}}
+	for host, want := range map[int]string{1: "Running", 2: "unknown"} {
+		if s := v.InstanceState(Row{Host: host, In: Instance{Status: "Running"}}); s != want {
+			t.Errorf("host %d: %q, want %q", host, s, want)
+		}
+	}
+}
+
 func TestRemovedHostStaysRemoved(t *testing.T) {
 	live := Host{ID: 2, PubKey: testKey, Endpoint: "203.0.113.9:51820", Updated: 90}
 	gone := Host{ID: 2, PubKey: testKey, Deleted: true, Updated: 50}
@@ -82,25 +101,6 @@ func TestLeaseReuseAnyOrder(t *testing.T) {
 		}
 		if got := mergeLease(o[0], mergeLease(o[1], o[2])); got != next {
 			t.Fatalf("%+v", got)
-		}
-	}
-}
-
-func TestLastSeen(t *testing.T) {
-	v := View{Age: map[int]int{1: 3, 2: 900, 3: 10 * 86400}}
-	for id, want := range map[int]string{1: "3 s ago", 2: "15 min ago", 3: "10 days ago", 4: "never"} {
-		if s := v.LastSeen(id); s != want {
-			t.Errorf("host %d: %q, want %q", id, s, want)
-		}
-	}
-}
-
-// What a silent host reported last says nothing about its instances now.
-func TestInstanceStateOnSilentHost(t *testing.T) {
-	v := View{Age: map[int]int{1: 3, 2: 900}}
-	for host, want := range map[int]string{1: "Running", 2: "unknown"} {
-		if s := v.InstanceState(Row{Host: host, In: Instance{Status: "Running"}}); s != want {
-			t.Errorf("host %d: %q, want %q", host, s, want)
 		}
 	}
 }

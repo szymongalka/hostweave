@@ -58,11 +58,18 @@ func NormEndpoint(s string) (string, error) {
 	if s == "" {
 		return "", nil
 	}
-	if a, err := netip.ParseAddr(s); err == nil {
-		return netip.AddrPortFrom(a, WGPort).String(), nil
+	bad := errors.New("give a public IP address or a domain name, for example --endpoint 203.0.113.5")
+	ap, err := netip.ParseAddrPort(s)
+	if a, e := netip.ParseAddr(s); e == nil {
+		ap, err = netip.AddrPortFrom(a, WGPort), nil
 	}
-	if ap, err := netip.ParseAddrPort(s); err == nil && ap.Port() > 0 {
-		return ap.String(), nil
+	if err == nil && ap.Port() > 0 {
+		// Other hosts could never reach such an address. A private one works between hosts in one local network.
+		a := ap.Addr().Unmap()
+		if !a.IsGlobalUnicast() || a.Zone() != "" {
+			return "", bad
+		}
+		return netip.AddrPortFrom(a, ap.Port()).String(), nil
 	}
 	host, port, found := strings.Cut(strings.ToLower(s), ":")
 	if !found {
@@ -70,7 +77,7 @@ func NormEndpoint(s string) (string, error) {
 	}
 	n, err := strconv.ParseUint(port, 10, 16)
 	if err != nil || n == 0 || len(host) > 253 || !DomainRE.MatchString(host) || digits.MatchString(host) {
-		return "", errors.New("give a public IP address or a domain name, for example --endpoint 203.0.113.5")
+		return "", bad
 	}
 	return host + ":" + strconv.FormatUint(n, 10), nil
 }

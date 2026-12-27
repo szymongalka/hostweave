@@ -3,8 +3,6 @@
 package agent
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -21,14 +19,6 @@ import (
 
 // incusPath is where agents pass each other's requests to their Incus.
 const incusPath = "/incus"
-
-// localIncus has no overall time limit: consoles, copies and uploads last as long as they need.
-var localIncus http.RoundTripper = &http.Transport{
-	DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", incus.SocketPath)
-	},
-	IdleConnTimeout: time.Minute,
-}
 
 var peerIncus = &http.Transport{
 	DialContext:     (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
@@ -52,7 +42,7 @@ func (t remoteIncus) RoundTrip(r *http.Request) (*http.Response, error) {
 // incusProxy serves the local Incus to the agents of other hosts.
 func incusProxy() http.Handler {
 	p := &httputil.ReverseProxy{
-		Transport:     localIncus,
+		Transport:     incus.Local,
 		FlushInterval: -1,
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.URL.Scheme, p.Out.URL.Host, p.Out.Host = "http", "incus", "incus"
@@ -70,68 +60,39 @@ func (a *Agent) clusterView() *cluster.Server {
 	return &cluster.Server{
 		Members: a.clusterMembers,
 		Move: func(name, project string, from, to int) (mesh.Job, error) {
-			return a.move(api.MoveReq{Name: name, Project: project, From: from, To: to})
+			return a.incus.Move(api.MoveReq{Name: name, Project: project, From: from, To: to})
 		},
 		Job: func(id string) (mesh.Job, bool) {
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			for _, st := range a.status {
+			a.Lock()
+			defer a.Unlock()
+			for _, st := range a.Status {
 				if i := slices.IndexFunc(st.Jobs, func(j mesh.Job) bool { return j.ID == id }); i >= 0 {
 					return st.Jobs[i], true
 				}
 			}
 			return mesh.Job{}, false
 		},
-		Record: a.record,
+		Record: a.incus.Record,
 		Missed: func() []mesh.Edit {
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			return a.state.Missed(0)
+			a.Lock()
+			defer a.Unlock()
+			return a.State.Missed(0)
 		},
 	}
 }
 
-// record keeps changes for hosts that cannot make them now.
-func (a *Agent) record(edits []mesh.Edit) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.state.Record(edits)
-	a.save()
-	a.poke()
-	if e := a.errs["save"]; e != "" {
-		return errors.New(e)
-	}
-	return nil
-}
-
-// catchUp makes the changes in the local Incus that this host has missed.
-func (a *Agent) catchUp() error {
-	a.mu.Lock()
-	edits := a.state.Missed(a.Local.ID)
-	a.mu.Unlock()
-	if len(edits) == 0 {
-		return nil
-	}
-	made, err := cluster.CatchUp(context.Background(), cluster.Member{ID: a.Local.ID, Name: "here", Transport: localIncus}, edits)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.state.Made(made)
-	a.save()
-	return err
-}
-
 func (a *Agent) clusterMembers() []cluster.Member {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Lock()
+	defer a.Unlock()
 	var out []cluster.Member
-	for _, h := range a.state.Active() {
-		m := cluster.Member{ID: h.ID, Name: h.Name, URL: fmt.Sprintf("https://%s:8443", mesh.HostIP(h.ID)), Instances: a.status[h.ID].Instances}
+	for _, h := range a.State.Active() {
+		m := cluster.Member{ID: h.ID, Name: h.Name, URL: fmt.Sprintf("https://%s:8443", mesh.HostIP(h.ID)), Instances: a.Status[h.ID].Instances}
 		if h.ID == a.Local.ID {
-			m.Online, m.Transport = true, localIncus
+			m.Online, m.Transport = true, incus.Local
 			out = slices.Insert(out, 0, m)
 			continue
 		}
-		t, ok := a.seen[h.ID]
+		t, ok := a.Seen[h.ID]
 		m.Online = ok && time.Since(t) <= mesh.Silence
 		m.Transport = remoteIncus{fmt.Sprintf("%s:%d", mesh.HostIP(h.ID), mesh.APIPort), a.Local.Secret}
 		out = append(out, m)

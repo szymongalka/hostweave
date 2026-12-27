@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"hostweave/internal/mesh"
+	"hostweave/internal/system"
 )
 
 // Member is one host. Requests given to its Transport reach the Incus on that host.
@@ -280,8 +281,8 @@ func all(ctx context.Context, members []Member, f func(Member) (answer, error)) 
 	var wg sync.WaitGroup
 	for i, m := range members {
 		wg.Go(func() {
-			a, err := f(m)
-			out[i] = result{m, a, err}
+			out[i].Member = m
+			out[i].err = system.Guard(func() (err error) { out[i].answer, err = f(m); return err })
 		})
 	}
 	wg.Wait()

@@ -31,6 +31,14 @@ var incusHTTP = &http.Client{
 	}},
 }
 
+// Local passes requests to the local Incus. It has no overall time limit: consoles, copies and uploads last as long as they need.
+var Local http.RoundTripper = &http.Transport{
+	DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", SocketPath)
+	},
+	IdleConnTimeout: time.Minute,
+}
+
 var ErrNotFound = errors.New("not found")
 
 func Call(method, path string, in, out any) error {

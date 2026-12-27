@@ -38,3 +38,25 @@ jobs:
         with:
           name: hostweave-linux-amd64
           path: dist/hostweave
+
+  lab: # four real hosts, see test/lab.sh
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # release tags
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install Incus
+        run: |
+          sudo curl -fsSL https://pkgs.zabbly.com/key.asc -o /etc/apt/keyrings/zabbly.asc
+          echo "deb [signed-by=/etc/apt/keyrings/zabbly.asc] https://pkgs.zabbly.com/incus/stable $(. /etc/os-release; echo $VERSION_CODENAME) main" |
+            sudo tee /etc/apt/sources.list.d/zabbly-incus-stable.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends incus btrfs-progs >/dev/null
+          sudo iptables -P FORWARD ACCEPT # Docker blocks it
+      - run: make lab
+      - if: failure()
+        run: sudo sh -c 'tail -n 60 /tmp/hw-lab.*/host-*.log; dmesg | grep -i denied | tail -n 20'

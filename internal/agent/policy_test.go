@@ -22,10 +22,10 @@ func mustPolicy(t *testing.T, a *Agent, q mesh.Change) mesh.ChangeResult {
 
 // applied pretends that all hosts have applied the current version.
 func applied(a *Agent) {
-	a.seen = map[int]time.Time{}
-	for id := range a.state.Hosts {
-		a.status[id] = mesh.Status{Policy: a.state.Access.Updated}
-		a.seen[id] = time.Now()
+	a.Seen = map[int]time.Time{}
+	for id := range a.State.Hosts {
+		a.Status[id] = mesh.Status{Policy: a.State.Access.Updated}
+		a.Seen[id] = time.Now()
 	}
 }
 
@@ -46,15 +46,15 @@ func TestPolicyTrial(t *testing.T) {
 	}
 	applied(a)
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
-	if a.state.Access.Prev != nil || !slices.Equal(a.state.Access.Cur.Groups["www"], []string{"100.80.0.5:443/tcp"}) {
-		t.Fatalf("%+v", a.state.Access)
+	if a.State.Access.Prev != nil || !slices.Equal(a.State.Access.Cur.Groups["www"], []string{"100.80.0.5:443/tcp"}) {
+		t.Fatalf("%+v", a.State.Access)
 	}
-	base := a.state.Access.Cur.Clone()
+	base := a.State.Access.Cur.Clone()
 
 	// Two changes in one trial revert together.
 	mustPolicy(t, a, mesh.Change{Action: "user", Name: "anna", List: []string{"www"}})
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 1})
-	acc := a.state.Access
+	acc := a.State.Access
 	late := time.Unix(0, acc.Until)
 	if p, v := acc.At(late); !p.Equal(base) || v == acc.Updated {
 		t.Fatalf("after the deadline the policy is %+v", p)
@@ -71,7 +71,7 @@ func TestPolicyTrial(t *testing.T) {
 	}
 
 	mustPolicy(t, a, mesh.Change{Action: "revert"})
-	if !a.state.Access.Cur.Equal(base) {
+	if !a.State.Access.Cur.Equal(base) {
 		t.Fatal("manual revert")
 	}
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
@@ -81,21 +81,21 @@ func TestPolicyTrial(t *testing.T) {
 
 func TestConfirmNeedsReachableHosts(t *testing.T) {
 	a := testAgent(t)
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 2})
 	applied(a)
-	a.state.Access.Since -= int64(time.Minute)
-	a.seen[2] = time.Now().Add(-40 * time.Second)
+	a.State.Access.Since -= int64(time.Minute)
+	a.Seen[2] = time.Now().Add(-40 * time.Second)
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
 		t.Fatal("confirmed although a host went silent")
 	}
-	delete(a.seen, 2)
-	delete(a.status, 2)
+	delete(a.Seen, 2)
+	delete(a.Status, 2)
 	a.started = time.Now()
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
 		t.Fatal("confirmed right after a restart without a message from the host")
 	}
-	a.seen[2] = time.Now().Add(-time.Hour)
+	a.Seen[2] = time.Now().Add(-time.Hour)
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
 }
 
@@ -115,24 +115,24 @@ func TestPolicyRejects(t *testing.T) {
 		{Action: "close", Rule: mesh.Rule{ID: "7"}},
 		{Action: "open", Rule: mesh.Rule{Host: 9, Proto: "tcp", Ports: "80", From: "internet"}},
 	} {
-		before := a.state.Access
+		before := a.State.Access
 		if _, err := a.policy(q); err == nil {
 			t.Errorf("accepted %+v", q)
-		} else if !reflect.DeepEqual(before, a.state.Access) {
+		} else if !reflect.DeepEqual(before, a.State.Access) {
 			t.Errorf("a rejected change changed something: %+v", q)
 		}
 	}
 	bad := mesh.NewState()
 	bad.Access = mesh.Access{Cur: mesh.Policy{Users: map[string][]string{"anna": {"missing"}}}, Updated: 1 << 62}
-	a.state.Merge(bad)
-	if a.state.Access.Updated == 1<<62 {
+	a.State.Merge(bad)
+	if a.State.Access.Updated == 1<<62 {
 		t.Fatal("accepted an invalid policy from the network")
 	}
 }
 
 func TestDropHost(t *testing.T) {
 	a := testAgent(t)
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 2})
 	mustPolicy(t, a, mesh.Change{Action: "open", Rule: mesh.Rule{Host: 2, Proto: "tcp", Ports: "80", From: "internet"}})
 	applied(a)
@@ -141,7 +141,7 @@ func TestDropHost(t *testing.T) {
 	if err := a.removeHost(2); err != nil {
 		t.Fatal(err)
 	}
-	acc := a.state.Access
+	acc := a.State.Access
 	if acc.Cur.IsLocked(2) || acc.Prev.IsLocked(2) || len(acc.Cur.Rules)+len(acc.Prev.Rules) != 0 || !acc.Cur.IsLocked(1) {
 		t.Fatalf("%+v %+v", acc.Cur, acc.Prev)
 	}
@@ -150,12 +150,12 @@ func TestDropHost(t *testing.T) {
 // A second change in the same trial must not hide a host cut off by the first one.
 func TestSecondChangeKeepsCheck(t *testing.T) {
 	a := testAgent(t)
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 2})
-	a.state.Access.Since -= int64(100 * time.Second)
+	a.State.Access.Since -= int64(100 * time.Second)
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 1})
 	applied(a)
-	a.seen[2] = time.Now().Add(-90 * time.Second)
+	a.Seen[2] = time.Now().Add(-90 * time.Second)
 	if _, err := a.policy(mesh.Change{Action: "confirm"}); err == nil {
 		t.Fatal("confirmed despite a cut-off host")
 	}
@@ -164,11 +164,11 @@ func TestSecondChangeKeepsCheck(t *testing.T) {
 func TestConfirmBeatsRollback(t *testing.T) {
 	a := testAgent(t)
 	mustPolicy(t, a, mesh.Change{Action: "lock", Host: 1})
-	a.state.Access.Updated = time.Now().Add(time.Hour).UnixNano() // a change from a host with a fast clock
+	a.State.Access.Updated = time.Now().Add(time.Hour).UnixNano() // a change from a host with a fast clock
 	applied(a)
-	cut, _ := a.state.Access.Settle(time.Unix(0, a.state.Access.Until))
+	cut, _ := a.State.Access.Settle(time.Unix(0, a.State.Access.Until))
 	mustPolicy(t, a, mesh.Change{Action: "confirm"})
-	if got := joined(cut, a.state.Access); !got.Cur.IsLocked(1) {
+	if got := joined(cut, a.State.Access); !got.Cur.IsLocked(1) {
 		t.Fatal("a revert on a cut-off host erased a confirmed change")
 	}
 }

@@ -198,7 +198,11 @@ func Join(token, name, endpoint string) (err error) {
 	if err = network.EnsureWG(t.ID, t.Key); err != nil { // creates wg0
 		return err
 	}
-	if err = network.EnsurePeer(t.Inviter, t.InviterKey, t.Endpoint, network.Peer{}); err != nil {
+	inviter, err := network.Resolve(t.Endpoint)
+	if err != nil {
+		return err
+	}
+	if err = network.EnsurePeer(t.Inviter, t.InviterKey, inviter, network.Peer{}); err != nil {
 		return err
 	}
 	var r api.JoinResp

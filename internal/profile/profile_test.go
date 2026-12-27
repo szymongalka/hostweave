@@ -24,6 +24,11 @@ func TestProfile(t *testing.T) {
 	if s := Text(c, h, mesh.Settings{DNS: []string{"100.80.0.5"}, Search: []string{"app.example.com"}}, testKey); !strings.Contains(s, "\nDNS = 100.80.0.5, app.example.com\n") {
 		t.Fatal(s)
 	}
+	named := h
+	named.Endpoint = "fra.example.com:7"
+	if s := Text(c, named, mesh.Settings{}, testKey); !strings.Contains(s, "Endpoint = fra.example.com:51821\n") {
+		t.Fatal(s)
+	}
 	dir := t.TempDir()
 	files, err := Write(dir, c, []mesh.Host{h}, mesh.Settings{}, testKey)
 	if err != nil {

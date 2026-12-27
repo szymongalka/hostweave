@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package agent
+package instances
 
 import (
 	"errors"
@@ -12,12 +12,12 @@ import (
 	"hostweave/internal/api"
 	"hostweave/internal/incus"
 	"hostweave/internal/mesh"
-	"hostweave/internal/panel"
 )
 
-func (a *Agent) cert(r api.CertReq) (mesh.Cert, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+// Cert adds or removes a certificate that opens Incus on every host.
+func (k *Keeper) Cert(r api.CertReq) (mesh.Cert, error) {
+	k.Lock()
+	defer k.Unlock()
 	var c mesh.Cert
 	switch r.Action {
 	case "add":
@@ -28,12 +28,12 @@ func (a *Agent) cert(r api.CertReq) (mesh.Cert, error) {
 		if c.Expired(time.Now()) {
 			return c, errors.New("this certificate has expired")
 		}
-		if old, ok := a.state.Certs[c.Fingerprint]; ok && old.Deleted {
+		if old, ok := k.State.Certs[c.Fingerprint]; ok && old.Deleted {
 			return c, errors.New("this certificate was removed and cannot be used again; create a new one")
 		} else if ok {
 			return c, errors.New("this certificate is already added")
 		}
-		for _, o := range a.state.CertList() {
+		for _, o := range k.State.CertList() {
 			if o.Name == c.Name {
 				return c, fmt.Errorf("certificate %s already exists", c.Name)
 			}
@@ -42,29 +42,28 @@ func (a *Agent) cert(r api.CertReq) (mesh.Cert, error) {
 		c.Updated = c.Created
 	case "remove":
 		var ok bool
-		if c, ok = a.state.Certs[r.Fingerprint]; !ok || c.Deleted {
+		if c, ok = k.State.Certs[r.Fingerprint]; !ok || c.Deleted {
 			return c, errors.New("no such certificate")
 		}
 		c.Deleted, c.Updated = true, mesh.Stamp(c.Updated)
 	default:
 		return c, errors.New("unknown action")
 	}
-	a.state.Certs[c.Fingerprint] = c
-	a.save()
-	a.poke()
-	signal(a.incusKick)
+	k.State.Certs[c.Fingerprint] = c
+	k.Save()
+	k.Poke()
 	return c, nil
 }
 
 // syncCerts brings the certificates in Incus in line with the registry. It leaves all others alone.
-func (a *Agent) syncCerts() error {
+func (k *Keeper) syncCerts() error {
 	have, err := incus.Certs()
 	if err != nil {
 		return err
 	}
-	a.mu.Lock()
-	certs := slices.SortedFunc(maps.Values(a.state.Certs), func(x, y mesh.Cert) int { return int(min(1, max(-1, x.Created-y.Created))) })
-	a.mu.Unlock()
+	k.Lock()
+	certs := slices.SortedFunc(maps.Values(k.State.Certs), func(x, y mesh.Cert) int { return int(min(1, max(-1, x.Created-y.Created))) })
+	k.Unlock()
 	var errs []error
 	accepted := []string{}
 	for _, c := range certs {
@@ -89,27 +88,23 @@ func (a *Agent) syncCerts() error {
 		}
 	}
 	slices.Sort(accepted)
-	a.mu.Lock()
-	if !slices.Equal(a.certs, accepted) {
-		a.certs = accepted
-		a.poke()
+	k.Lock()
+	if !slices.Equal(k.accepted, accepted) {
+		k.accepted = accepted
+		k.Poke()
 	}
-	a.mu.Unlock()
+	k.Unlock()
 	return errors.Join(errs...)
 }
 
-// panelCerts lets the same people into the panel: full access to Incus already means control over the hosts.
-// The fingerprints of removed certificates come second.
-func (a *Agent) panelCerts() (certs []panel.Cert, removed []string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, c := range a.state.CertList() {
-		certs = append(certs, panel.Cert{Name: c.Name, Fingerprint: c.Fingerprint})
-	}
-	for f, c := range a.state.Certs {
+// Certs lists the valid certificates and the fingerprints of the removed ones.
+func (k *Keeper) Certs() (valid []mesh.Cert, removed []string) {
+	k.Lock()
+	defer k.Unlock()
+	for f, c := range k.State.Certs {
 		if c.Deleted {
 			removed = append(removed, f)
 		}
 	}
-	return certs, removed
+	return k.State.CertList(), removed
 }

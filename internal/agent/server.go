@@ -33,9 +33,9 @@ func remoteID(r *http.Request) int {
 func (a *Agent) peer(h func(int, http.ResponseWriter, *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := remoteID(r)
-		a.mu.Lock()
-		p, ok := a.state.Hosts[id]
-		a.mu.Unlock()
+		a.Lock()
+		p, ok := a.State.Hosts[id]
+		a.Unlock()
 		if !ok || p.Deleted || p.Pending || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(a.Local.Secret)) != 1 {
 			http.Error(w, "access denied", http.StatusForbidden)
 			return
@@ -55,7 +55,7 @@ func (a *Agent) serve() error {
 	peers.HandleFunc("POST /sync", a.peer(func(_ int, w http.ResponseWriter, r *http.Request) {
 		if s, ok := api.Decode[mesh.Snapshot](w, r); ok {
 			a.absorb(s)
-			b, _ := json.Marshal(a.snapshot())
+			b, _ := json.Marshal(a.Snapshot())
 			w.Header().Set("Content-Encoding", "gzip") // the Go HTTP client unpacks it by itself
 			_, _ = w.Write(api.Pack(b))
 		}
@@ -66,12 +66,12 @@ func (a *Agent) serve() error {
 				api.Reply(w, nil, errors.New("the instance is not on this host"))
 				return
 			}
-			j, err := a.move(q)
+			j, err := a.incus.Move(q)
 			api.Reply(w, j, err)
 		}
 	}))
 	peers.HandleFunc("POST /trust", a.peer(func(id int, w http.ResponseWriter, _ *http.Request) {
-		t, err := a.trustToken(id)
+		t, err := a.incus.TrustToken(id)
 		api.Reply(w, t, err)
 	}))
 	peers.HandleFunc("POST /invite", a.peer(func(_ int, w http.ResponseWriter, _ *http.Request) {
@@ -84,20 +84,20 @@ func (a *Agent) serve() error {
 
 	loc := http.NewServeMux()
 	loc.HandleFunc("GET /view", func(w http.ResponseWriter, _ *http.Request) {
-		s := a.snapshot()
+		s := a.Snapshot()
 		s.State.Edits = nil // may hold passwords, for example from cloud-init
 		v := mesh.View{Self: a.Local.ID, State: s.State, Status: s.Status, Age: map[int]int{}}
-		a.mu.Lock()
-		for id, t := range a.seen {
+		a.Lock()
+		for id, t := range a.Seen {
 			v.Age[id] = int(time.Since(t).Seconds())
 		}
-		a.mu.Unlock()
+		a.Unlock()
 		api.Reply(w, v, nil)
 	})
 	loc.HandleFunc("POST /invite", func(w http.ResponseWriter, _ *http.Request) {
 		t, err := a.invite()
 		if err != nil { // this host is behind NAT: ask the first available public one
-			s := a.snapshot()
+			s := a.Snapshot()
 			for _, h := range s.State.Active() {
 				var v api.InviteResp
 				if h.Endpoint != "" && h.ID != a.Local.ID && a.call(mesh.HostIP(h.ID), "/invite", nil, &v) == nil {
@@ -108,9 +108,9 @@ func (a *Agent) serve() error {
 		}
 		api.Reply(w, api.InviteResp{Token: t, Command: version.JoinCommand(t)}, err)
 	})
-	loc.HandleFunc("POST /move", api.Handle(a.move))
+	loc.HandleFunc("POST /move", api.Handle(a.incus.Move))
 	loc.HandleFunc("POST /client", api.Handle(a.client))
-	loc.HandleFunc("POST /cert", api.Handle(a.cert))
+	loc.HandleFunc("POST /cert", api.Handle(a.incus.Cert))
 	loc.HandleFunc("POST /policy", api.Handle(a.policy))
 	loc.HandleFunc("POST /remove", api.Handle(func(id int) (bool, error) { return true, a.removeHost(id) }))
 	loc.HandleFunc("POST /dns", api.Handle(func(s mesh.Settings) (bool, error) { return true, a.setDNS(s) }))

@@ -5,9 +5,10 @@ package profile
 
 import (
 	"fmt"
-	"net/netip"
+	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"rsc.io/qr"
@@ -17,7 +18,7 @@ import (
 )
 
 func Text(c mesh.Client, h mesh.Host, s mesh.Settings, priv string) string {
-	host := netip.MustParseAddrPort(h.Endpoint).Addr()
+	host, _, _ := net.SplitHostPort(h.Endpoint)
 	dns := ""
 	if len(s.DNS) > 0 {
 		dns = "DNS = " + strings.Join(append(slices.Clone(s.DNS), s.Search...), ", ") + "\n"
@@ -32,7 +33,7 @@ PublicKey = %s
 Endpoint = %s
 AllowedIPs = 100.64.0.0/10, 172.16.0.0/16
 PersistentKeepalive = %d
-`, priv, c.IP, mesh.InnerMTU, dns, h.PubKey, netip.AddrPortFrom(host, mesh.ClientPort), c.Keepalive)
+`, priv, c.IP, mesh.InnerMTU, dns, h.PubKey, net.JoinHostPort(host, strconv.Itoa(mesh.ClientPort)), c.Keepalive)
 }
 
 // Path names the file after the host, because devices use it as the connection name; Linux allows 15 characters.

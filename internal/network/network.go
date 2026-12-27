@@ -49,10 +49,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 			continue
 		}
 		want[h.PubKey] = true
-		ep := h.Endpoint
-		if ep == "" {
-			ep = observedEndpoint(id, st, status)
-		}
+		ep := choose(endpoints(l.ID, id, st, status), time.Now())
 		// Two keys cannot share an address, so remove the old one first.
 		for pub, p := range cur {
 			if pub != h.PubKey && p.Allowed == mesh.UnderlayIP(id)+"/32" {

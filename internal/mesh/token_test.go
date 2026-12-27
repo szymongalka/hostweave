@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package mesh
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestNormEndpoint(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                          "",
+		"203.0.113.5":               "203.0.113.5:51820",
+		"203.0.113.5:7":             "203.0.113.5:7",
+		"2001:db8::1":               "[2001:db8::1]:51820",
+		"[2001:db8::1]:7":           "[2001:db8::1]:7",
+		"Waw.Example.com":           "waw.example.com:51820",
+		"waw.example.com:7":         "waw.example.com:7",
+		"xn--zebys-0eb.example.com": "xn--zebys-0eb.example.com:51820",
+	} {
+		got, err := NormEndpoint(in)
+		if err != nil || got != want {
+			t.Errorf("%q: got %q %v, want %q", in, got, err, want)
+		}
+		if ValidPeer(testKey, got) != nil {
+			t.Errorf("%q is not accepted from another host", got)
+		}
+		if name := strings.Contains(want, "example.com"); IsName(got) != name {
+			t.Errorf("%q: a name: %v", got, !name)
+		}
+	}
+	for _, in := range []string{"waw", "none", "203.0.113", "203.0.113.500", "203.0.113.5:0", "waw.example.com:", "waw.example.com:0", "waw.example.com:70000",
+		"waw.example.com:7:8", "-x.example.com", "a b.example.com", "waw.example.com\nPostUp = id", "https://waw.example.com", "2001:db8::1:x"} {
+		if got, err := NormEndpoint(in); err == nil {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+	for _, ep := range []string{"203.0.113.5", "waw.example.com", "WAW.example.com:7", "waw.example.com:07"} {
+		if ValidPeer(testKey, ep) == nil {
+			t.Errorf("%q accepted from another host", ep)
+		}
+	}
+}

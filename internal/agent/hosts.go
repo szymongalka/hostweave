@@ -51,6 +51,9 @@ func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	if err := mesh.ValidPeer(r.PubKey, r.Endpoint); err != nil {
 		return api.JoinResp{}, err
 	}
+	if err := a.canUse(r.Endpoint); err != nil {
+		return api.JoinResp{}, err
+	}
 	for _, o := range a.state.Active() {
 		if strings.EqualFold(o.Name, r.Name) {
 			return api.JoinResp{}, fmt.Errorf("name %s is already taken", r.Name)
@@ -115,6 +118,19 @@ func (a *Agent) setDNS(s mesh.Settings) error {
 	return nil
 }
 
+// canUse protects hosts on versions before 26.12.6, which expect an address in every endpoint. It needs a.mu.
+func (a *Agent) canUse(endpoint string) error {
+	if !mesh.IsName(endpoint) {
+		return nil
+	}
+	for _, h := range a.state.Active() {
+		if h.ID != a.Local.ID && a.status[h.ID].Local == "" {
+			return fmt.Errorf("host %s must be running a version that supports domain names; upgrade it first or give an IP address", h.Name)
+		}
+	}
+	return nil
+}
+
 func (a *Agent) setEndpoint(s string) error {
 	if s == "none" {
 		s = ""
@@ -128,6 +144,9 @@ func (a *Agent) setEndpoint(s string) error {
 	h := a.state.Hosts[a.Local.ID]
 	if ep == "" && len(a.state.PublicHosts()) == 1 && h.Endpoint != "" {
 		return errLastPublic
+	}
+	if err := a.canUse(ep); err != nil {
+		return err
 	}
 	h.Endpoint, h.Updated = ep, mesh.Stamp(h.Updated)
 	a.state.Hosts[h.ID] = h

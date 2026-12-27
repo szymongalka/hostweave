@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -45,23 +46,39 @@ func ValidPeer(pub, endpoint string) error {
 		return errors.New("invalid public key")
 	}
 	if endpoint != "" {
-		if _, err := netip.ParseAddrPort(endpoint); err != nil {
+		if n, err := NormEndpoint(endpoint); err != nil || n != endpoint {
 			return fmt.Errorf("invalid public address %s", endpoint)
 		}
 	}
 	return nil
 }
 
+// NormEndpoint adds the default port to a public address or domain name.
 func NormEndpoint(s string) (string, error) {
 	if s == "" {
 		return "", nil
 	}
 	if a, err := netip.ParseAddr(s); err == nil {
-		s = netip.AddrPortFrom(a, WGPort).String()
+		return netip.AddrPortFrom(a, WGPort).String(), nil
 	}
-	ap, err := netip.ParseAddrPort(s)
-	if err != nil {
-		return "", errors.New("give a public IP address, for example --endpoint 203.0.113.5")
+	if ap, err := netip.ParseAddrPort(s); err == nil && ap.Port() > 0 {
+		return ap.String(), nil
 	}
-	return ap.String(), nil
+	host, port, found := strings.Cut(strings.ToLower(s), ":")
+	if !found {
+		port = strconv.Itoa(WGPort)
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 || len(host) > 253 || !DomainRE.MatchString(host) || digits.MatchString(host) {
+		return "", errors.New("give a public IP address or a domain name, for example --endpoint 203.0.113.5")
+	}
+	return host + ":" + strconv.FormatUint(n, 10), nil
+}
+
+var digits = regexp.MustCompile(`\.[0-9]+$`) // a mistyped address, not a name
+
+// IsName reports whether the endpoint uses a domain name instead of an address.
+func IsName(endpoint string) bool {
+	_, err := netip.ParseAddrPort(endpoint)
+	return endpoint != "" && err != nil
 }

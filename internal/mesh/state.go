@@ -16,7 +16,7 @@ type Host struct {
 	ID       int
 	Name     string
 	PubKey   string
-	Endpoint string // public address:port; empty for a host behind NAT
+	Endpoint string // public address:port or name:port; empty for a host behind NAT
 	Updated  int64
 	Deleted  bool
 	Pending  bool // invite waiting to be used; PubKey is then a one-time key
@@ -48,6 +48,7 @@ type State struct {
 type Status struct {
 	Seq       int64
 	Endpoints map[int]string // where this host sees the others
+	Local     string         // address:port in its own network, for hosts behind the same NAT
 	Paths     map[int]int    // which host the route goes through (the same one = direct)
 	Instances []Instance
 	Jobs      []Job

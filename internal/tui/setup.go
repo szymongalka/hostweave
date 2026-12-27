@@ -112,7 +112,7 @@ func newWizard(name, ip, user string) wizard {
 	return wizard{plan: &plan{}, forms: [stepSummary]form{
 		{title: i18n.T("1/3  This host"), fields: []field{
 			{label: i18n.T("Name"), hint: i18n.T("e.g. waw"), limit: 40, text: name},
-			{label: i18n.T("Public IP"), hint: i18n.T("e.g. 203.0.113.5"), limit: 45, text: ip},
+			{label: i18n.T("Public address"), hint: i18n.T("e.g. 203.0.113.5 or host.example.com"), limit: 253, text: ip},
 		}},
 		{title: i18n.T("2/3  Your access"), fields: []field{
 			{label: i18n.T("User"), hint: i18n.T("e.g. jan"), limit: 32, text: user},

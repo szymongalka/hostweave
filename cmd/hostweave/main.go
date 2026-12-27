@@ -43,7 +43,7 @@ const usage = `hostweave - a shared network for standalone Incus hosts
   hostweave cert remove NAME
   hostweave dns [SERVERS|off] [--search DOMAINS]
                                        DNS written to client profiles
-  hostweave endpoint IP|none             change the public address of this host
+  hostweave endpoint IP|DOMAIN|none      change the public address of this host
   hostweave firewall                     firewall and open ports of all hosts
   hostweave firewall on|off [HOST]       close everything except WireGuard to the internet
   hostweave firewall open PORT[/udp] [--host HOST|all] [--from internet|NETWORK] [--note NOTE]
@@ -87,7 +87,7 @@ func main() {
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	host, _ := os.Hostname()
 	name := fs.String("name", host, i18n.T("host name"))
-	endpoint := fs.String("endpoint", "", i18n.T("public IP address"))
+	endpoint := fs.String("endpoint", "", i18n.T("public IP address or domain name"))
 	project := fs.String("project", "default", i18n.T("Incus project"))
 	asJSON := fs.Bool("json", false, i18n.T("output in JSON"))
 	user := fs.String("user", "", i18n.T("owner of the device; for OIDC the sub or e-mail of the administrator"))

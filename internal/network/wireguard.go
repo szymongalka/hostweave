@@ -46,9 +46,11 @@ type Peer struct {
 	pub, Endpoint, Allowed, keepalive string
 	Handshake                         time.Time
 	Rx, Tx                            int64
+	heard                             time.Time // when it last sent anything
 }
 
-func (p Peer) Fresh() bool { return time.Since(p.Handshake) < 180*time.Second }
+// Alive reports whether the peer answers at its current address. Every host sends something each few seconds.
+func (p Peer) Alive() bool { return time.Since(p.heard) < silent }
 
 func Peers(dev string) (map[string]Peer, error) {
 	out, err := system.Run("wg", "show", dev, "dump")
@@ -70,6 +72,9 @@ func Peers(dev string) (map[string]Peer, error) {
 		}
 		p.Rx, _ = strconv.ParseInt(f[5], 10, 64)
 		p.Tx, _ = strconv.ParseInt(f[6], 10, 64)
+		if dev == "wg0" { // clients may be silent for longer
+			p.heard = hearing.last(p, time.Now())
+		}
 		res[p.pub] = p
 	}
 	return res, nil
@@ -103,7 +108,7 @@ func EnsurePeer(id int, pub, endpoint string, cur Peer) error {
 	if cur.keepalive != strconv.Itoa(mesh.Keepalive) {
 		args = append(args, "persistent-keepalive", strconv.Itoa(mesh.Keepalive))
 	}
-	if endpoint != "" && !cur.Fresh() && cur.Endpoint != endpoint {
+	if endpoint != "" && !cur.Alive() && cur.Endpoint != endpoint {
 		args = append(args, "endpoint", endpoint)
 	}
 	if len(args) == n {
@@ -111,15 +116,4 @@ func EnsurePeer(id int, pub, endpoint string, cur Peer) error {
 	}
 	_, err := system.Run("wg", args...)
 	return err
-}
-
-// observedEndpoint returns the external address of a host behind NAT as seen by a public host.
-func observedEndpoint(id int, st mesh.State, status map[int]mesh.Status) string {
-	best, bestSeq := "", int64(0)
-	for _, h := range st.Active() {
-		if s := status[h.ID]; h.Endpoint != "" && s.Endpoints[id] != "" && s.Seq > bestSeq {
-			best, bestSeq = s.Endpoints[id], s.Seq
-		}
-	}
-	return best
 }

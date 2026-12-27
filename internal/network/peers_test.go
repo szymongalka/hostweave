@@ -72,14 +72,14 @@ echo "$@" >> "$(dirname "$0")/wg.log"
 		ep   string
 		want string // the one wg call, or empty for none
 	}{
-		{"up to date", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", Handshake: fresh}, "203.0.113.4:51820", ""},
-		{"a fresh peer keeps its endpoint", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", Handshake: fresh}, "203.0.113.8:51820", ""},
-		{"a silent peer follows the new address", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", Handshake: stale}, "203.0.113.8:51820",
+		{"up to date", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", heard: fresh}, "203.0.113.4:51820", ""},
+		{"a fresh peer keeps its endpoint", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", heard: fresh}, "203.0.113.8:51820", ""},
+		{"a silent peer follows the new address", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.4:51820", heard: stale}, "203.0.113.8:51820",
 			"set wg0 peer PUB2 endpoint 203.0.113.8:51820"},
-		{"an unchanged endpoint is not set again", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.8:51820", Handshake: stale}, "203.0.113.8:51820", ""},
+		{"an unchanged endpoint is not set again", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Endpoint: "203.0.113.8:51820", heard: stale}, "203.0.113.8:51820", ""},
 		{"a new peer gets its address and keepalive", Peer{}, "", "set wg0 peer PUB2 allowed-ips 169.254.0.2/32 persistent-keepalive 5"},
 		{"a missing keepalive is set", Peer{Allowed: mesh.UnderlayIP(2) + "/32"}, "", "set wg0 peer PUB2 persistent-keepalive 5"},
-		{"a host behind NAT has no endpoint", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", Handshake: stale}, "", ""},
+		{"nothing is known about the address", Peer{Allowed: mesh.UnderlayIP(2) + "/32", keepalive: "5", heard: stale}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_ = os.Remove(log)
@@ -137,38 +137,6 @@ func TestPaths(t *testing.T) {
 				t.Errorf("got %v, want %v", got, c.want)
 			}
 		})
-	}
-}
-
-func TestObservedEndpoint(t *testing.T) {
-	st := mesh.NewState()
-	st.Hosts[1] = mesh.Host{ID: 1, PubKey: "k1", Endpoint: "203.0.113.1:51820"} // public
-	st.Hosts[2] = mesh.Host{ID: 2, PubKey: "k2"}                                // behind NAT: what we ask about
-	st.Hosts[3] = mesh.Host{ID: 3, PubKey: "k3", Endpoint: "203.0.113.3:51820"} // public
-	for _, c := range []struct {
-		name   string
-		status map[int]mesh.Status
-		want   string
-	}{
-		{"newest report wins", map[int]mesh.Status{
-			1: {Seq: 5, Endpoints: map[int]string{2: "198.51.100.2:1"}},
-			3: {Seq: 2, Endpoints: map[int]string{2: "198.51.100.9:1"}},
-		}, "198.51.100.2:1"},
-		{"older report ignored", map[int]mesh.Status{
-			1: {Seq: 2, Endpoints: map[int]string{2: "198.51.100.2:1"}},
-			3: {Seq: 5, Endpoints: map[int]string{2: "198.51.100.9:1"}},
-		}, "198.51.100.9:1"},
-		{"nobody reported", map[int]mesh.Status{}, ""},
-		{"a host behind NAT does not report endpoints", map[int]mesh.Status{
-			2: {Seq: 9, Endpoints: map[int]string{2: "198.51.100.6:1"}},
-		}, ""},
-		{"an empty report is not an endpoint", map[int]mesh.Status{
-			1: {Seq: 9, Endpoints: map[int]string{2: ""}},
-		}, ""},
-	} {
-		if got := observedEndpoint(2, st, c.status); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
 	}
 }
 

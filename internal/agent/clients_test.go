@@ -89,3 +89,19 @@ func TestSettingsReject(t *testing.T) {
 		t.Fatal("the last public host lost its address")
 	}
 }
+
+// A host on an older version expects an address in every endpoint.
+func TestNameNeedsUpgradedHosts(t *testing.T) {
+	a := testAgent(t)
+	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
+	if a.setEndpoint("waw.example.com") == nil {
+		t.Fatal("krk would not understand the name")
+	}
+	if err := a.setEndpoint("203.0.113.6"); err != nil {
+		t.Fatal(err)
+	}
+	a.status[2] = mesh.Status{Local: "192.168.1.2:51820"}
+	if err := a.setEndpoint("waw.example.com"); err != nil || a.state.Hosts[1].Endpoint != "waw.example.com:51820" {
+		t.Fatal(err, a.state.Hosts[1])
+	}
+}

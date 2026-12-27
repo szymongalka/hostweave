@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -15,19 +16,29 @@ func TrustName(host int) string { return fmt.Sprintf("%s%d", trustPrefix(host), 
 
 func trustPrefix(host int) string { return fmt.Sprintf("hostweave-h%d-", host) }
 
+// RevokeAll takes away every access given through the network: of its hosts and of its certificates.
+func RevokeAll() error {
+	return revoke(func(name string) bool { return strings.HasPrefix(name, CertName) || anyHost.MatchString(name) })
+}
+
+var anyHost = regexp.MustCompile("^" + strings.Replace(trustPrefix(0), "0", "[0-9]+", 1))
+
 // RevokeTrust takes access to this Incus away from the hosts: their certificates and tokens not used yet.
 func RevokeTrust(hosts []int) error {
 	if len(hosts) == 0 {
 		return nil
 	}
-	revoked := func(name string) bool {
+	return revoke(func(name string) bool {
 		for _, h := range hosts {
 			if strings.HasPrefix(name, trustPrefix(h)) {
 				return true
 			}
 		}
 		return false
-	}
+	})
+}
+
+func revoke(revoked func(name string) bool) error {
 	// Tokens first, so that none turns into a certificate after the certificates were checked.
 	var ops map[string][]struct {
 		ID, Class string

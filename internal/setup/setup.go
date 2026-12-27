@@ -17,6 +17,7 @@ import (
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
 	"hostweave/internal/i18n"
+	"hostweave/internal/incus"
 	"hostweave/internal/mesh"
 	"hostweave/internal/network"
 	"hostweave/internal/system"
@@ -33,6 +34,11 @@ func Leave() error {
 	var err error
 	if system.Exists("/etc/systemd/system/hostweave.service") {
 		_, err = system.Run("systemctl", "disable", "--now", "hostweave", "hostweave-net")
+	}
+	if system.Exists(incus.SocketPath) { // after the agent has stopped, because it would give the access back
+		if e := incus.RevokeAll(); e != nil {
+			err = errors.Join(err, fmt.Errorf("could not take away the access to Incus: %w", e))
+		}
 	}
 	links, _ := net.Interfaces()
 	for _, l := range links {

@@ -122,6 +122,7 @@
   "copying data": "kopiowanie danych",
   "Could not create the QR code. Press s to save the files.": "Nie udało się utworzyć kodu QR. Naciśnij s, aby zapisać pliki.",
   "could not stop the instance: %w": "instancja nie dała się zatrzymać: %w",
+  "could not take away the access to Incus: %w": "nie udało się odebrać dostępu do Incusa: %w",
   "Create a storage pool for instances": "Utwórz pulę dyskową na instancje",
   "Create certificate": "Utwórz certyfikat",
   "Create certificate %s for the Incus web UI": "Utwórz certyfikat %s do webui Incusa",

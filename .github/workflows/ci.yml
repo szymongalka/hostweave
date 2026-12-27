@@ -57,7 +57,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends incus btrfs-progs >/dev/null
           sudo iptables -P FORWARD ACCEPT # Docker blocks it
-          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0 # it stops containers inside containers
       - run: make lab
       - if: failure()
         run: sudo sh -c 'tail -n 60 /tmp/hw-lab.*/host-*.log; dmesg | grep -i denied | tail -n 20'

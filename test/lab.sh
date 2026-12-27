@@ -104,6 +104,10 @@ make_base() {
 		apt-get clean
 		rm -rf /var/lib/incus/* # every host needs its own certificate
 		: >/etc/machine-id"
+	if grep -q ^ID=ubuntu /etc/os-release; then # its newer AppArmor misreads the rules from Debian inside and blocks everything
+		incus exec $base -- sh -ec "mkdir -p /etc/systemd/system/incus.service.d
+			printf '[Service]\nEnvironment=INCUS_SECURITY_APPARMOR=false\n' >/etc/systemd/system/incus.service.d/lab.conf"
+	fi
 	incus stop $base
 	incus config set $base user.release="$from"
 }

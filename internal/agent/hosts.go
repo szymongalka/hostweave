@@ -14,6 +14,8 @@ import (
 	"hostweave/internal/network"
 )
 
+const inviteFor = time.Hour
+
 func (a *Agent) invite() (string, error) {
 	a.Lock()
 	defer a.Unlock()
@@ -29,7 +31,7 @@ func (a *Agent) invite() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	a.State.Hosts[id] = mesh.Host{ID: id, PubKey: pub, Pending: true, Inviter: me.ID, Expires: time.Now().Add(time.Hour).Unix(), Updated: mesh.Stamp(a.State.Hosts[id].Updated)}
+	a.State.Hosts[id] = mesh.Host{ID: id, PubKey: pub, Pending: true, Inviter: me.ID, Expires: time.Now().Add(inviteFor).Unix(), Updated: mesh.Stamp(a.State.Hosts[id].Updated)}
 	a.Save()
 	a.Poke()
 	return mesh.EncodeToken(mesh.Token{ID: id, Key: priv, Inviter: me.ID, InviterKey: me.PubKey, Endpoint: me.Endpoint}), nil
@@ -38,12 +40,16 @@ func (a *Agent) invite() (string, error) {
 func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	a.Lock()
 	defer a.Unlock()
-	h := a.State.Hosts[id]
-	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey { // our first reply was lost
+	h, known := a.State.Hosts[id]
+	if !known || id == a.Local.ID {
+		return api.JoinResp{}, errInvite // a connection from this host or from outside the network
+	}
+	// Our first reply was lost. Only for a while, because the key is public and any user of that host could ask.
+	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey && time.Since(time.Unix(0, h.Updated)) < inviteFor {
 		return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.State.Clone()}}, nil
 	}
 	if !h.Pending || h.Deleted || h.Inviter != a.Local.ID || time.Now().Unix() > h.Expires {
-		return api.JoinResp{}, errors.New("the invite is invalid or has already been used")
+		return api.JoinResp{}, errInvite
 	}
 	if !mesh.NameRE.MatchString(r.Name) {
 		return api.JoinResp{}, errors.New("host name is not allowed")
@@ -95,6 +101,7 @@ func (a *Agent) removeHost(id int) error {
 
 var (
 	errLastPublic = errors.New("this is the only public host; the network would fall apart without it")
+	errInvite     = errors.New("the invite is invalid or has already been used")
 	errNoClient   = errors.New("no such client")
 )
 

@@ -568,6 +568,7 @@
   "The host will lose its connection to the network. Joining again requires a new invite.": "Host straci połączenie z siecią. Ponowne dołączenie wymaga nowego zaproszenia.",
   "the instance has no pinned address yet, try again in a moment": "instancja nie ma jeszcze przypiętego adresu, spróbuj za chwilę",
   "the instance is already on this host": "instancja już jest na tym hoście",
+  "the instance is ephemeral, so stopping it for the move would delete it; set ephemeral to false in Incus first": "instancja jest efemeryczna, więc zatrzymanie jej na czas przenoszenia by ją usunęło; najpierw ustaw w Incusie ephemeral na false",
   "the instance is no longer on this host": "instancji nie ma już na tym hoście",
   "the instance is not on this host": "instancji nie ma na tym hoście",
   "The instance will use the new address after a restart.": "Instancja użyje nowego adresu po ponownym uruchomieniu.",

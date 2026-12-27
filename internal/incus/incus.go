@@ -197,6 +197,7 @@ func diff(cur, want map[string]string) map[string]string {
 func Instances() ([]mesh.Instance, error) {
 	var raw []struct {
 		Name, Project, Type, Status string
+		Ephemeral                   bool
 		Config                      map[string]string            `json:"expanded_config"`
 		Devices                     map[string]map[string]string `json:"expanded_devices"`
 		State                       *struct {
@@ -211,7 +212,7 @@ func Instances() ([]mesh.Instance, error) {
 	}
 	out := []mesh.Instance{}
 	for _, r := range raw {
-		in := mesh.Instance{Name: r.Name, Project: r.Project, Type: r.Type, Status: r.Status}
+		in := mesh.Instance{Name: r.Name, Project: r.Project, Type: r.Type, Status: r.Status, Ephemeral: r.Ephemeral}
 		for dev, d := range r.Devices {
 			if _, ok := mesh.Pools[d["network"]]; d["type"] != "nic" || !ok {
 				continue

@@ -69,6 +69,12 @@ Until then, and also where a direct connection is impossible, traffic goes throu
 networks use a different port for every destination; two hosts that are both behind such a NAT never connect directly.
 Forward UDP 51820 to one of them and give it a public address with `hostweave endpoint` to change that.
 
+If the router is a plain Linux machine, for example a Proxmox host with a `masquerade` rule, its firewall must drop packets from
+the internet that nobody asked for, as home routers do. If it accepts them, it changes the port of your host and the direct
+connection fails:
+
+    iifname "eth0" udp dport 51820 ct state new drop    # nftables, in a chain with "hook input"
+
 `hostweave status` shows for every host whether the connection is direct.
 
 ## Domain names and changing addresses

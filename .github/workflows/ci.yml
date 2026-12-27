@@ -55,6 +55,6 @@ jobs:
           echo "deb [signed-by=/etc/apt/keyrings/zabbly.asc] https://pkgs.zabbly.com/incus/stable $(. /etc/os-release; echo $VERSION_CODENAME) main" |
             sudo tee /etc/apt/sources.list.d/zabbly-incus-stable.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends incus btrfs-progs "linux-modules-extra-$(uname -r)" >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends incus btrfs-progs >/dev/null
           sudo iptables -P FORWARD ACCEPT # Docker blocks it
       - run: make lab

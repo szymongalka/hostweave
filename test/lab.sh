@@ -114,13 +114,14 @@ machine() { # machine NAME NETWORK ADDRESS GATEWAY
 	printf '[Match]\nName=eth0\n[Network]\nAddress=%s/24\nGateway=%s\nDNS=203.0.113.1\n' "$3" "$4" | incus file push -q - "hw-lab-$1/etc/systemd/network/eth0.network"
 }
 
-router() { # router NAME ADDRESS NETWORK INSIDE
+router() { # router NAME ADDRESS NETWORK INSIDE; like at home, it drops what nobody inside asked for
 	machine "$1" hwlab-wan "$2" 203.0.113.1
 	incus config device add "hw-lab-$1" eth1 nic network="$3" name=eth1
 	printf '[Match]\nName=eth1\n[Network]\nAddress=%s/24\n' "$4" | incus file push -q - "hw-lab-$1/etc/systemd/network/eth1.network"
 	boot "$1"
 	on "$1" "systemctl disable -q --now incus.socket incus.service; sysctl -q net.ipv4.ip_forward=1
-		nft 'table ip nat { chain out { type nat hook postrouting priority srcnat; oifname eth0 masquerade; }; }'"
+		nft 'table ip nat { chain out { type nat hook postrouting priority srcnat; oifname eth0 masquerade; }; }
+			table ip fw { chain in { type filter hook input priority filter; iifname eth0 ct state new drop; }; }'"
 }
 
 start_hosts() {

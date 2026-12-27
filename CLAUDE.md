@@ -54,6 +54,8 @@ it explains the network and lists every package. The rules in [CONTRIBUTING.md](
 - WireGuard tells only the time of the last handshake, which are up to 3 minutes apart. `Peer.Alive` counts received bytes instead.
 - Most routers do not send packets for their own public address back inside (no hairpin NAT), so two hosts behind one of them
   need their local addresses.
+- A Linux router that accepts unsolicited packets remembers them, and then gives the host behind it another port, so opening
+  the way from both sides fails. The routers in `test/lab.sh` drop them, like the ones at home.
 - Incus does not add a certificate twice: after a host leaves and returns, the old trust has to be revoked first.
 - `/var/lib/incus` must not be copied between hosts: they would have the same certificate.
 - Docker sets the `FORWARD` policy to `DROP`, which cuts off the bridges of Incus.

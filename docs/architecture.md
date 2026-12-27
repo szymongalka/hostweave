@@ -18,6 +18,13 @@ Hosts form a full WireGuard mesh. Inside it every pair has a GRE tunnel, over wh
 Incus announces each instance address to BIRD as a separate route, which is why an address can move to another host.
 When two hosts cannot connect directly, traffic goes through a third.
 
+**Finding each other.** A host behind NAT does not know its external address, but the hosts it talks to see it. Every host publishes
+in its status at which address it sees each of the others, and what its own local address is. When a peer has sent nothing for
+15 seconds, the agent tries its possible addresses in turn, 15 seconds each: the configured one, the local one if some
+host sees both at the same external address, and the ones reported by the others. The turn follows the clock, so both sides
+send at the same time, which opens the way through two NATs. A peer that answers keeps its address, also when it later sends
+from another one: WireGuard follows it by itself.
+
 | Range | Purpose |
 |---|---|
 | 100.64.0.0/13 | hosts, `100.64.0.N` |
@@ -45,6 +52,10 @@ A host is considered unavailable after 30 s of silence.
 Every few seconds the agent compares the registry with what is running on the system and fixes the differences.
 It does not touch traffic, which is carried by the kernel, WireGuard and the routes from BIRD.
 
+The agent has two loops that do not wait for each other. One takes care of the network, the state shared with other hosts and
+reverting changes. The other takes care of Incus on this host: addresses of instances, ACLs, certificates and moves. They share only
+the registry, so an Incus that hangs, or a bug on that side, does not affect the network. Such an error is shown in `hostweave status`.
+
 ## Code
 
 | Directory | Contents |
@@ -65,3 +76,4 @@ It does not touch traffic, which is carried by the kernel, WireGuard and the rou
 | `internal/setup` | installation, upgrade, leaving |
 | `internal/system` | system commands and files |
 | `internal/tui` | the text interface |
+| `test/lab.sh` | a test on four real hosts, `make lab` |

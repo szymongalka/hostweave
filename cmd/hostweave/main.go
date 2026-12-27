@@ -24,9 +24,10 @@ const usage = `hostweave - a shared network for standalone Incus hosts
 
   hostweave                              text interface (TUI)
   hostweave setup                        guided setup of the first host
-  hostweave init --name N --endpoint IP  create the network on the first, public host
+  hostweave init --name N --endpoint IP|DOMAIN
+                                       create the network on the first, public host
   hostweave invite                       print the command that joins a new host (valid for one hour)
-  hostweave join TOKEN --name N [--endpoint IP]
+  hostweave join TOKEN --name N [--endpoint IP|DOMAIN]
                                        join this host; --endpoint only for a public host
   hostweave status [--json]              network state
   hostweave move [FROM_HOST:]INSTANCE HOST [--project P]

@@ -2,6 +2,14 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
+## Unreleased
+
+- Hosts behind NAT connect directly more often. Those behind the same router use their local addresses, and those behind different
+  routers find each other again after one of the addresses changes, usually within a minute.
+- A public host can have a domain name instead of an address: `hostweave endpoint home.example.com`. Its address is checked regularly.
+  All hosts need this version first.
+- An error in the part that looks after Incus, or in the view of all hosts, no longer stops the agent. It is shown in `hostweave status`.
+
 ## 26.12.5
 
 - A new instance keeps the address it got from DHCP also when it starts right after being created. Before, it often got

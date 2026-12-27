@@ -1,5 +1,7 @@
 # Web panel
 
+![Instances of all hosts in the panel](images/instances.png)
+
 The panel is off by default. Turn it on separately on every host where it should run:
 
     hostweave cert add jan-laptop

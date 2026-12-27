@@ -197,7 +197,6 @@ func diff(cur, want map[string]string) map[string]string {
 func Instances() ([]mesh.Instance, error) {
 	var raw []struct {
 		Name, Project, Type, Status string
-		Profiles                    []string
 		Config                      map[string]string            `json:"expanded_config"`
 		Devices                     map[string]map[string]string `json:"expanded_devices"`
 		State                       *struct {
@@ -206,13 +205,14 @@ func Instances() ([]mesh.Instance, error) {
 				Addresses []struct{ Family, Address, Scope string }
 			}
 		}
+		Profiles []string
 	}
 	if err := Call("GET", "/1.0/instances?recursion=2&all-projects=true", nil, &raw); err != nil {
 		return nil, err
 	}
 	out := []mesh.Instance{}
 	for _, r := range raw {
-		in := mesh.Instance{Name: r.Name, Project: r.Project, Type: r.Type, Status: r.Status, Profiles: r.Profiles}
+		in := mesh.Instance{Name: r.Name, Project: r.Project, Type: r.Type, Status: r.Status}
 		for dev, d := range r.Devices {
 			if _, ok := mesh.Pools[d["network"]]; d["type"] != "nic" || !ok {
 				continue
@@ -235,6 +235,7 @@ func Instances() ([]mesh.Instance, error) {
 			in.Nics = append(in.Nics, n)
 		}
 		slices.SortFunc(in.Nics, func(a, b mesh.Nic) int { return strings.Compare(a.Device, b.Device) })
+		in.Profiles = r.Profiles
 		out = append(out, in)
 	}
 	slices.SortFunc(out, func(a, b mesh.Instance) int { return strings.Compare(a.Project+"/"+a.Name, b.Project+"/"+b.Name) })

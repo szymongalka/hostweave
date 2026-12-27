@@ -131,6 +131,23 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 	}
 }
 
+// The guest does not stop in time, but may still do so later. Then somebody has to start it again.
+func TestLateStopIsWatched(t *testing.T) {
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
+	}))
+	starts := fakeCommand(t, `[ "$1" != stop ] || exit 1
+`+logStart)
+	if k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {}) == nil {
+		t.Fatal("the instance did not stop")
+	}
+	if err := k.resumeMoves([]mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}); err != nil || starts() != "db" {
+		t.Fatal("left stopped for good", err, starts())
+	}
+}
+
 // The copy fails and Incus refuses to start the instance again at once.
 func TestFailedStartIsRepeated(t *testing.T) {
 	k := testKeeper(t)

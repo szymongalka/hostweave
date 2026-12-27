@@ -129,15 +129,11 @@ func newWizard(name, ip, user string) wizard {
 func publicIP() string {
 	addrs, _ := net.InterfaceAddrs()
 	for _, a := range addrs {
-		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && public(p.Addr()) {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && mesh.IsPublic(p.Addr()) {
 			return p.Addr().String()
 		}
 	}
 	return ""
-}
-
-func public(a netip.Addr) bool {
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !netip.MustParsePrefix("100.64.0.0/10").Contains(a)
 }
 
 func (m wizard) Init() tea.Cmd { return nil }
@@ -350,7 +346,7 @@ func (m wizard) screen() string {
 		body = f.view(w-2) + "\n"
 		if m.step == stepHost {
 			body += help(i18n.T("Hosts and clients connect to this address. UDP ports 51820 and 51821 must be open to the internet."))
-			if a, err := netip.ParseAddr(strings.TrimSpace(f.fields[hostIP].text)); err == nil && !public(a) {
+			if a, err := netip.ParseAddr(strings.TrimSpace(f.fields[hostIP].text)); err == nil && !mesh.IsPublic(a) {
 				body += "\n" + sWarn.Render(text.Render(i18n.T("This address is not public, so it will work only within the local network.")))
 			}
 			body += "\n" + help(i18n.T("To join an existing network instead, run there: hostweave invite"))

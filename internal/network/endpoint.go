@@ -52,12 +52,12 @@ func choose(eps []string, now time.Time) string {
 }
 
 // observed returns the address of the host in the newest report of public hosts, or of those behind NAT.
-// The latter may see a private address, which means nothing elsewhere.
+// The latter may see an address that means nothing elsewhere.
 func observed(id int, st mesh.State, status map[int]mesh.Status, public bool) string {
 	best, bestSeq := "", int64(0)
 	for _, h := range st.Active() {
 		s := status[h.ID]
-		if ep := s.Endpoints[id]; h.ID != id && (h.Endpoint != "") == public && s.Seq > bestSeq && ep != "" && (public || !addr(ep).IsPrivate()) {
+		if ep := s.Endpoints[id]; h.ID != id && (h.Endpoint != "") == public && s.Seq > bestSeq && ep != "" && (public || mesh.IsPublic(addr(ep))) {
 			best, bestSeq = ep, s.Seq
 		}
 	}

@@ -77,9 +77,14 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 	case cmd == "oidc off":
 		c.OIDC = nil
 	case cmd == "oidc":
-		if o.URL, err = panel.Origin(o.URL); err != nil {
+		if o.URL == "" {
 			return errors.New(webUsage)
 		}
+		origin, err := panel.Origin(o.URL)
+		if err != nil {
+			return fmt.Errorf("invalid panel address %s; use https:// and the host name only, for example https://panel.example.com", o.URL)
+		}
+		o.URL = origin
 		if o.Secret, err = panel.ReadSecret(secretFile); err != nil {
 			return err
 		}

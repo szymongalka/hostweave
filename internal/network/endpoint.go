@@ -166,7 +166,7 @@ func (c *nameCache) problem(ep string) error {
 		return nil
 	}
 	host, _, _ := net.SplitHostPort(ep)
-	return fmt.Errorf("no address found for %s; check the name and the DNS on this host", host)
+	return fmt.Errorf("cannot find the address of %s; check the name and the DNS on this host", host)
 }
 
 // hearing remembers when each peer last sent anything, because WireGuard only tells about handshakes,

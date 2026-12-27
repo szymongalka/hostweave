@@ -211,6 +211,14 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(w, object{"configs": object{}}, nil)
 		return
 	}
+	if path == "images/aliases" && r.Method == http.MethodPost {
+		if target, _ := body["target"].(string); f.objects["images/"+target] == nil {
+			reply(w, nil, fail(http.StatusNotFound, "Image not found"))
+			return
+		}
+		reply(w, object{}, nil)
+		return
+	}
 	if len(parts) == 1 {
 		if r.Method == http.MethodPost {
 			name, _ := body["name"].(string)

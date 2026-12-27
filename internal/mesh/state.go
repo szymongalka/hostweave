@@ -62,6 +62,7 @@ type Status struct {
 type Instance struct {
 	Name, Project, Type, Status string
 	Nics                        []Nic
+	Profiles                    []string `json:"-"`
 }
 
 type Nic struct {

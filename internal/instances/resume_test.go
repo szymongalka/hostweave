@@ -152,6 +152,27 @@ func TestFailedStartIsRepeated(t *testing.T) {
 	}
 }
 
+// What the new host lacks is found while the instance still runs.
+func TestMoveNeedsProjectAndProfiles(t *testing.T) {
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "shop", "status": "Running", "profiles": []string{"default", "big"}}})
+	}))
+	for _, c := range []struct{ missing, want string }{
+		{"/projects/shop", "host krk has no project shop"},
+		{"/profiles/big?project=shop", "host krk has no profile big"},
+	} {
+		commands := fakeCommand(t, `case $1$2 in query*`+c.missing+`) echo "Error: not found" >&2; exit 1 ;; esac
+[ "$1" = query ] || echo "$1" >>"$log"
+`)
+		err := k.doMove(mesh.Instance{Name: "db", Project: "shop"}, mesh.Host{ID: 2, Name: "krk"}, func(string) {})
+		if err == nil || !strings.Contains(err.Error(), c.want) || commands() != "" {
+			t.Fatalf("got %v, want %q; commands: %q", err, c.want, commands())
+		}
+	}
+}
+
 // An instance gets its address with the first start, so there is nothing to wait for before it.
 func TestMoveBeforeFirstStart(t *testing.T) {
 	k := testKeeper(t)

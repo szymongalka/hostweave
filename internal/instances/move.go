@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -104,6 +105,9 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 	if err := k.ensureRemote(remote, dst.ID); err != nil {
 		return err
 	}
+	if err := canTake(remote, dst.Name, in); err != nil {
+		return err
+	}
 	running, stopped := in.Status == "Running", false
 	if running {
 		m := moving{Project: in.Project, Name: in.Name, To: dst.ID}
@@ -140,6 +144,30 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "start", remote+":"+in.Name, "--project", in.Project); err != nil {
 			stopped = true
 			return fmt.Errorf("moved, but could not start: %w", err)
+		}
+	}
+	return nil
+}
+
+// canTake finds what the new host lacks before the instance is stopped, because Incus would refuse the copy only after that.
+func canTake(remote, host string, in mesh.Instance) error {
+	has := func(path string) (bool, error) {
+		_, err := system.Run("incus", "query", remote+":/1.0/"+path)
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "not found") {
+			return false, nil
+		}
+		return true, err
+	}
+	if ok, err := has("projects/" + url.PathEscape(in.Project)); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("host %s has no project %s; create it there first", host, in.Project)
+	}
+	for _, p := range in.Profiles {
+		if ok, err := has("profiles/" + url.PathEscape(p) + "?project=" + url.QueryEscape(in.Project)); err != nil {
+			return err
+		} else if !ok {
+			return fmt.Errorf("host %s has no profile %s; create it there first", host, p)
 		}
 	}
 	return nil

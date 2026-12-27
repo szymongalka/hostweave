@@ -36,11 +36,23 @@ type MoveReq struct {
 	From, To      int
 }
 
-var meshHTTP = &http.Client{Timeout: 5 * time.Second}
+var meshHTTP = &http.Client{}
+
+// How long to wait for the agent of another host. It answers most questions from memory, but asks its Incus for access.
+var (
+	peerAnswer  = 5 * time.Second // a variable for tests
+	trustAnswer = 40 * time.Second
+)
 
 func Peer(addr, secret, path string, in, out any) error {
 	b, _ := json.Marshal(in)
-	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, mesh.APIPort, path), bytes.NewReader(Pack(b)))
+	limit := peerAnswer
+	if path == "/trust" {
+		limit = trustAnswer
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", fmt.Sprintf("http://%s:%d%s", addr, mesh.APIPort, path), bytes.NewReader(Pack(b)))
 	if err != nil {
 		return err
 	}

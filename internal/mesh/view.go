@@ -102,9 +102,16 @@ func (v View) RuleHost(r Rule) string {
 	return v.State.Hosts[r.Host].Name
 }
 
+// HostByName finds a host by its name or number. The name comes first, because it may consist of digits.
 func (v View) HostByName(name string) (int, error) {
-	for _, h := range v.State.Active() {
-		if strings.EqualFold(h.Name, name) || name == strconv.Itoa(h.ID) {
+	hosts := v.State.Active()
+	for _, h := range hosts {
+		if strings.EqualFold(h.Name, name) {
+			return h.ID, nil
+		}
+	}
+	for _, h := range hosts {
+		if name == strconv.Itoa(h.ID) {
 			return h.ID, nil
 		}
 	}

@@ -5,6 +5,7 @@ package cluster
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -214,6 +215,22 @@ func TestRefusedForSilentHostAndCertificates(t *testing.T) {
 		t.Fatal(code, v)
 	}
 	if code, v, _ := n.ask("DELETE", "/1.0/certificates/bb", ""); code != 200 {
+		t.Fatal(code, v)
+	}
+}
+
+// "Not found" would mean that the image was deleted.
+func TestImageOnFailingHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[1].put("images/abc", object{"fingerprint": "abc"})
+	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code != 200 {
+		t.Fatal(code, v)
+	}
+	if code, v, _ := n.ask("GET", "/1.0/images/def?project=default", ""); code != http.StatusNotFound {
+		t.Fatal(code, v)
+	}
+	n.hosts[1].down = true
+	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code == http.StatusNotFound || !strings.Contains(fmt.Sprint(v), "fra: ") {
 		t.Fatal(code, v)
 	}
 }

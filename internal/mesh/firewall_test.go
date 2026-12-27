@@ -41,6 +41,23 @@ func TestValidRule(t *testing.T) {
 	}
 }
 
+func TestRuleSourceForms(t *testing.T) {
+	for from, want := range map[string]string{
+		"Internet":               "internet",
+		" 203.0.113.7 ":          "203.0.113.7/32",
+		"::ffff:203.0.113.7":     "203.0.113.7/32", // nftables sees such packets as IPv4, so an IPv6 rule would never match
+		"::ffff:203.0.113.0/120": "203.0.113.0/24",
+		"2001:DB8::1/32":         "2001:db8::/32",
+	} {
+		if r := NormRule(Rule{Proto: "tcp", Ports: "443", From: from}); r.From != want {
+			t.Errorf("%q: %q, want %q", from, r.From, want)
+		}
+	}
+	if ValidRule(NormRule(Rule{Proto: "tcp", Ports: "443", From: "::ffff:100.96.0.5"})) == nil {
+		t.Error("accepted a VPN client written as IPv6")
+	}
+}
+
 func TestPortsMustBeCanonical(t *testing.T) {
 	for _, p := range []string{"+443", "0443", "80-080", "80-80"} {
 		if ValidRule(Rule{Proto: "tcp", Ports: p, From: "internet"}) == nil {

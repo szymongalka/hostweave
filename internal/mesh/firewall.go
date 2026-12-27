@@ -84,9 +84,14 @@ func ValidRule(r Rule) error {
 
 func NormRule(r Rule) Rule {
 	r.Proto = strings.ToLower(r.Proto)
+	r.From = strings.ToLower(strings.TrimSpace(r.From))
 	if a, err := netip.ParseAddr(r.From); err == nil {
 		r.From = netip.PrefixFrom(a, a.BitLen()).String()
-	} else if p, err := netip.ParsePrefix(r.From); err == nil {
+	}
+	if p, err := netip.ParsePrefix(r.From); err == nil {
+		if p.Addr().Is4In6() && p.Bits() >= 96 { // the firewall sees such an address as IPv4
+			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
+		}
 		r.From = p.Masked().String()
 	}
 	if lo, hi, err := r.PortRange(); err == nil {

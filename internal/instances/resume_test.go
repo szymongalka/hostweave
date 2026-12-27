@@ -110,6 +110,21 @@ func TestInterruptedMoveGivesUp(t *testing.T) {
 	}
 }
 
+// Incus would try to move its memory as well, which needs a separate setup on both hosts.
+func TestPausedInstanceIsNotMoved(t *testing.T) {
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Frozen"}})
+	}))
+	commands := fakeCommand(t, `[ "$1" != move ] || echo "$1" >>"$log"
+`)
+	err := k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
+	if err == nil || !strings.Contains(err.Error(), "paused") || commands() != "" {
+		t.Fatal(err, commands())
+	}
+}
+
 // doMove leaves the entry only when the agent ends in the middle.
 func TestMoveIsSavedWhileStopped(t *testing.T) {
 	k := testKeeper(t)

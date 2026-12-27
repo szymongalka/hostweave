@@ -29,6 +29,34 @@ func testKeeper(t *testing.T) *Keeper {
 	return k
 }
 
+// "none" is a setting of Incus: this NIC is to have no IPv4 address.
+func TestNicWithoutAddress(t *testing.T) {
+	k := testKeeper(t)
+	const mac = "02:00:00:00:00:01"
+	k.State.Leases["100.80.0.5"] = mesh.Lease{IP: "100.80.0.5", Key: mac, Name: "db", Project: "default", Host: 1, Updated: 1}
+	changed := false
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if changed = changed || r.Method != "GET"; changed {
+			incustest.Reply(w, nil)
+			return
+		}
+		db := map[string]any{"name": "db", "project": "default", "status": "Stopped", "expanded_devices": map[string]any{
+			"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": mac, "ipv4.address": "none", "security.ipv4_filtering": "true"}}}
+		if r.URL.Path == "/1.0/instances" {
+			incustest.Reply(w, []any{db})
+		} else {
+			incustest.Reply(w, db)
+		}
+	}))
+	k.addresses()
+	if changed {
+		t.Error("replaced the setting of the user with an address")
+	}
+	if !k.State.Leases["100.80.0.5"].Deleted {
+		t.Error("the address the NIC had before is still taken")
+	}
+}
+
 func TestBugDoesNotStopTheLoop(t *testing.T) {
 	k := testKeeper(t)
 	k.guarded(func() { k.State.Leases = nil; k.State.Leases["100.80.0.5"] = mesh.Lease{} })
@@ -180,33 +208,5 @@ func TestAddressFilter(t *testing.T) {
 	k.addresses() // the list is read again only now
 	if d := eth0(list[5]); d[incus.FilterKey] != "true" {
 		t.Error("no filter after the instance got its address", d)
-	}
-}
-
-// "none" is a setting of Incus: this NIC is to have no IPv4 address.
-func TestNicWithoutAddress(t *testing.T) {
-	k := testKeeper(t)
-	const mac = "02:00:00:00:00:01"
-	k.State.Leases["100.80.0.5"] = mesh.Lease{IP: "100.80.0.5", Key: mac, Name: "db", Project: "default", Host: 1, Updated: 1}
-	changed := false
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if changed = changed || r.Method != "GET"; changed {
-			incustest.Reply(w, nil)
-			return
-		}
-		db := map[string]any{"name": "db", "project": "default", "status": "Stopped", "expanded_devices": map[string]any{
-			"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": mac, "ipv4.address": "none", "security.ipv4_filtering": "true"}}}
-		if r.URL.Path == "/1.0/instances" {
-			incustest.Reply(w, []any{db})
-		} else {
-			incustest.Reply(w, db)
-		}
-	}))
-	k.addresses()
-	if changed {
-		t.Error("replaced the setting of the user with an address")
-	}
-	if !k.State.Leases["100.80.0.5"].Deleted {
-		t.Error("the address the NIC had before is still taken")
 	}
 }

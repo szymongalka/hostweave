@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"hostweave/internal/agent"
 	"hostweave/internal/api"
 	"hostweave/internal/system"
 )
@@ -96,7 +97,7 @@ func installServices() error {
 	return errors.Join(startServices(func(args ...string) error {
 		_, err := system.RunIn(time.Minute, "", "systemctl", args...)
 		return err
-	}), waitForAgent())
+	}), waitForSocket(api.SocketPath, startLimit))
 }
 
 // startServices restarts everything with the new program. Once the old agent is stopped, a failure must not
@@ -114,15 +115,19 @@ func startServices(systemctl func(args ...string) error) error {
 	return errors.Join(errs...)
 }
 
-// waitForAgent makes commands run right after the installation work.
-func waitForAgent() error {
-	var err error
-	for range 50 {
-		var c net.Conn
-		if c, err = net.Dial("unix", api.SocketPath); err == nil {
+// startLimit covers a start of the agent with a busy or hung Incus: it sets up the network, waits for Incus
+// and only then answers commands.
+const startLimit = agent.IncusPatience + 30*time.Second
+
+// waitForSocket waits for the agent, which makes commands run right after the installation work.
+func waitForSocket(path string, limit time.Duration) error {
+	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
+		c, err := net.Dial("unix", path)
+		if err == nil {
 			return c.Close()
 		}
-		time.Sleep(200 * time.Millisecond)
+		if time.Now().After(end) {
+			return err
+		}
 	}
-	return err
 }

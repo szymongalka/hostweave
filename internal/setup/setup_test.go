@@ -4,9 +4,14 @@ package setup
 
 import (
 	"errors"
+	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"hostweave/internal/agent"
 	"hostweave/internal/mesh"
 	"hostweave/internal/system"
 )
@@ -65,5 +70,24 @@ func TestNoMoves(t *testing.T) {
 	}
 	if err := noMoves(mesh.View{}, errors.New("agent is down")); err != nil {
 		t.Fatal("a dead agent must not block the upgrade:", err)
+	}
+}
+
+func TestWaitForAgent(t *testing.T) {
+	dir, err := os.MkdirTemp("", "hw") // t.TempDir is too long for a socket path on macOS
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	if waitForSocket(path, 0) == nil {
+		t.Fatal("there is no agent")
+	}
+	time.AfterFunc(300*time.Millisecond, func() { _, _ = net.Listen("unix", path) })
+	if err := waitForSocket(path, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if startLimit <= agent.IncusPatience {
+		t.Fatal("a hung Incus makes a good installation look failed")
 	}
 }

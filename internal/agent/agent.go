@@ -74,21 +74,21 @@ func (a *Agent) call(addr, path string, in, out any) error {
 	return api.Peer(addr, a.Local.Secret, path, in, out)
 }
 
-// incusPatience is how long the start waits for Incus. A healthy one makes it, a hung one must not hold up the network.
-const incusPatience = 15 * time.Second
+// IncusPatience is how long the start waits for Incus. A healthy one makes it, a hung one must not hold up the network.
+const IncusPatience = 15 * time.Second
 
 func (a *Agent) Run() error {
 	a.network()
 	learned := make(chan struct{})
 	configured, listed := a.incus.Start(learned)
-	waitUpTo(incusPatience, configured)
+	waitUpTo(IncusPatience, configured)
 	if err := a.serve(); err != nil {
 		return err
 	}
 	a.gossip() // learn the leases of others before assigning our own
 	close(learned)
 	go a.trackClients()
-	waitUpTo(incusPatience, listed) // do not tell the others that this host has no instances
+	waitUpTo(IncusPatience, listed) // do not tell the others that this host has no instances
 	tick := time.NewTicker(4 * time.Second)
 	for {
 		a.publish()

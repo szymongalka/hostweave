@@ -19,6 +19,7 @@ host, issue them again with `rekey`. After a host changes its address, correct t
 A host with a [domain name](installation.md#domain-names-and-changing-addresses) has the name there, so it is enough to turn the profile off and on.
 
 `hostweave dns SERVERS --search DOMAINS` sets DNS in new profiles and in the `net0` network.
+`hostweave dns off` clears both, and `hostweave dns --search off` only the domains.
 These servers are reachable on port 53 by every client, even one without a group.
 
 ## Access groups

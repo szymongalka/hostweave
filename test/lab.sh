@@ -309,6 +309,7 @@ public_down() { # the hosts behind NAT must not depend on the only public host
 	local ip far
 	ip=$(address i-c) far=$(address i-d)
 	watch_ping b i-b "$ip" 45
+	trap 'incus start hw-lab-a 2>/dev/null' EXIT # the next checks need it also after a failure
 	incus stop -f hw-lab-a
 	pings c i-c "$far"
 	end_ping
@@ -345,6 +346,7 @@ rejoin() { # c still trusts the certificates of the other hosts from the first t
 
 quiet() { # no errors left behind
 	local h
+	each 'hostweave status >/dev/null'
 	for h in a b c d; do
 		on $h "hostweave status" | tee /dev/stderr | grep '^!' && return 1
 		on $h "journalctl -u hostweave --no-pager" | grep -E 'panic|fatal error|DATA RACE' && return 1
@@ -385,7 +387,7 @@ check "base container with $from" make_base &&
 	check "no errors left" quiet
 }
 if [ $failed -gt 0 ]; then
-	for h in a b c d; do on $h "hostweave status; wg show wg0; journalctl -u hostweave -n 200 --no-pager" >"$logs/host-$h.log" 2>&1; done
+	for h in a b c d; do on $h "hostweave status; wg show wg0; journalctl -u hostweave -n 200 --no-pager; tail -n 20 /var/log/incus/*/lxc.log" >"$logs/host-$h.log" 2>&1; done
 	echo "FAILED: $failed of $count in $((SECONDS - began)) s. Logs: $logs"
 else
 	echo "All $count checks passed in $((SECONDS - began)) s."

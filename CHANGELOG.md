@@ -2,7 +2,7 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
-## Unreleased
+## 26.12.5
 
 - A new instance keeps the address it got from DHCP also when it starts right after being created. Before, it often got
   another one assigned and other hosts could not reach it until a restart.

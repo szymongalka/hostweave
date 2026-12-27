@@ -235,7 +235,7 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !strings.HasPrefix(k, path+"/") || strings.Count(k, "/") != 1 {
 				continue
 			}
-			if q.Get("recursion") == "" {
+			if q.Get("recursion") == "" || q.Get("recursion") == "0" {
 				out = append(out, "/1.0/"+k)
 			} else {
 				out = append(out, f.objects[k])

@@ -17,6 +17,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -430,6 +431,9 @@ func (s *Server) remember(op object, m Member) {
 // ServeHTTP expects a request from a person allowed to control all hosts.
 func (s *Server) ServeHTTP(w http.ResponseWriter, hr *http.Request) {
 	r := &request{Request: hr, w: w, members: s.Members(), query: hr.URL.Query()}
+	if n, err := strconv.Atoi(r.query.Get("recursion")); err != nil || n <= 0 { // Incus takes anything else for no recursion
+		r.query.Del("recursion")
+	}
 	for i, p := range strings.Split(strings.Trim(hr.URL.EscapedPath(), "/"), "/") {
 		v, err := url.PathUnescape(p)
 		if err != nil {

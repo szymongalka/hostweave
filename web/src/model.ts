@@ -109,8 +109,8 @@ export async function newKeys() {
   return { privateKey: b64(jwk.d!), publicKey: b64(jwk.x!) };
 }
 
-// An interface name in Linux can have at most 15 characters.
-export const profileName = (h: Host) => `${h.Name.length > 15 ? `h${h.ID}` : h.Name.toLowerCase()}.conf`;
+// Same as Path in internal/profile: an interface name in Linux can have at most 15 characters.
+export const profileName = (h: Host) => `${h.Name.length > 15 ? `host_${h.ID}` : h.Name.toLowerCase()}.conf`;
 
 // Same content as clientConfig in clients.go.
 export const clientConfig = (c: Client, h: Host, s: Settings, privateKey: string) => `[Interface]

@@ -42,4 +42,12 @@ func TestProfile(t *testing.T) {
 	}
 }
 
+// A host may be named h3, and one with a long name may have the number 3.
+func TestProfileNamesDiffer(t *testing.T) {
+	c := mesh.Client{Name: "laptop", User: "anna"}
+	if a, b := Path(c, mesh.Host{ID: 3, Name: "frankfurt-am-main"}), Path(c, mesh.Host{ID: 5, Name: "h3"}); a == b {
+		t.Fatal("both hosts have the profile", a)
+	}
+}
+
 const testKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

@@ -83,6 +83,12 @@ func (s *Server) allMoves() []move {
 	defer s.mu.Unlock()
 	var out []move
 	now := time.Now()
+	online := map[string]bool{}
+	if len(s.moves) > 0 {
+		for _, m := range s.Members() {
+			online[m.Name] = m.Online
+		}
+	}
 	for id, m := range s.moves {
 		if m.status == "Running" {
 			j, ok := s.Job(m.job)
@@ -95,8 +101,10 @@ func (s *Server) allMoves() []move {
 				m.status, m.err, m.text, m.changed = "Failure", j.Text, j.Text, now
 			case j.Done:
 				m.status, m.text, m.changed = "Success", j.Text, now
-			default:
+			case online[m.host]:
 				m.text, m.changed = j.Text, now
+			case now.Sub(m.changed) > moveLost: // its last report says that the move goes on
+				m.status, m.err, m.changed = "Failure", "host "+m.host+" is not responding; when it is back, check where the instance is", now
 			}
 		} else if now.Sub(m.changed) > moveKept {
 			delete(s.moves, id)

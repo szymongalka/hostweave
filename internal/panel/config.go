@@ -14,7 +14,6 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -23,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"hostweave/internal/cert"
 	"hostweave/internal/system"
 )
 
@@ -117,15 +117,11 @@ func ServerCert(ip string) (tls.Certificate, error) {
 }
 
 func ReadCert(path string) (Cert, error) {
-	b, err := os.ReadFile(path)
+	der, err := cert.Read(path)
 	if err != nil {
 		return Cert{}, err
 	}
-	p, _ := pem.Decode(b)
-	if p == nil || p.Type != "CERTIFICATE" {
-		return Cert{}, fmt.Errorf("%s is not a PEM certificate", path)
-	}
-	c, err := x509.ParseCertificate(p.Bytes)
+	c, err := x509.ParseCertificate(der)
 	if err != nil {
 		return Cert{}, err
 	}

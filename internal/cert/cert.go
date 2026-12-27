@@ -90,15 +90,16 @@ func create(name string, now time.Time) (der, bundle []byte, password string, er
 	return der, bundle, password, err
 }
 
-// Read returns the DER content of a certificate in a PEM file.
+// Read returns the DER content of the first certificate in a PEM file, which may also hold its key.
 func Read(path string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	p, _ := pem.Decode(b)
-	if p == nil || p.Type != "CERTIFICATE" {
-		return nil, fmt.Errorf("%s is not a PEM certificate", path)
+	for p, rest := pem.Decode(b); p != nil; p, rest = pem.Decode(rest) {
+		if p.Type == "CERTIFICATE" {
+			return p.Bytes, nil
+		}
 	}
-	return p.Bytes, nil
+	return nil, fmt.Errorf("%s is not a PEM certificate", path)
 }

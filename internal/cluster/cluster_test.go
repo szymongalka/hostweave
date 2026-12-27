@@ -218,31 +218,6 @@ func TestRefusedForSilentHostAndCertificates(t *testing.T) {
 	}
 }
 
-// An image is made where its instance or snapshot is, and an alias belongs where its image is.
-func TestImageFromInstance(t *testing.T) {
-	n := newNetwork(t, "waw", "fra")
-	waw, fra := n.hosts[0], n.hosts[1]
-	fra.instance("db", "container", "Stopped")
-	for _, source := range []string{`{"type":"instance","name":"db"}`, `{"type":"snapshot","name":"db/before"}`} {
-		waw.log, fra.log = nil, nil
-		delete(fra.objects, "images/")
-		if code, v, _ := n.ask("POST", "/1.0/images?project=default", `{"source":`+source+`}`); code != http.StatusOK {
-			t.Fatal(code, v)
-		}
-		if len(waw.sent("POST images")) != 0 || len(fra.sent("POST images")) != 1 {
-			t.Fatal("sent to a host without the instance", waw.log, fra.log)
-		}
-	}
-	fra.objects["images/abc"] = object{"fingerprint": "abc"}
-	waw.log, fra.log = nil, nil
-	if code, v, _ := n.ask("POST", "/1.0/images/aliases?project=default", `{"name":"web","target":"abc"}`); code != http.StatusOK {
-		t.Fatal(code, v)
-	}
-	if len(waw.sent("POST images")) != 0 || len(fra.sent("POST images")) != 1 {
-		t.Fatal("the alias was sent to a host without the image", waw.log, fra.log)
-	}
-}
-
 func TestSharedChange(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]
@@ -444,6 +419,31 @@ func TestDeleteInUse(t *testing.T) {
 		if f.objects["networks/lab0"] == nil {
 			t.Fatal("removed from", f.name)
 		}
+	}
+}
+
+// An image is made where its instance or snapshot is, and an alias belongs where its image is.
+func TestImageFromInstance(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	waw, fra := n.hosts[0], n.hosts[1]
+	fra.instance("db", "container", "Stopped")
+	for _, source := range []string{`{"type":"instance","name":"db"}`, `{"type":"snapshot","name":"db/before"}`} {
+		waw.log, fra.log = nil, nil
+		delete(fra.objects, "images/")
+		if code, v, _ := n.ask("POST", "/1.0/images?project=default", `{"source":`+source+`}`); code != http.StatusOK {
+			t.Fatal(code, v)
+		}
+		if len(waw.sent("POST images")) != 0 || len(fra.sent("POST images")) != 1 {
+			t.Fatal("sent to a host without the instance", waw.log, fra.log)
+		}
+	}
+	fra.objects["images/abc"] = object{"fingerprint": "abc"}
+	waw.log, fra.log = nil, nil
+	if code, v, _ := n.ask("POST", "/1.0/images/aliases?project=default", `{"name":"web","target":"abc"}`); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	if len(waw.sent("POST images")) != 0 || len(fra.sent("POST images")) != 1 {
+		t.Fatal("the alias was sent to a host without the image", waw.log, fra.log)
 	}
 }
 

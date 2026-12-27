@@ -33,12 +33,11 @@ func TestTrustMayTakeLonger(t *testing.T) {
 		Reply(w, "token", nil)
 	}))
 	defer srv.Close()
-	oldTransport, oldAnswer := meshHTTP.Transport, peerAnswer
-	defer func() { meshHTTP.Transport, peerAnswer = oldTransport, oldAnswer }()
-	meshHTTP.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+	old := meshHTTP
+	defer func() { meshHTTP = old }()
+	meshHTTP = &http.Client{Timeout: 50 * time.Millisecond, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
-	}}
-	peerAnswer = 50 * time.Millisecond
+	}}}
 	var out string
 	if err := Peer("100.64.0.2", "", "/sync", nil, &out); err == nil {
 		t.Fatal("waited too long for a host that does not answer")

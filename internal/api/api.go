@@ -36,29 +36,21 @@ type MoveReq struct {
 	From, To      int
 }
 
-var meshHTTP = &http.Client{}
-
-// How long to wait for the agent of another host. It answers most questions from memory, but asks its Incus for access.
-var (
-	peerAnswer  = 5 * time.Second // a variable for tests
-	trustAnswer = 40 * time.Second
-)
+var meshHTTP = &http.Client{Timeout: 5 * time.Second}
 
 func Peer(addr, secret, path string, in, out any) error {
 	b, _ := json.Marshal(in)
-	limit := peerAnswer
-	if path == "/trust" {
-		limit = trustAnswer
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", fmt.Sprintf("http://%s:%d%s", addr, mesh.APIPort, path), bytes.NewReader(Pack(b)))
+	req, err := http.NewRequest("POST", fmt.Sprintf("http://%s:%d%s", addr, mesh.APIPort, path), bytes.NewReader(Pack(b)))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", secret)
 	req.Header.Set("Content-Encoding", "gzip")
-	resp, err := meshHTTP.Do(req)
+	client := *meshHTTP
+	if path == "/trust" { // the other agent asks its Incus first
+		client.Timeout = trustAnswer
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -69,6 +61,8 @@ func Peer(addr, secret, path string, in, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+const trustAnswer = 40 * time.Second
 
 func Pack(b []byte) []byte {
 	var out bytes.Buffer

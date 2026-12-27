@@ -66,6 +66,9 @@ const usage = `hostweave - a shared network for standalone Incus hosts
   hostweave web oidc off
 `
 
+// alone lists the commands without arguments. An extra one is a mistake: "leave HOST" would disconnect this host.
+var alone = map[string]bool{"invite": true, "status": true, "version": true, "leave": true, "upgrade": true, "confirm": true, "revert": true}
+
 // parse also accepts options after the arguments.
 func parse(fs *flag.FlagSet, args []string) []string {
 	var pos []string
@@ -115,6 +118,9 @@ func main() {
 			fmt.Fprint(os.Stderr, i18n.T(usage))
 			os.Exit(2)
 		}
+	}
+	if alone[cmd] {
+		need(0)
 	}
 	var err error
 	switch cmd {

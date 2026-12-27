@@ -82,7 +82,11 @@ type Job struct {
 	ID, Text    string
 	Done, Error bool
 	Started     int64
+	Ended       int64 `json:",omitempty"` // versions before 26.12.6 do not send it
 }
+
+// Finished returns when a done job ended, as far as it is known.
+func (j Job) Finished() int64 { return max(j.Started, j.Ended) }
 
 type Snapshot struct {
 	State  State

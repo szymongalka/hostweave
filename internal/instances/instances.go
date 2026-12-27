@@ -77,7 +77,7 @@ func (k *Keeper) guarded(f func()) {
 
 // Report fills in the status of this host. It needs the lock.
 func (k *Keeper) Report(st *mesh.Status) {
-	k.jobs = slices.DeleteFunc(k.jobs, func(j mesh.Job) bool { return j.Done && time.Now().Unix()-j.Started > 3600 })
+	k.jobs = slices.DeleteFunc(k.jobs, func(j mesh.Job) bool { return j.Done && time.Now().Unix()-j.Finished() > 3600 })
 	st.Instances, st.Certs, st.Jobs = k.insts, k.accepted, slices.Clone(k.jobs)
 }
 

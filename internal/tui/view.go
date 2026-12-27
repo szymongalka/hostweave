@@ -307,7 +307,7 @@ func (m model) footer() []string {
 				add(sBad, "✗ "+i18n.Text(j.Text))
 			case !j.Done:
 				add(sWarn, "… "+i18n.Text(j.Text))
-			case time.Now().Unix()-j.Started < 300:
+			case time.Now().Unix()-j.Finished() < 300:
 				add(sGood, "✓ "+i18n.Text(j.Text))
 			}
 		}

@@ -17,6 +17,9 @@ import (
 )
 
 func (k *Keeper) setJob(j mesh.Job) {
+	if j.Done {
+		j.Ended = time.Now().Unix()
+	}
 	k.Lock()
 	defer k.Unlock()
 	if i := slices.IndexFunc(k.jobs, func(x mesh.Job) bool { return x.ID == j.ID }); i >= 0 {

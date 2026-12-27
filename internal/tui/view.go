@@ -319,7 +319,9 @@ func (m model) footer() []string {
 		add(sWarn, "! "+i18n.T("Hosts run different versions of the program: hostweave status"))
 	}
 	if len(foot) > 6 {
-		foot = foot[len(foot)-6:]
+		hidden := len(foot) - 5
+		foot = foot[hidden:]
+		add(sWarn, i18n.T("… and %d more, see hostweave status", hidden))
 	}
 	if m.err != nil {
 		add(sBad, i18n.Text(m.err.Error()))

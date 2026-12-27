@@ -36,7 +36,8 @@ type MoveReq struct {
 	From, To      int
 }
 
-var meshHTTP = &http.Client{Timeout: 5 * time.Second}
+// meshHTTP reaches the other hosts directly: http_proxy from the environment is for the internet.
+var meshHTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 2, IdleConnTimeout: 90 * time.Second}}
 
 func Peer(addr, secret, path string, in, out any) error {
 	b, _ := json.Marshal(in)

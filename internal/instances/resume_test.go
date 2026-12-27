@@ -3,7 +3,9 @@
 package instances
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,6 +151,25 @@ func TestFailedStartIsRepeated(t *testing.T) {
 	}
 	if err := k.resumeMoves([]mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}); err != nil || starts() != "db" || len(savedMoves(t)) != 0 {
 		t.Fatal(err, starts())
+	}
+}
+
+// "Not responding" sends the user to look at the network, so it must not stand for an error of the other Incus.
+func TestWhyThereIsNoAccess(t *testing.T) {
+	k := testKeeper(t)
+	fakeCommand(t, "exit 1\n")
+	for _, c := range []struct {
+		err    error
+		silent bool
+	}{
+		{errors.New("Incus on this host: database is locked"), false},
+		{&url.Error{Op: "Post", URL: "http://100.64.0.2:7946/trust", Err: os.ErrDeadlineExceeded}, true},
+	} {
+		k.call = func(int, string, any, any) error { return c.err }
+		err := k.ensureRemote("hostweave-h2", 2)
+		if err == nil || !errors.Is(err, c.err) || strings.Contains(err.Error(), "not responding") != c.silent {
+			t.Errorf("%v: %v", c.err, err)
+		}
 	}
 }
 

@@ -136,6 +136,7 @@
   "Decides only the address pool, not the access.": "Decyduje tylko o puli adresów, nie o dostępie.",
   "Delete the directory %s from this host.": "Usuń katalog %s z tego hosta.",
   "DESCRIPTION": "OPIS",
+  "destination host did not give access to its Incus: %w": "host docelowy nie dał dostępu do swojego Incusa: %w",
   "Description": "Opis",
   "destination host is not responding: %w": "host docelowy nie odpowiada: %w",
   "Device": "Urządzenie",

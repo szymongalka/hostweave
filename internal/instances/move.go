@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -156,7 +157,10 @@ func (k *Keeper) ensureRemote(remote string, id int) error {
 	_, _ = system.Run("incus", "remote", "remove", remote)
 	var token string
 	if err := k.call(id, "/trust", nil, &token); err != nil {
-		return fmt.Errorf("destination host is not responding: %w", err)
+		if _, silent := errors.AsType[*url.Error](err); silent {
+			return fmt.Errorf("destination host is not responding: %w", err)
+		}
+		return fmt.Errorf("destination host did not give access to its Incus: %w", err)
 	}
 	_, err := system.RunIn(time.Minute, "", "incus", "remote", "add", remote, token)
 	return err

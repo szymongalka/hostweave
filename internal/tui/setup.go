@@ -467,14 +467,14 @@ func (m wizard) report(dir, sudoUser string) string {
 // quote keeps spaces in a path and the brackets of an IPv6 address, which are a pattern in zsh, away from the shell.
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-func scpHost(ip string) string {
-	if a, err := netip.ParseAddrPort(ip); err == nil {
-		ip = a.Addr().String()
+// scpHost leaves out the port, which is the one of WireGuard.
+func scpHost(endpoint string) string {
+	ep, _ := mesh.NormEndpoint(endpoint)
+	host, _, _ := net.SplitHostPort(ep)
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
 	}
-	if strings.Contains(ip, ":") {
-		return "[" + ip + "]"
-	}
-	return ip
+	return host
 }
 
 // filesDir avoids the home directory of root, as after sudo -i: the user could not copy the files from there.

@@ -173,3 +173,14 @@ func TestSetupInterrupted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestScpHost(t *testing.T) {
+	for in, want := range map[string]string{
+		"203.0.113.5": "203.0.113.5", "203.0.113.5:7": "203.0.113.5", "2001:db8::1": "[2001:db8::1]", "[2001:db8::1]:7": "[2001:db8::1]",
+		"home.example.com": "home.example.com", "home.example.com:7": "home.example.com",
+	} {
+		if got := scpHost(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}

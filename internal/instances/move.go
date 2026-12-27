@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package agent
+package instances
 
 import (
 	"errors"
@@ -16,22 +16,23 @@ import (
 	"hostweave/internal/system"
 )
 
-func (a *Agent) setJob(j mesh.Job) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if i := slices.IndexFunc(a.jobs, func(x mesh.Job) bool { return x.ID == j.ID }); i >= 0 {
-		a.jobs[i] = j
+func (k *Keeper) setJob(j mesh.Job) {
+	k.Lock()
+	defer k.Unlock()
+	if i := slices.IndexFunc(k.jobs, func(x mesh.Job) bool { return x.ID == j.ID }); i >= 0 {
+		k.jobs[i] = j
 	} else {
-		a.jobs = append(a.jobs, j)
+		k.jobs = append(k.jobs, j)
 	}
-	if st, ok := a.status[a.Local.ID]; ok { // visible at once, without waiting for the next round
-		st.Jobs, st.Seq = slices.Clone(a.jobs), mesh.Stamp(st.Seq)
-		a.status[a.Local.ID] = st
+	if st, ok := k.Status[k.Self]; ok { // visible at once, without waiting for the next round
+		st.Jobs, st.Seq = slices.Clone(k.jobs), mesh.Stamp(st.Seq)
+		k.Status[k.Self] = st
 	}
 }
 
-func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
-	s := a.snapshot()
+// Move starts moving the instance to another host. The host that has it does the work.
+func (k *Keeper) Move(r api.MoveReq) (mesh.Job, error) {
+	s := k.Snapshot()
 	dst, ok := s.State.Hosts[r.To]
 	if !ok || dst.Deleted || dst.Pending {
 		return mesh.Job{}, errors.New("no such destination host")
@@ -39,38 +40,38 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 	if r.From == r.To {
 		return mesh.Job{}, errors.New("the instance is already on this host")
 	}
-	if r.From != a.Local.ID {
+	if r.From != k.Self {
 		var j mesh.Job
-		err := a.call(mesh.HostIP(r.From), "/move", r, &j)
+		err := k.call(r.From, "/move", r, &j)
 		return j, err
 	}
-	i := slices.IndexFunc(s.Status[a.Local.ID].Instances, func(x mesh.Instance) bool { return x.Name == r.Name && x.Project == r.Project })
+	i := slices.IndexFunc(s.Status[k.Self].Instances, func(x mesh.Instance) bool { return x.Name == r.Name && x.Project == r.Project })
 	if i < 0 {
 		return mesh.Job{}, errors.New("no such instance on this host")
 	}
-	in := s.Status[a.Local.ID].Instances[i]
+	in := s.Status[k.Self].Instances[i]
 	if slices.ContainsFunc(s.Status[r.To].Instances, func(x mesh.Instance) bool { return x.Name == r.Name && x.Project == r.Project }) {
 		return mesh.Job{}, fmt.Errorf("host %s already has an instance named %s", dst.Name, r.Name)
 	}
-	a.mu.Lock()
-	for _, j := range a.jobs {
+	k.Lock()
+	for _, j := range k.jobs {
 		if !j.Done && strings.HasPrefix(j.ID, r.Project+"/"+r.Name+"@") {
-			a.mu.Unlock()
+			k.Unlock()
 			return mesh.Job{}, errors.New("this instance is already being moved")
 		}
 	}
-	if slices.ContainsFunc(a.moves, func(m moving) bool { return m.Name == r.Name && m.Project == r.Project }) {
-		a.mu.Unlock()
+	if slices.ContainsFunc(k.moves, func(m moving) bool { return m.Name == r.Name && m.Project == r.Project }) {
+		k.Unlock()
 		return mesh.Job{}, errors.New("this instance is already being moved")
 	}
 	now := time.Now()
 	job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", r.Project, r.Name, now.UnixNano()), Text: r.Name + " → " + dst.Name + ": preparing", Started: now.Unix()}
-	a.jobs = append(a.jobs, job)
-	a.mu.Unlock()
+	k.jobs = append(k.jobs, job)
+	k.Unlock()
 	started := job // the goroutine below changes job
 	go func() {
-		step := func(t string) { job.Text = r.Name + " → " + dst.Name + ": " + t; a.setJob(job) }
-		err := a.doMove(in, dst, step)
+		step := func(t string) { job.Text = r.Name + " → " + dst.Name + ": " + t; k.setJob(job) }
+		err := system.Guard(func() error { return k.doMove(in, dst, step) })
 		job.Done, job.Error = true, err != nil
 		if err != nil {
 			step("error: " + err.Error())
@@ -78,12 +79,12 @@ func (a *Agent) move(r api.MoveReq) (mesh.Job, error) {
 			step(fmt.Sprintf("done in %.0f s", time.Since(now).Seconds()))
 		}
 		log.Print(job.Text)
-		a.poke()
+		k.Poke()
 	}()
 	return started, nil
 }
 
-func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error {
+func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error {
 	// The published status may be a few seconds old, and it decides whether to start the instance again.
 	live, err := incus.Instances()
 	if err != nil {
@@ -100,23 +101,23 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 		}
 	}
 	remote := remoteName(dst.ID)
-	if err := a.ensureRemote(remote, dst.ID); err != nil {
+	if err := k.ensureRemote(remote, dst.ID); err != nil {
 		return err
 	}
 	running, stopped := in.Status == "Running", false
 	if running {
 		m := moving{Project: in.Project, Name: in.Name, To: dst.ID}
-		if err := a.setMoving(m, true); err != nil {
+		if err := k.setMoving(m, true); err != nil {
 			return err
 		}
 		defer func() {
 			if stopped {
-				a.mu.Lock()
-				a.broken[m] = time.Time{} // the Incus loop tries to start it
-				a.mu.Unlock()
+				k.Lock()
+				k.broken[m] = time.Time{} // the Incus loop tries to start it
+				k.Unlock()
 				return
 			}
-			_ = a.setMoving(m, false)
+			_ = k.setMoving(m, false)
 		}()
 		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {
@@ -146,24 +147,24 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 
 func remoteName(host int) string { return fmt.Sprintf("hostweave-h%d", host) }
 
-func (a *Agent) ensureRemote(remote string, id int) error {
-	a.remoteMu.Lock() // two moves at once would remove each other's remote
-	defer a.remoteMu.Unlock()
+func (k *Keeper) ensureRemote(remote string, id int) error {
+	k.remoteMu.Lock() // two moves at once would remove each other's remote
+	defer k.remoteMu.Unlock()
 	if _, err := system.Run("incus", "query", remote+":/1.0/instances"); err == nil {
 		return nil
 	}
 	_, _ = system.Run("incus", "remote", "remove", remote)
 	var token string
-	if err := a.call(mesh.HostIP(id), "/trust", nil, &token); err != nil {
+	if err := k.call(id, "/trust", nil, &token); err != nil {
 		return fmt.Errorf("destination host is not responding: %w", err)
 	}
 	_, err := system.RunIn(time.Minute, "", "incus", "remote", "add", remote, token)
 	return err
 }
 
-// trustToken lets the host into this Incus. It asks only when it has no access, so an entry it already has, for example
+// TrustToken lets the host into this Incus. It asks only when it has no access, so an entry it already has, for example
 // from before this host left the network and joined again, is of no use and would make Incus refuse the new one.
-func (a *Agent) trustToken(from int) (string, error) {
+func (k *Keeper) TrustToken(from int) (string, error) {
 	if err := incus.RevokeTrust([]int{from}); err != nil {
 		return "", err
 	}

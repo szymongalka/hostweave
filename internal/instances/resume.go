@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package agent
+package instances
 
 import (
 	"encoding/json"
@@ -31,59 +31,59 @@ type moving struct {
 	To            int
 }
 
-func (a *Agent) setMoving(m moving, on bool) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	next := slices.DeleteFunc(slices.Clone(a.moves), func(x moving) bool { return x == m })
+func (k *Keeper) setMoving(m moving, on bool) error {
+	k.Lock()
+	defer k.Unlock()
+	next := slices.DeleteFunc(slices.Clone(k.moves), func(x moving) bool { return x == m })
 	if on {
 		next = append(next, m)
 	}
 	if err := system.WriteJSON(movesFile, next); err != nil {
 		return err
 	}
-	a.moves = next
+	k.moves = next
 	return nil
 }
 
 // resumeMoves starts the instances left stopped by a move that broke off. The original is removed only after
 // a complete copy, so as long as it is on this host, it is the one to start.
-func (a *Agent) resumeMoves(insts []mesh.Instance) error {
-	a.mu.Lock()
-	for m, since := range a.broken {
+func (k *Keeper) resumeMoves(insts []mesh.Instance) error {
+	k.Lock()
+	for m, since := range k.broken {
 		if since.IsZero() {
-			a.broken[m] = time.Now()
+			k.broken[m] = time.Now()
 		}
 	}
-	broken := maps.Clone(a.broken)
-	a.mu.Unlock()
+	broken := maps.Clone(k.broken)
+	k.Unlock()
 	var errs []error
 	for m, since := range broken {
-		done, result := a.resume(m, since, insts)
+		done, result := k.resume(m, since, insts)
 		if !done {
 			if result != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", m.Name, result))
 			}
 			continue
 		}
-		if err := a.setMoving(m, false); err != nil {
+		if err := k.setMoving(m, false); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		a.mu.Lock()
-		delete(a.broken, m)
-		a.mu.Unlock()
+		k.Lock()
+		delete(k.broken, m)
+		k.Unlock()
 		if result != nil {
 			now := time.Now()
-			job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", m.Project, m.Name, now.UnixNano()), Text: m.Name + " → " + a.snapshot().State.Hosts[m.To].Name + ": error: " + result.Error(), Started: now.Unix(), Done: true, Error: true}
+			job := mesh.Job{ID: fmt.Sprintf("%s/%s@%d", m.Project, m.Name, now.UnixNano()), Text: m.Name + " → " + k.Snapshot().State.Hosts[m.To].Name + ": error: " + result.Error(), Started: now.Unix(), Done: true, Error: true}
 			log.Print(job.Text)
-			a.setJob(job)
+			k.setJob(job)
 		}
 	}
 	return errors.Join(errs...)
 }
 
 // resume reports whether the move needs no more attention, and what to tell the user.
-func (a *Agent) resume(m moving, since time.Time, insts []mesh.Instance) (done bool, result error) {
+func (k *Keeper) resume(m moving, since time.Time, insts []mesh.Instance) (done bool, result error) {
 	i := slices.IndexFunc(insts, func(x mesh.Instance) bool { return x.Name == m.Name && x.Project == m.Project })
 	if i >= 0 {
 		if insts[i].Status == "Running" {
@@ -94,7 +94,7 @@ func (a *Agent) resume(m moving, since time.Time, insts []mesh.Instance) (done b
 		}
 		return true, errors.New("the move was interrupted, the instance runs on the old host again (delete an unfinished copy on the new one, if there is any)")
 	}
-	err := a.startMoved(m)
+	err := k.startMoved(m)
 	if err != nil && time.Since(since) > resumeLimit {
 		return true, fmt.Errorf("the move was interrupted and the instance could not be started on the new host: %w", err)
 	}
@@ -102,12 +102,12 @@ func (a *Agent) resume(m moving, since time.Time, insts []mesh.Instance) (done b
 }
 
 // startMoved starts an instance that is already on the other host.
-func (a *Agent) startMoved(m moving) error {
-	if h, ok := a.snapshot().State.Hosts[m.To]; !ok || h.Deleted {
+func (k *Keeper) startMoved(m moving) error {
+	if h, ok := k.Snapshot().State.Hosts[m.To]; !ok || h.Deleted {
 		return errors.New("no such destination host")
 	}
 	remote := remoteName(m.To)
-	if err := a.ensureRemote(remote, m.To); err != nil {
+	if err := k.ensureRemote(remote, m.To); err != nil {
 		return err
 	}
 	out, err := system.Run("incus", "query", remote+":/1.0/instances/"+url.PathEscape(m.Name)+"?project="+url.QueryEscape(m.Project))

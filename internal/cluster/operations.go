@@ -4,6 +4,7 @@ package cluster
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,8 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"crypto/rand"
 	"github.com/coder/websocket"
+
+	"hostweave/internal/system"
 )
 
 // move is a move of an instance between hosts, shown as an operation of the cluster.
@@ -233,7 +235,7 @@ func (s *Server) events(r *request) error {
 				streams[m.ID] = true
 				go func() {
 					for ctx.Err() == nil {
-						m.follow(ctx, url, out)
+						_ = system.Guard(func() error { m.follow(ctx, url, out); return nil })
 						select {
 						case <-ctx.Done():
 						case <-time.After(eventRetry):

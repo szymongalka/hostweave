@@ -1,156 +1,107 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package agent
+package instances
 
 import (
 	"encoding/json"
-	"net"
+	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
-	"time"
 
 	"hostweave/internal/incus"
+	"hostweave/internal/incus/incustest"
 	"hostweave/internal/mesh"
+	"hostweave/internal/registry"
+	"hostweave/internal/system"
 )
 
-// fakeIncus answers on a socket in place of the local Incus.
-func fakeIncus(t *testing.T, h http.Handler) {
+const testKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+func testKeeper(t *testing.T) *Keeper {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "hw") // t.TempDir is too long for a socket path on macOS
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := net.Listen("unix", filepath.Join(dir, "s"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := &http.Server{Handler: h}
-	go func() { _ = srv.Serve(l) }()
-	old := incus.SocketPath
-	incus.SocketPath = l.Addr().String()
-	t.Cleanup(func() {
-		_ = srv.Close()
-		incus.SocketPath = old
-		_ = os.RemoveAll(dir)
-	})
+	old := system.StateDir
+	system.StateDir = t.TempDir()
+	t.Cleanup(func() { system.StateDir = old })
+	k := New(registry.New(1), func(int, string, any, any) error { return errors.New("no other hosts in this test") })
+	k.State.Hosts[1] = mesh.Host{ID: 1, Name: "waw", PubKey: testKey, Endpoint: "203.0.113.5:51820", Updated: 1}
+	return k
 }
 
-func incusReply(w http.ResponseWriter, v any) {
-	_ = json.NewEncoder(w).Encode(map[string]any{"type": "sync", "metadata": v})
-}
-
-func TestHungIncusDoesNotStopTheAgent(t *testing.T) {
-	a := testAgent(t)
-	a.seen = map[int]time.Time{}
-	a.insts = []mesh.Instance{{Name: "db"}}
-	asked, answer, done := make(chan struct{}, 9), make(chan struct{}), make(chan struct{})
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		asked <- struct{}{}
-		<-answer
-		incusReply(w, []any{})
-	}))
-	go func() { a.syncIncus(); close(done) }()
-	<-asked
-
-	alive := make(chan struct{})
-	go func() { a.publish(); a.settle(); a.news(); close(alive) }()
-	select {
-	case <-alive:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the agent waits for Incus")
+func TestBugDoesNotStopTheLoop(t *testing.T) {
+	k := testKeeper(t)
+	k.guarded(func() { k.State.Leases = nil; k.State.Leases["100.80.0.5"] = mesh.Lease{} })
+	if !strings.Contains(k.Err("instances"), "nil map") {
+		t.Fatal("not reported", k.Err("instances"))
 	}
-	if in := a.snapshot().Status[1].Instances; len(in) != 1 {
-		t.Fatal("instances disappeared while Incus was silent", in)
-	}
-
-	close(answer)
-	<-done
-	if a.publish(); len(a.snapshot().Status[1].Instances) != 0 {
-		t.Fatal("the new list was not published")
-	}
-	select {
-	case <-a.kick:
-	default:
-		t.Fatal("a changed list should be reported at once")
-	}
-}
-
-func TestStartDoesNotWaitForever(t *testing.T) {
-	start := time.Now()
-	waitUpTo(10*time.Millisecond, make(chan struct{}))
-	done := make(chan struct{})
-	close(done)
-	waitUpTo(time.Minute, done)
-	if time.Since(start) > 5*time.Second {
-		t.Fatal("waited too long")
+	k.guarded(func() {})
+	if k.Err("instances") != "" {
+		t.Fatal("still reported")
 	}
 }
 
 func TestRemovedHostLosesIncus(t *testing.T) {
-	a := testAgent(t)
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Deleted: true}
-	a.state.Hosts[21] = mesh.Host{ID: 21, Name: "home", PubKey: testKey}
+	k := testKeeper(t)
+	k.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Deleted: true}
+	k.State.Hosts[21] = mesh.Host{ID: 21, Name: "home", PubKey: testKey}
 	token := func(id, class, name string) map[string]any {
 		return map[string]any{"id": id, "class": class, "metadata": map[string]any{"request": map[string]any{"name": name}}}
 	}
 	var deleted []string
 	fail := true
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "DELETE" && fail:
 			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": "busy", "error_code": 500})
 		case r.Method == "DELETE":
 			deleted = append(deleted, r.URL.Path)
-			incusReply(w, nil)
+			incustest.Reply(w, nil)
 		case r.URL.Path == "/1.0/operations":
-			incusReply(w, map[string]any{"running": []any{
+			incustest.Reply(w, map[string]any{"running": []any{
 				token("t1", "token", "hostweave-h2-100"), token("t2", "token", "hostweave-h21-100"), token("t3", "token", "laptop"),
 				map[string]any{"id": "t4", "class": "task", "metadata": nil},
 			}})
 		case r.URL.Path == "/1.0/certificates":
-			incusReply(w, []map[string]string{
+			incustest.Reply(w, []map[string]string{
 				{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}, {"name": "incus-ui", "fingerprint": "cc"},
 			})
 		}
 	}))
-	a.revokeTrust()
-	if a.errs["incus-trust"] == "" || a.revoked != 0 {
+	k.revokeTrust()
+	if k.Err("incus-trust") == "" || k.revoked != 0 {
 		t.Fatal("a failure must be reported and tried again")
 	}
 	fail = false
-	a.revokeTrust()
-	if !slices.Equal(deleted, []string{"/1.0/operations/t1", "/1.0/certificates/aa"}) || a.errs["incus-trust"] != "" || a.revoked != 1 {
-		t.Fatal(deleted, a.errs)
+	k.revokeTrust()
+	if !slices.Equal(deleted, []string{"/1.0/operations/t1", "/1.0/certificates/aa"}) || k.Err("incus-trust") != "" || k.revoked != 1 {
+		t.Fatal(deleted)
 	}
 }
 
 // A host that joined again still trusts the others from the first time, and Incus adds no certificate twice.
 func TestTrustIsGivenAgain(t *testing.T) {
-	a := testAgent(t)
+	k := testKeeper(t)
 	var deleted []string
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "DELETE":
 			deleted = append(deleted, r.URL.Path)
-			incusReply(w, nil)
+			incustest.Reply(w, nil)
 		case r.URL.Path == "/1.0/operations":
-			incusReply(w, map[string]any{})
+			incustest.Reply(w, map[string]any{})
 		default:
-			incusReply(w, []map[string]string{{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}})
+			incustest.Reply(w, []map[string]string{{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}})
 		}
 	}))
 	fakeCommand(t, "echo token\n")
-	if token, err := a.trustToken(2); err != nil || token != "token" || !slices.Equal(deleted, []string{"/1.0/certificates/aa"}) {
+	if token, err := k.TrustToken(2); err != nil || token != "token" || !slices.Equal(deleted, []string{"/1.0/certificates/aa"}) {
 		t.Fatal(token, err, deleted)
 	}
 }
 
 func TestAddressFilter(t *testing.T) {
-	a := testAgent(t)
-	a.seen = map[int]time.Time{}
+	k := testKeeper(t)
 	inst := func(name, mac, ip, current string, extra map[string]string) map[string]any {
 		eth0 := map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": mac, "ipv4.address": ip}
 		for k, v := range extra {
@@ -180,9 +131,9 @@ func TestAddressFilter(t *testing.T) {
 		return in["expanded_devices"].(map[string]any)["eth0"].(map[string]string)
 	}
 	writes := 0
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/1.0/instances" {
-			incusReply(w, list)
+			incustest.Reply(w, list)
 			return
 		}
 		in := list[slices.IndexFunc(list, func(in map[string]any) bool { return "/1.0/instances/"+in["name"].(string) == r.URL.Path })]
@@ -192,9 +143,9 @@ func TestAddressFilter(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&q)
 			in["expanded_devices"].(map[string]any)["eth0"] = q.Devices["eth0"]
 		}
-		incusReply(w, in)
+		incustest.Reply(w, in)
 	}))
-	a.addresses()
+	k.addresses()
 	for i, want := range []string{"true", "true", "", "false", "", "", ""} {
 		if got := eth0(list[i])[incus.FilterKey]; got != want {
 			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
@@ -203,30 +154,30 @@ func TestAddressFilter(t *testing.T) {
 	if eth0(list[0])["ipv4.address"] != "100.80.0.1" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
 		t.Error("the filter lost the address")
 	}
-	if eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {
+	if eth0(list[5])["ipv4.address"] != "" || k.State.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {
 		t.Error("an address was assigned before the instance got one from DHCP")
 	}
-	if eth0(list[6])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:07", mesh.NetMain) != "" {
+	if eth0(list[6])["ipv4.address"] != "" || k.State.LeaseOf("02:00:00:00:00:07", mesh.NetMain) != "" {
 		t.Error("an address was assigned before the first start")
 	}
 	before := writes
-	if a.addresses(); writes != before {
+	if k.addresses(); writes != before {
 		t.Error("the second round changed something again")
 	}
 	// seen as stopped while it was being created, it already has an address assigned that Incus has not accepted
-	a.state.Leases["100.80.0.6"] = mesh.Lease{IP: "100.80.0.6", Key: "02:00:00:00:00:06", Name: "starting", Project: "default", Host: 1}
-	if a.addresses(); eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "100.80.0.6" {
+	k.State.Leases["100.80.0.6"] = mesh.Lease{IP: "100.80.0.6", Key: "02:00:00:00:00:06", Name: "starting", Project: "default", Host: 1}
+	if k.addresses(); eth0(list[5])["ipv4.address"] != "" || k.State.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "100.80.0.6" {
 		t.Error("a running instance got another address than the one from DHCP", eth0(list[5]))
 	}
 	list[5] = inst("starting", "02:00:00:00:00:06", "", "100.80.0.66", nil)
-	a.addresses()
+	k.addresses()
 	if d := eth0(list[5]); d["ipv4.address"] != "100.80.0.66" {
 		t.Error("the address from DHCP was not kept", d)
 	}
-	if !a.state.Leases["100.80.0.6"].Deleted {
+	if !k.State.Leases["100.80.0.6"].Deleted {
 		t.Error("the address that was never used stays taken")
 	}
-	a.addresses() // the list is read again only now
+	k.addresses() // the list is read again only now
 	if d := eth0(list[5]); d[incus.FilterKey] != "true" {
 		t.Error("no filter after the instance got its address", d)
 	}

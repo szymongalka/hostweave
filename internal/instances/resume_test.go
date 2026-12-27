@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package agent
+package instances
 
 import (
 	"net/http"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"hostweave/internal/incus/incustest"
 	"hostweave/internal/mesh"
 	"hostweave/internal/system"
 )
@@ -27,17 +28,17 @@ func fakeCommand(t *testing.T, script string) (starts func() string) {
 	return func() string { b, _ := os.ReadFile(logFile); return strings.TrimSpace(string(b)) }
 }
 
-func brokenMove(t *testing.T) (*Agent, moving) {
+func brokenMove(t *testing.T) (*Keeper, moving) {
 	t.Helper()
-	a := testAgent(t)
-	a.status[1] = mesh.Status{Seq: 1}
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	k.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
 	m := moving{Project: "default", Name: "db", To: 2}
-	if err := a.setMoving(m, true); err != nil {
+	if err := k.setMoving(m, true); err != nil {
 		t.Fatal(err)
 	}
-	a.broken = map[moving]time.Time{m: {}}
-	return a, m
+	k.broken = map[moving]time.Time{m: {}}
+	return k, m
 }
 
 func savedMoves(t *testing.T) []moving {
@@ -53,74 +54,74 @@ const logStart = `[ "$1" != start ] || echo "$2" >>"$log"
 `
 
 func TestInterruptedMoveStartsHere(t *testing.T) {
-	a, _ := brokenMove(t)
+	k, _ := brokenMove(t)
 	starts := fakeCommand(t, "[ ! -e \"$log.busy\" ] || { echo busy >&2; exit 1; }\n"+logStart)
 	busy := filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "log.busy")
 	stopped := []mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}
 
 	_ = os.WriteFile(busy, nil, 0o600)
-	if a.resumeMoves(stopped) == nil || len(savedMoves(t)) != 1 {
+	if k.resumeMoves(stopped) == nil || len(savedMoves(t)) != 1 {
 		t.Fatal("a failed start must be reported and tried again")
 	}
 	_ = os.Remove(busy)
-	if err := a.resumeMoves(stopped); err != nil || starts() != "db" || len(savedMoves(t)) != 0 || len(a.broken) != 0 {
-		t.Fatal(err, starts(), a.broken)
+	if err := k.resumeMoves(stopped); err != nil || starts() != "db" || len(savedMoves(t)) != 0 || len(k.broken) != 0 {
+		t.Fatal(err, starts(), k.broken)
 	}
-	if len(a.jobs) != 1 || !a.jobs[0].Error || !a.jobs[0].Done {
-		t.Fatal("the user does not know that the move failed", a.jobs)
+	if len(k.jobs) != 1 || !k.jobs[0].Error || !k.jobs[0].Done {
+		t.Fatal("the user does not know that the move failed", k.jobs)
 	}
-	if _ = a.resumeMoves(stopped); starts() != "db" {
+	if _ = k.resumeMoves(stopped); starts() != "db" {
 		t.Fatal("started an instance that the user stopped later")
 	}
 }
 
 func TestInterruptedMoveStartsThere(t *testing.T) {
-	a, _ := brokenMove(t)
+	k, _ := brokenMove(t)
 	starts := fakeCommand(t, `[ "$1" != query ] || echo '{"status": "Stopped"}'
 `+logStart)
-	if err := a.resumeMoves([]mesh.Instance{}); err != nil || starts() != "hostweave-h2:db" || len(savedMoves(t)) != 0 {
+	if err := k.resumeMoves([]mesh.Instance{}); err != nil || starts() != "hostweave-h2:db" || len(savedMoves(t)) != 0 {
 		t.Fatal(err, starts())
 	}
 }
 
 func TestInterruptedStopStillRuns(t *testing.T) {
-	a, m := brokenMove(t)
+	k, m := brokenMove(t)
 	starts := fakeCommand(t, logStart)
 	running := []mesh.Instance{{Name: "db", Project: "default", Status: "Running"}}
-	if _ = a.resumeMoves(running); len(a.broken) != 1 {
+	if _ = k.resumeMoves(running); len(k.broken) != 1 {
 		t.Fatal("Incus may still be stopping the instance")
 	}
-	a.broken[m] = time.Now().Add(-stopSettles - time.Second)
-	if _ = a.resumeMoves(running); len(a.broken) != 0 || starts() != "" || len(a.jobs) != 0 {
-		t.Fatal("a running instance needs nothing", a.broken, starts())
+	k.broken[m] = time.Now().Add(-stopSettles - time.Second)
+	if _ = k.resumeMoves(running); len(k.broken) != 0 || starts() != "" || len(k.jobs) != 0 {
+		t.Fatal("a running instance needs nothing", k.broken, starts())
 	}
 }
 
 func TestInterruptedMoveGivesUp(t *testing.T) {
-	a, m := brokenMove(t)
+	k, m := brokenMove(t)
 	fakeCommand(t, `case $2 in *instances/*) echo "not found" >&2; exit 1 ;; esac
 `)
-	if a.resumeMoves([]mesh.Instance{}) == nil || len(a.broken) != 1 {
+	if k.resumeMoves([]mesh.Instance{}) == nil || len(k.broken) != 1 {
 		t.Fatal("gave up too early")
 	}
-	a.broken[m] = time.Now().Add(-resumeLimit - time.Second)
-	if err := a.resumeMoves([]mesh.Instance{}); err != nil || len(a.broken) != 0 || len(a.jobs) != 1 {
+	k.broken[m] = time.Now().Add(-resumeLimit - time.Second)
+	if err := k.resumeMoves([]mesh.Instance{}); err != nil || len(k.broken) != 0 || len(k.jobs) != 1 {
 		t.Fatal("still looking for a deleted instance", err)
 	}
 }
 
 // doMove leaves the entry only when the agent ends in the middle.
 func TestMoveIsSavedWhileStopped(t *testing.T) {
-	a := testAgent(t)
-	a.status[1] = mesh.Status{Seq: 1}
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
 	}))
 	saved := filepath.Join(system.StateDir, movesFile)
 	starts := fakeCommand(t, `[ "$1" != stop ] || cp "`+saved+`" "$log.saved"
 [ "$1" != move ] || exit 1
 `+logStart)
-	err := a.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
+	err := k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
 	if err == nil || starts() != "db" {
 		t.Fatal("a failed copy should start the instance again", err, starts())
 	}
@@ -132,37 +133,37 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 
 // The copy fails and Incus refuses to start the instance again at once.
 func TestFailedStartIsRepeated(t *testing.T) {
-	a := testAgent(t)
-	a.status[1] = mesh.Status{Seq: 1}
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
 	}))
 	starts := fakeCommand(t, `[ "$1" != move ] || exit 1
 [ "$1" != start ] || [ -e "$log.up" ] || { touch "$log.up"; exit 1; }
 `+logStart)
-	if a.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {}) == nil || starts() != "" {
+	if k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {}) == nil || starts() != "" {
 		t.Fatal("the first start should fail")
 	}
 	if len(savedMoves(t)) != 1 {
 		t.Fatal("nobody remembers that the instance should run")
 	}
-	if err := a.resumeMoves([]mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}); err != nil || starts() != "db" || len(savedMoves(t)) != 0 {
+	if err := k.resumeMoves([]mesh.Instance{{Name: "db", Project: "default", Status: "Stopped"}}); err != nil || starts() != "db" || len(savedMoves(t)) != 0 {
 		t.Fatal(err, starts())
 	}
 }
 
 // An instance gets its address with the first start, so there is nothing to wait for before it.
 func TestMoveBeforeFirstStart(t *testing.T) {
-	a := testAgent(t)
-	a.status[1] = mesh.Status{Seq: 1}
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
 	status := "Stopped"
-	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": status,
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": status,
 			"expanded_devices": map[string]any{"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": "02:00:00:00:00:01"}}}})
 	}))
 	fakeCommand(t, "")
 	move := func() error {
-		return a.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
+		return k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
 	}
 	if err := move(); err != nil {
 		t.Fatal(err)

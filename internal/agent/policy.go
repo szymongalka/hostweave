@@ -12,10 +12,10 @@ import (
 )
 
 func (a *Agent) policy(q mesh.Change) (mesh.ChangeResult, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Lock()
+	defer a.Unlock()
 	now := time.Now()
-	acc := a.state.Access
+	acc := a.State.Access
 	acc, _ = acc.Settle(now)
 	var resp mesh.ChangeResult
 	switch q.Action {
@@ -32,7 +32,7 @@ func (a *Agent) policy(q mesh.Change) (mesh.ChangeResult, error) {
 		}
 		acc.Prev, acc.Since, acc.Until = nil, 0, 0
 	default:
-		next, id, err := q.Apply(acc.Cur, a.state)
+		next, id, err := q.Apply(acc.Cur, a.State)
 		if err != nil {
 			return resp, err
 		}
@@ -45,20 +45,20 @@ func (a *Agent) policy(q mesh.Change) (mesh.ChangeResult, error) {
 		}
 		acc.Cur, acc.Until = next, now.Add(mesh.TrialTime).UnixNano()
 		resp = mesh.ChangeResult{ID: id, Until: acc.Until}
-		time.AfterFunc(mesh.TrialTime+100*time.Millisecond, a.poke)
+		time.AfterFunc(mesh.TrialTime+100*time.Millisecond, a.Poke)
 	}
 	acc.Updated = mesh.Stamp(acc.Updated + 1) // the next number is reserved for the revert
-	a.state.Access = acc
-	a.save()
-	a.poke()
+	a.State.Access = acc
+	a.Save()
+	a.Poke()
 	return resp, nil
 }
 
 // allApplied blocks confirming a change after which a host went silent or which a host has not applied.
 func (a *Agent) allApplied(acc mesh.Access, now time.Time) error {
 	start := time.Unix(0, acc.Since)
-	for _, h := range a.state.Active() {
-		seen := a.seen[h.ID]
+	for _, h := range a.State.Active() {
+		seen := a.Seen[h.ID]
 		if seen.IsZero() { // after an agent restart we cannot tell who was silent before
 			seen = a.started
 		}
@@ -68,7 +68,7 @@ func (a *Agent) allApplied(acc mesh.Access, now time.Time) error {
 			}
 			continue // it was unavailable before the change
 		}
-		if a.status[h.ID].Policy != acc.Updated {
+		if a.Status[h.ID].Policy != acc.Updated {
 			return fmt.Errorf("host %s has not applied the change yet; try again in a moment", h.Name)
 		}
 	}
@@ -77,11 +77,11 @@ func (a *Agent) allApplied(acc mesh.Access, now time.Time) error {
 
 // settle records the revert after the deadline.
 func (a *Agent) settle() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if acc, ok := a.state.Access.Settle(time.Now()); ok {
+	a.Lock()
+	defer a.Unlock()
+	if acc, ok := a.State.Access.Settle(time.Now()); ok {
 		log.Print("not confirmed, restored the previous access policy")
-		a.state.Access = acc
-		a.save()
+		a.State.Access = acc
+		a.Save()
 	}
 }

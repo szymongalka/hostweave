@@ -19,14 +19,14 @@ import (
 )
 
 func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Lock()
+	defer a.Unlock()
 	var c mesh.Client
-	if (r.Action == "add" || r.Action == "rekey") && len(a.state.PublicHosts()) == 0 {
+	if (r.Action == "add" || r.Action == "rekey") && len(a.State.PublicHosts()) == 0 {
 		return c, errors.New("there is no public host for the client to connect to")
 	}
 	if r.Action == "add" {
-		for _, o := range a.state.ClientList() {
+		for _, o := range a.State.ClientList() {
 			if o.Name == r.Name && o.User == r.User {
 				return c, fmt.Errorf("client %s already exists", o.Label())
 			}
@@ -37,14 +37,14 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 		}
 		if ip == "" {
 			var err error
-			if ip, err = a.state.AllocClient(network); err != nil {
+			if ip, err = a.State.AllocClient(network); err != nil {
 				return c, err
 			}
 		}
 		if mesh.ClientNet(ip) != network {
 			return c, fmt.Errorf("address must belong to %s", network)
 		}
-		if old, ok := a.state.Clients[ip]; ok && old.Deleted {
+		if old, ok := a.State.Clients[ip]; ok && old.Deleted {
 			// A host that does not know about the removal yet would restore the old device.
 			return c, fmt.Errorf("address %s belonged to the removed client %s and is blocked; choose another", ip, old.Label())
 		} else if ok {
@@ -54,7 +54,7 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 		c = mesh.Client{IP: ip, Name: r.Name, User: r.User, PubKey: r.PubKey, Keepalive: r.Keepalive, Created: now, Updated: now}
 	} else {
 		var ok bool
-		if c, ok = a.state.Clients[r.IP]; !ok || c.Deleted {
+		if c, ok = a.State.Clients[r.IP]; !ok || c.Deleted {
 			return c, errNoClient
 		}
 		switch r.Action {
@@ -74,14 +74,14 @@ func (a *Agent) client(r api.ClientReq) (mesh.Client, error) {
 	if err := mesh.ValidClient(c); err != nil {
 		return c, err
 	}
-	for _, o := range a.state.ClientList() {
+	for _, o := range a.State.ClientList() {
 		if o.IP != c.IP && o.PubKey == c.PubKey {
 			return c, errors.New("another client already uses this key")
 		}
 	}
-	a.state.Clients[c.IP] = c
-	a.save()
-	a.poke()
+	a.State.Clients[c.IP] = c
+	a.Save()
+	a.Poke()
 	return c, nil
 }
 
@@ -113,7 +113,7 @@ func observe(self int, stats map[string]mesh.ClientStat, now map[string]mesh.Cli
 // trackClients announces routes for clients connected through this host.
 func (a *Agent) trackClients() {
 	for range time.Tick(time.Second) {
-		a.setErr("clients", a.trackOnce())
+		a.SetErr("clients", a.trackOnce())
 	}
 }
 
@@ -134,20 +134,20 @@ func (a *Agent) trackOnce() error {
 		}
 	}
 	self := a.Local.ID
-	a.mu.Lock()
-	moved := observe(self, a.clients, now, a.status)
-	if st, ok := a.status[self]; ok && moved { // the rest of the network should know at once
+	a.Lock()
+	moved := observe(self, a.clients, now, a.Status)
+	if st, ok := a.Status[self]; ok && moved { // the rest of the network should know at once
 		st.Clients, st.Seq = maps.Clone(a.clients), mesh.Stamp(st.Seq)
-		a.status[self] = st
+		a.Status[self] = st
 	}
 	want := map[string]bool{}
 	for ip, c := range a.clients {
-		owner, _ := mesh.ClientOwner(ip, a.status)
+		owner, _ := mesh.ClientOwner(ip, a.Status)
 		if owner == self && time.Since(time.Unix(c.Handshake, 0)) < mesh.ClientStale {
 			want[ip] = true
 		}
 	}
-	a.mu.Unlock()
+	a.Unlock()
 	if moved {
 		go a.gossip()
 	}

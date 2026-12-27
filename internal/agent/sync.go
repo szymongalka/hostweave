@@ -9,40 +9,56 @@ import (
 	"time"
 
 	"hostweave/internal/mesh"
+	"hostweave/internal/network"
+	"hostweave/internal/version"
 )
 
-// snapshot returns a copy that is safe to use without the lock.
-func (a *Agent) snapshot() mesh.Snapshot {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return mesh.Snapshot{State: a.state.Clone(), Status: maps.Clone(a.status)}
-}
-
-func (a *Agent) absorb(s mesh.Snapshot) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	old := a.saved
-	a.state.Merge(s.State)
-	for id, st := range s.Status {
-		if a.state.Hosts[id].Deleted {
-			continue
-		}
-		if id == a.Local.ID && a.status[id].Seq == 0 { // after a restart: which clients were ours
-			maps.Copy(a.clients, st.Clients)
-		}
-		if id != a.Local.ID && st.Seq > a.status[id].Seq {
-			a.status[id] = st
-			a.seen[id] = time.Now()
+// publish updates the status of this host.
+func (a *Agent) publish() {
+	peers, _ := network.Peers("wg0")
+	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Local: network.LocalEndpoint(), Version: version.String()}
+	a.Lock()
+	defer a.Unlock()
+	a.incus.Report(&st)
+	for id, h := range a.State.Hosts {
+		if p, ok := peers[h.PubKey]; ok && p.Alive() {
+			st.Endpoints[id] = p.Endpoint
 		}
 	}
-	a.save()
-	if a.saved != old {
-		a.poke() // apply changes from others at once
+	st.Policy = a.applied
+	st.Clients = maps.Clone(a.clients)
+	st.Errors = a.Errors()
+	st.Seq = mesh.Stamp(a.Status[a.Local.ID].Seq)
+	a.Status[a.Local.ID] = st
+	a.Seen[a.Local.ID] = time.Now()
+}
+
+// absorb takes over what another host knows.
+func (a *Agent) absorb(s mesh.Snapshot) {
+	a.Lock()
+	defer a.Unlock()
+	old := a.Saved()
+	a.State.Merge(s.State)
+	for id, st := range s.Status {
+		if a.State.Hosts[id].Deleted {
+			continue
+		}
+		if id == a.Local.ID && a.Status[id].Seq == 0 { // after a restart: which clients were ours
+			maps.Copy(a.clients, st.Clients)
+		}
+		if id != a.Local.ID && st.Seq > a.Status[id].Seq {
+			a.Status[id] = st
+			a.Seen[id] = time.Now()
+		}
+	}
+	a.Save()
+	if a.Saved() != old {
+		a.Poke() // apply changes from others at once
 	}
 }
 
 func (a *Agent) gossip() {
-	s := a.snapshot()
+	s := a.Snapshot()
 	self, known := s.Status[a.Local.ID]
 	var wg sync.WaitGroup
 	for _, h := range s.State.Active() {
@@ -65,28 +81,15 @@ func (a *Agent) gossip() {
 
 // news reports whether the other hosts should learn something right now.
 func (a *Agent) news() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	st := a.status[a.Local.ID]
+	a.Lock()
+	defer a.Unlock()
+	st := a.Status[a.Local.ID]
 	st.Seq, st.Clients = 0, nil // they change all the time, and trackOnce reports client moves
 	b, _ := json.Marshal(st)
-	now := a.saved + string(b)
+	now := a.Saved() + string(b)
 	if now == a.told && time.Since(a.toldAt) < mesh.Heartbeat {
 		return false
 	}
 	a.told, a.toldAt = now, time.Now()
 	return true
-}
-
-// poke makes both loops run now.
-func (a *Agent) poke() {
-	signal(a.kick)
-	signal(a.incusKick)
-}
-
-func signal(c chan struct{}) {
-	select {
-	case c <- struct{}{}:
-	default:
-	}
 }

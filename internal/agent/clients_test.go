@@ -35,7 +35,7 @@ func TestClientLifecycle(t *testing.T) {
 	if err != nil || n.IP != c.IP || n.PubKey != pub2 {
 		t.Fatal(n, err)
 	}
-	if _, err := a.client(api.ClientReq{Action: "remove", IP: c.IP}); err != nil || len(a.state.ClientList()) != 0 {
+	if _, err := a.client(api.ClientReq{Action: "remove", IP: c.IP}); err != nil || len(a.State.ClientList()) != 0 {
 		t.Fatal(err)
 	}
 	if _, err := a.client(api.ClientReq{Action: "enable", IP: c.IP}); err == nil {
@@ -93,15 +93,15 @@ func TestSettingsReject(t *testing.T) {
 // A host on an older version expects an address in every endpoint.
 func TestNameNeedsUpgradedHosts(t *testing.T) {
 	a := testAgent(t)
-	a.state.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
 	if a.setEndpoint("waw.example.com") == nil {
 		t.Fatal("krk would not understand the name")
 	}
 	if err := a.setEndpoint("203.0.113.6"); err != nil {
 		t.Fatal(err)
 	}
-	a.status[2] = mesh.Status{Local: "192.168.1.2:51820"}
-	if err := a.setEndpoint("waw.example.com"); err != nil || a.state.Hosts[1].Endpoint != "waw.example.com:51820" {
-		t.Fatal(err, a.state.Hosts[1])
+	a.Status[2] = mesh.Status{Local: "192.168.1.2:51820"}
+	if err := a.setEndpoint("waw.example.com"); err != nil || a.State.Hosts[1].Endpoint != "waw.example.com:51820" {
+		t.Fatal(err, a.State.Hosts[1])
 	}
 }

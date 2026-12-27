@@ -55,7 +55,9 @@ It does not touch traffic, which is carried by the kernel, WireGuard and the rou
 | `internal/i18n` | Polish interface text |
 | `internal/incus` | the Incus API |
 | `internal/cluster` | all hosts as one Incus cluster, for the web UI |
-| `internal/agent` | state sync, moving, API |
+| `internal/agent` | the network loop, state sync, API |
+| `internal/instances` | the Incus loop: instance addresses, ACLs, certificates, moves |
+| `internal/registry` | what this host knows about the network; the only thing the two loops share |
 | `internal/api` | connections to the agent and request types |
 | `internal/panel`, `web` | the panel server and interface |
 | `internal/cert` | keys and files of Incus certificates |

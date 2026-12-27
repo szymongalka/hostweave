@@ -15,13 +15,13 @@ import (
 )
 
 func (a *Agent) invite() (string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	me := a.state.Hosts[a.Local.ID]
+	a.Lock()
+	defer a.Unlock()
+	me := a.State.Hosts[a.Local.ID]
 	if me.Endpoint == "" || me.Deleted {
 		return "", errors.New("only a public host can issue an invite")
 	}
-	id, err := a.state.FreeID(me.ID)
+	id, err := a.State.FreeID(me.ID)
 	if err != nil {
 		return "", err
 	}
@@ -29,18 +29,18 @@ func (a *Agent) invite() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	a.state.Hosts[id] = mesh.Host{ID: id, PubKey: pub, Pending: true, Inviter: me.ID, Expires: time.Now().Add(time.Hour).Unix(), Updated: mesh.Stamp(a.state.Hosts[id].Updated)}
-	a.save()
-	a.poke()
+	a.State.Hosts[id] = mesh.Host{ID: id, PubKey: pub, Pending: true, Inviter: me.ID, Expires: time.Now().Add(time.Hour).Unix(), Updated: mesh.Stamp(a.State.Hosts[id].Updated)}
+	a.Save()
+	a.Poke()
 	return mesh.EncodeToken(mesh.Token{ID: id, Key: priv, Inviter: me.ID, InviterKey: me.PubKey, Endpoint: me.Endpoint}), nil
 }
 
 func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	h := a.state.Hosts[id]
+	a.Lock()
+	defer a.Unlock()
+	h := a.State.Hosts[id]
 	if !h.Pending && !h.Deleted && h.PubKey == r.PubKey { // our first reply was lost
-		return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.state.Clone()}}, nil
+		return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.State.Clone()}}, nil
 	}
 	if !h.Pending || h.Deleted || h.Inviter != a.Local.ID || time.Now().Unix() > h.Expires {
 		return api.JoinResp{}, errors.New("the invite is invalid or has already been used")
@@ -54,42 +54,42 @@ func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	if err := a.canUse(r.Endpoint); err != nil {
 		return api.JoinResp{}, err
 	}
-	for _, o := range a.state.Active() {
+	for _, o := range a.State.Active() {
 		if strings.EqualFold(o.Name, r.Name) {
 			return api.JoinResp{}, fmt.Errorf("name %s is already taken", r.Name)
 		}
 	}
-	a.state.Hosts[id] = mesh.Host{ID: id, Name: r.Name, PubKey: r.PubKey, Endpoint: r.Endpoint, Updated: mesh.Stamp(h.Updated)}
-	a.save()
-	time.AfterFunc(time.Second, a.poke) // the reply must leave before the key changes
-	return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.state.Clone()}}, nil
+	a.State.Hosts[id] = mesh.Host{ID: id, Name: r.Name, PubKey: r.PubKey, Endpoint: r.Endpoint, Updated: mesh.Stamp(h.Updated)}
+	a.Save()
+	time.AfterFunc(time.Second, a.Poke) // the reply must leave before the key changes
+	return api.JoinResp{Secret: a.Local.Secret, Snap: mesh.Snapshot{State: a.State.Clone()}}, nil
 }
 
 func (a *Agent) removeHost(id int) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	h, ok := a.state.Hosts[id]
+	a.Lock()
+	defer a.Unlock()
+	h, ok := a.State.Hosts[id]
 	if !ok || h.Deleted {
 		return errors.New("no such host")
 	}
 	if id == a.Local.ID {
 		return errors.New("cannot remove the host this command runs on")
 	}
-	if h.Endpoint != "" && len(a.state.PublicHosts()) == 1 {
+	if h.Endpoint != "" && len(a.State.PublicHosts()) == 1 {
 		return errLastPublic
 	}
 	h.Deleted, h.Updated = true, mesh.Stamp(h.Updated)
-	a.state.Hosts[id] = h
-	for ip, l := range a.state.Leases {
+	a.State.Hosts[id] = h
+	for ip, l := range a.State.Leases {
 		if l.Host == id && !l.Deleted {
 			l.Deleted, l.Updated = true, mesh.Stamp(l.Updated)
-			a.state.Leases[ip] = l
+			a.State.Leases[ip] = l
 		}
 	}
-	a.state.Access.DropHost(id)
-	delete(a.status, id)
-	a.save()
-	a.poke()
+	a.State.Access.DropHost(id)
+	delete(a.Status, id)
+	a.Save()
+	a.Poke()
 	return nil
 }
 
@@ -109,22 +109,22 @@ func (a *Agent) setDNS(s mesh.Settings) error {
 			return fmt.Errorf("invalid domain %q", d)
 		}
 	}
-	a.mu.Lock()
-	s.Updated = mesh.Stamp(a.state.Settings.Updated)
-	a.state.Settings = s
-	a.save()
-	a.mu.Unlock()
-	a.poke()
+	a.Lock()
+	s.Updated = mesh.Stamp(a.State.Settings.Updated)
+	a.State.Settings = s
+	a.Save()
+	a.Unlock()
+	a.Poke()
 	return nil
 }
 
-// canUse protects hosts on versions before 26.12.6, which expect an address in every endpoint. It needs a.mu.
+// canUse protects hosts on versions before 26.12.6, which expect an address in every endpoint. It needs the lock.
 func (a *Agent) canUse(endpoint string) error {
 	if !mesh.IsName(endpoint) {
 		return nil
 	}
-	for _, h := range a.state.Active() {
-		if h.ID != a.Local.ID && a.status[h.ID].Local == "" {
+	for _, h := range a.State.Active() {
+		if h.ID != a.Local.ID && a.Status[h.ID].Local == "" {
 			return fmt.Errorf("host %s must be running a version that supports domain names; upgrade it first or give an IP address", h.Name)
 		}
 	}
@@ -139,18 +139,18 @@ func (a *Agent) setEndpoint(s string) error {
 	if err != nil {
 		return err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	h := a.state.Hosts[a.Local.ID]
-	if ep == "" && len(a.state.PublicHosts()) == 1 && h.Endpoint != "" {
+	a.Lock()
+	defer a.Unlock()
+	h := a.State.Hosts[a.Local.ID]
+	if ep == "" && len(a.State.PublicHosts()) == 1 && h.Endpoint != "" {
 		return errLastPublic
 	}
 	if err := a.canUse(ep); err != nil {
 		return err
 	}
 	h.Endpoint, h.Updated = ep, mesh.Stamp(h.Updated)
-	a.state.Hosts[h.ID] = h
-	a.save()
-	a.poke()
+	a.State.Hosts[h.ID] = h
+	a.Save()
+	a.Poke()
 	return nil
 }

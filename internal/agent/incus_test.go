@@ -156,7 +156,7 @@ func TestAddressFilter(t *testing.T) {
 		for k, v := range extra {
 			eth0[k] = v
 		}
-		in := map[string]any{"name": name, "project": "default", "status": "Running", "last_used_at": "2026-12-01T10:00:00Z", "expanded_devices": map[string]any{"eth0": eth0}}
+		in := map[string]any{"name": name, "project": "default", "status": "Running", "expanded_devices": map[string]any{"eth0": eth0}}
 		if current == "" {
 			in["status"] = "Stopped"
 		}
@@ -167,15 +167,14 @@ func TestAddressFilter(t *testing.T) {
 		return in
 	}
 	list := []map[string]any{
-		inst("new", "02:00:00:00:00:01", "", "", nil),
+		inst("stopped", "02:00:00:00:00:01", "100.80.0.1", "", nil),
 		inst("running", "02:00:00:00:00:02", "100.80.0.2", "100.80.0.2", nil),
 		inst("restart", "02:00:00:00:00:03", "100.80.0.3", "100.80.0.33", nil),
 		inst("router", "02:00:00:00:00:04", "100.80.0.4", "100.80.0.4", map[string]string{incus.FilterKey: "false"}),
 		inst("vlan", "02:00:00:00:00:05", "100.80.0.5", "100.80.0.5", map[string]string{"vlan": "7"}),
 		inst("starting", "02:00:00:00:00:06", "", "", nil), // it is just getting an address from DHCP
-		inst("created", "02:00:00:00:00:07", "", "", nil),  // a change now would block its first start
+		inst("created", "02:00:00:00:00:07", "", "", nil),  // a change now would block its first start, or it is starting already
 	}
-	list[6]["last_used_at"] = "1970-01-01T00:00:00Z"
 	list[5]["status"] = "Running"
 	eth0 := func(in map[string]any) map[string]string {
 		return in["expanded_devices"].(map[string]any)["eth0"].(map[string]string)
@@ -201,7 +200,7 @@ func TestAddressFilter(t *testing.T) {
 			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
 		}
 	}
-	if eth0(list[0])["ipv4.address"] == "" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
+	if eth0(list[0])["ipv4.address"] != "100.80.0.1" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
 		t.Error("the filter lost the address")
 	}
 	if eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {

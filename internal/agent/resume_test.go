@@ -155,9 +155,9 @@ func TestFailedStartIsRepeated(t *testing.T) {
 func TestMoveBeforeFirstStart(t *testing.T) {
 	a := testAgent(t)
 	a.status[1] = mesh.Status{Seq: 1}
-	used := "1970-01-01T00:00:00Z"
+	status := "Stopped"
 	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": "Stopped", "last_used_at": used,
+		incusReply(w, []map[string]any{{"name": "db", "project": "default", "status": status,
 			"expanded_devices": map[string]any{"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": "02:00:00:00:00:01"}}}})
 	}))
 	fakeCommand(t, "")
@@ -167,7 +167,7 @@ func TestMoveBeforeFirstStart(t *testing.T) {
 	if err := move(); err != nil {
 		t.Fatal(err)
 	}
-	if used = "2026-12-01T10:00:00Z"; move() == nil {
-		t.Fatal("moved without a pinned address")
+	if status = "Running"; move() == nil {
+		t.Fatal("moved a running instance without a pinned address")
 	}
 }

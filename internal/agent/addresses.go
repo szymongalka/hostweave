@@ -42,9 +42,9 @@ func (a *Agent) addresses() []mesh.Instance {
 				ip = n.Current
 			}
 			lease := a.state.LeaseOf(n.MAC, n.Network)
-			if ip == "" && n.Current == "" && (insts[i].New || insts[i].Status != "Stopped") {
-				// It is to get an address from DHCP. Another one, also from the lease, would work only after a restart,
-				// and a change right after creating the instance would block its first start.
+			if ip == "" && n.Current == "" {
+				// It is to get an address from DHCP, also when stopped, because Incus says so until the start ends.
+				// Another address, also from the lease, would work only after a restart, and saving it could block the start.
 				mine[n.MAC] = lease
 				continue
 			}

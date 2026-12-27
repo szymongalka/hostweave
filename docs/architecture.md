@@ -3,7 +3,7 @@
 ## How it works
 
 - Create new instances in the web UI on the `net0` (shared) or `pub0` (isolated, 172.16.0.0/16) network.
-  Within seconds the agent pins an address that is unique in the whole network. You can also enter one yourself:
+  Within seconds of the first start the agent pins an address that is unique in the whole network. You can also enter one yourself:
   from 100.72.1.0 to 100.95.255.254 in `net0`, from 172.16.1.0 to 172.16.255.254 in `pub0`.
   The agent replaces any other address.
 - If the address is already taken, the newer instance gets another one. A running instance starts using it after a restart.

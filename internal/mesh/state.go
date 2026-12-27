@@ -61,7 +61,6 @@ type Status struct {
 type Instance struct {
 	Name, Project, Type, Status string
 	Nics                        []Nic
-	New                         bool `json:"-"` // never started
 }
 
 type Nic struct {

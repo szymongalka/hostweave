@@ -95,7 +95,7 @@ func (a *Agent) doMove(in mesh.Instance, dst mesh.Host, step func(string)) error
 	}
 	in = live[i]
 	for _, n := range in.Nics {
-		if n.IP == "" && !in.New {
+		if n.IP == "" && in.Status != "Stopped" {
 			return errors.New("the instance has no pinned address yet, try again in a moment")
 		}
 	}

@@ -237,6 +237,7 @@
   "host %s already has an instance named %s": "na hoście %s jest już instancja o nazwie %s",
   "host %s has not applied the change yet; try again in a moment": "host %s jeszcze nie wdrożył zmiany; spróbuj za chwilę",
   "Host %s is not responding, so the change cannot be checked.": "Host %s nie odpowiada, więc zmiany nie da się sprawdzić.",
+  "host %s is not responding; when it is back, check hostweave status and the state of the instance": "host %s nie odpowiada; gdy wróci, sprawdź hostweave status i stan instancji",
   "host %s stopped responding after the change; wait until it returns or let the change revert": "host %s przestał odpowiadać po zmianie; poczekaj, aż wróci, albo pozwól jej się cofnąć",
   "host name": "nazwa hosta",
   "host name is not allowed": "niedozwolona nazwa hosta",

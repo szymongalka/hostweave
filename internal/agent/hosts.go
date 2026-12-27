@@ -19,7 +19,7 @@ func (a *Agent) invite() (string, error) {
 	defer a.Unlock()
 	me := a.State.Hosts[a.Local.ID]
 	if me.Endpoint == "" || me.Deleted {
-		return "", errors.New("only a public host can issue an invite")
+		return "", errors.New("this host is behind NAT and no public host is responding, so nobody can issue an invite; hostweave status shows the hosts")
 	}
 	id, err := a.State.FreeID(me.ID)
 	if err != nil {

@@ -127,6 +127,27 @@ func TestRemovedHostLosesIncus(t *testing.T) {
 	}
 }
 
+// A host that joined again still trusts the others from the first time, and Incus adds no certificate twice.
+func TestTrustIsGivenAgain(t *testing.T) {
+	a := testAgent(t)
+	var deleted []string
+	fakeIncus(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.Path)
+			incusReply(w, nil)
+		case r.URL.Path == "/1.0/operations":
+			incusReply(w, map[string]any{})
+		default:
+			incusReply(w, []map[string]string{{"name": "hostweave-h2-90", "fingerprint": "aa"}, {"name": "hostweave-h21-90", "fingerprint": "bb"}})
+		}
+	}))
+	fakeCommand(t, "echo token\n")
+	if token, err := a.trustToken(2); err != nil || token != "token" || !slices.Equal(deleted, []string{"/1.0/certificates/aa"}) {
+		t.Fatal(token, err, deleted)
+	}
+}
+
 func TestAddressFilter(t *testing.T) {
 	a := testAgent(t)
 	a.seen = map[int]time.Time{}
@@ -146,12 +167,13 @@ func TestAddressFilter(t *testing.T) {
 		return in
 	}
 	list := []map[string]any{
-		inst("new", "02:00:00:00:00:01", "", "", nil),
+		inst("stopped", "02:00:00:00:00:01", "100.80.0.1", "", nil),
 		inst("running", "02:00:00:00:00:02", "100.80.0.2", "100.80.0.2", nil),
 		inst("restart", "02:00:00:00:00:03", "100.80.0.3", "100.80.0.33", nil),
 		inst("router", "02:00:00:00:00:04", "100.80.0.4", "100.80.0.4", map[string]string{incus.FilterKey: "false"}),
 		inst("vlan", "02:00:00:00:00:05", "100.80.0.5", "100.80.0.5", map[string]string{"vlan": "7"}),
 		inst("starting", "02:00:00:00:00:06", "", "", nil), // it is just getting an address from DHCP
+		inst("created", "02:00:00:00:00:07", "", "", nil),  // a change now would block its first start, or it is starting already
 	}
 	list[5]["status"] = "Running"
 	eth0 := func(in map[string]any) map[string]string {
@@ -173,25 +195,36 @@ func TestAddressFilter(t *testing.T) {
 		incusReply(w, in)
 	}))
 	a.addresses()
-	for i, want := range []string{"true", "true", "", "false", "", ""} {
+	for i, want := range []string{"true", "true", "", "false", "", "", ""} {
 		if got := eth0(list[i])[incus.FilterKey]; got != want {
 			t.Errorf("%s: filter %q, want %q", list[i]["name"], got, want)
 		}
 	}
-	if eth0(list[0])["ipv4.address"] == "" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
+	if eth0(list[0])["ipv4.address"] != "100.80.0.1" || eth0(list[1])["ipv4.address"] != "100.80.0.2" {
 		t.Error("the filter lost the address")
 	}
 	if eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "" {
 		t.Error("an address was assigned before the instance got one from DHCP")
 	}
+	if eth0(list[6])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:07", mesh.NetMain) != "" {
+		t.Error("an address was assigned before the first start")
+	}
 	before := writes
 	if a.addresses(); writes != before {
 		t.Error("the second round changed something again")
+	}
+	// seen as stopped while it was being created, it already has an address assigned that Incus has not accepted
+	a.state.Leases["100.80.0.6"] = mesh.Lease{IP: "100.80.0.6", Key: "02:00:00:00:00:06", Name: "starting", Project: "default", Host: 1}
+	if a.addresses(); eth0(list[5])["ipv4.address"] != "" || a.state.LeaseOf("02:00:00:00:00:06", mesh.NetMain) != "100.80.0.6" {
+		t.Error("a running instance got another address than the one from DHCP", eth0(list[5]))
 	}
 	list[5] = inst("starting", "02:00:00:00:00:06", "", "100.80.0.66", nil)
 	a.addresses()
 	if d := eth0(list[5]); d["ipv4.address"] != "100.80.0.66" {
 		t.Error("the address from DHCP was not kept", d)
+	}
+	if !a.state.Leases["100.80.0.6"].Deleted {
+		t.Error("the address that was never used stays taken")
 	}
 	a.addresses() // the list is read again only now
 	if d := eth0(list[5]); d[incus.FilterKey] != "true" {

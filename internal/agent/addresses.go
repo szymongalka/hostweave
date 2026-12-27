@@ -41,11 +41,15 @@ func (a *Agent) addresses() []mesh.Instance {
 			if ip == "" && n.Current != "" && a.state.FreeFor(n.Current, n.MAC) {
 				ip = n.Current
 			}
-			if ip == "" {
-				ip = a.state.LeaseOf(n.MAC, n.Network)
+			lease := a.state.LeaseOf(n.MAC, n.Network)
+			if ip == "" && n.Current == "" {
+				// It is to get an address from DHCP, also when stopped, because Incus says so until the start ends.
+				// Another address, also from the lease, would work only after a restart, and saving it could block the start.
+				mine[n.MAC] = lease
+				continue
 			}
-			if ip == "" && n.Current == "" && insts[i].Status != "Stopped" {
-				continue // just getting an address from DHCP; another one would work only after a restart
+			if ip == "" {
+				ip = lease
 			}
 			if ip == "" || mesh.PoolOf(ip) != n.Network || !a.state.FreeFor(ip, n.MAC) {
 				old := ip

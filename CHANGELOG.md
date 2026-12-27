@@ -2,6 +2,13 @@
 
 Versions are numbered by year, month and patch, for example `26.12.1`. Pre-releases end with `-rc.1`.
 
+## 26.12.5
+
+- A new instance keeps the address it got from DHCP also when it starts right after being created. Before, it often got
+  another one assigned and other hosts could not reach it until a restart.
+- The agent no longer changes an instance that has not got an address yet, which could block its first start.
+- Instances can be moved to a host that left the network and joined it again.
+
 ## 26.12.4
 
 - The panel shows the instances of all hosts together in the Incus web UI, at `/ui/`, as if the hosts were a cluster.

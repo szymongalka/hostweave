@@ -150,14 +150,7 @@ func main() {
 		err = cmdMove(args[0], args[1], *project)
 	case "remove":
 		need(1)
-		var v mesh.View
-		if v, err = api.View(); err == nil {
-			var id int
-			if id, err = v.HostByName(args[0]); err == nil {
-				var ok bool
-				err = api.Local("POST", "/remove", id, &ok)
-			}
-		}
+		err = cmdRemove(args[0])
 	case "client":
 		err = cmdClient(args, *user, *ip, *out, *external, *phone, *asQR)
 	case "cert":
@@ -166,8 +159,7 @@ func main() {
 		err = cmdDNS(args, *search)
 	case "endpoint":
 		need(1)
-		var ok bool
-		err = api.Local("POST", "/endpoint", args[0], &ok)
+		err = cmdEndpoint(args[0])
 	case "firewall":
 		err = cmdFirewall(args, *onHost, *from, *note)
 	case "group":

@@ -221,15 +221,18 @@ nat_moves() { # the provider gives d another address
 }
 
 domain_moves() { # a is known by a name, and its address changes
+	local start h
 	hosts="a b c d" each "echo 203.0.113.10 a.example.com >>/etc/hosts"
 	on a "hostweave endpoint a.example.com"
 	within 20 on d "hostweave status --json | grep -q a.example.com:51820"
+	start=$SECONDS
 	on a "ip addr add 203.0.113.11/24 dev eth0; ip addr del 203.0.113.10/24 dev eth0; ip route replace default via 203.0.113.1
 		sed -i 's/Address=.*/Address=203.0.113.11\/24/' /etc/systemd/network/eth0.network"
 	each "sed -i 's/^203.0.113.10 /203.0.113.11 /' /etc/hosts" # /etc/hosts plays the DNS server
-	within 90 path_is b a direct
-	within 30 path_is d a direct
-	within 20 pings d i-d "$(address i-a)"
+	for h in b c d; do within 90 on $h "wg show wg0 endpoints | grep 203.0.113.11:"; done
+	within 40 pings d i-d "$(address i-a)"
+	for h in b c d; do within 30 path_is $h a direct; done
+	echo "back after $((SECONDS - start)) s"
 }
 
 everyone() {
@@ -313,7 +316,7 @@ public_down() { # the hosts behind NAT must not depend on the only public host
 	local ip far
 	ip=$(address i-c) far=$(address i-d)
 	watch_ping b i-b "$ip" 45
-	trap 'incus start hw-lab-a 2>/dev/null' EXIT # the next checks need it also after a failure
+	trap 'incus start hw-lab-a 2>/dev/null || true' EXIT # the next checks need it also after a failure
 	incus stop -f hw-lab-a
 	pings c i-c "$far"
 	end_ping

@@ -6,7 +6,7 @@
 
 `make lab` builds the program and installs it on four hosts made of Incus containers: a public one, two behind one NAT and one behind
 another. It starts with the latest release, upgrades, and then checks joining, direct connections, new instances, moves, failures and
-changes of address. It takes about 15 minutes, prints one line per check and shows details only when one fails. It needs a Linux
+changes of address. It takes about 10 minutes, prints one line per check and shows details only when one fails. It needs a Linux
 machine with Incus, btrfs-progs, 6 GB of memory and 15 GB of disk; a virtual machine is fine. From another computer, also a Mac:
 
     make lab LAB="ssh root@lab.example.com"

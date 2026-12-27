@@ -25,7 +25,7 @@ it explains the network and lists every package. The rules in [CONTRIBUTING.md](
 
     go test ./internal/instances    # the package you change, seconds
     make test                       # everything with the race detector, about a minute
-    make lab LAB="ssh root@HOST"    # four real hosts, about 15 minutes
+    make lab LAB="ssh root@HOST"    # four real hosts, about 10 minutes
 
 - `make lab` is the only test of WireGuard, NAT, BIRD, Incus and upgrades working together. Run it after a change in `network`,
   `agent`, `instances`, `registry`, `setup` or `install.sh`. It prints one line per check; the full logs stay in the directory

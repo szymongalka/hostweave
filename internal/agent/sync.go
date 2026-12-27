@@ -28,7 +28,7 @@ func (a *Agent) publish() {
 	st.Policy = a.applied
 	st.Clients = maps.Clone(a.clients)
 	st.Errors = a.Errors()
-	st.Seq = mesh.Stamp(a.Status[a.Local.ID].Seq)
+	st.Seq = mesh.Stamp(max(a.Status[a.Local.ID].Seq, a.lastSeq))
 	a.Status[a.Local.ID] = st
 	a.Seen[a.Local.ID] = time.Now()
 }
@@ -45,6 +45,9 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 		}
 		if id == a.Local.ID && a.Status[id].Seq == 0 { // after a restart: which clients were ours
 			maps.Copy(a.clients, st.Clients)
+		}
+		if id == a.Local.ID {
+			a.lastSeq = max(a.lastSeq, st.Seq)
 		}
 		if id != a.Local.ID && st.Seq > a.Status[id].Seq {
 			a.Status[id] = st

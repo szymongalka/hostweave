@@ -85,6 +85,18 @@ func TestLastPublicHostStays(t *testing.T) {
 	}
 }
 
+// Other hosts take only a newer status, so one from before the clock went back must not hide this host.
+func TestStatusAfterClockWentBack(t *testing.T) {
+	a := testAgent(t)
+	future := time.Now().Add(time.Hour).UnixNano()
+	a.publish()
+	a.absorb(mesh.Snapshot{State: mesh.NewState(), Status: map[int]mesh.Status{1: {Seq: future}}})
+	a.publish()
+	if got := a.Status[1].Seq; got <= future {
+		t.Fatalf("the others will ignore this host for %s", time.Duration(future-got).Round(time.Minute))
+	}
+}
+
 // After an agent restart, a client that moved here from a host with a fast clock stays here.
 func TestClaimSurvivesRestart(t *testing.T) {
 	const ip = "100.96.0.5"

@@ -230,7 +230,7 @@ func TestImageOnFailingHost(t *testing.T) {
 		t.Fatal(code, v)
 	}
 	n.hosts[1].down = true
-	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code == http.StatusNotFound || !strings.Contains(fmt.Sprint(v), "fra: ") {
+	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code == http.StatusNotFound || !strings.Contains(fmt.Sprint(v), "host fra is not responding") {
 		t.Fatal(code, v)
 	}
 }

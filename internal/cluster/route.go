@@ -260,17 +260,9 @@ func (s *Server) images(r *request) error {
 	if r.at(1) == "aliases" {
 		item += "/" + url.PathEscape(r.at(2))
 	}
-	var have []Member
-	var unsure []result // it may be there, but the host did not say
-	for _, a := range all(r.Context(), r.online(), get(r.Context(), item+"?project="+url.QueryEscape(r.project()))) {
-		if a.err == nil {
-			have = append(have, a.Member)
-		} else if !isNotFound(a.err) {
-			unsure = append(unsure, a)
-		}
-	}
+	have, failed := r.search(item + "?project=" + url.QueryEscape(r.project()))
 	if len(have) == 0 {
-		return cmp.Or(failed(unsure), fail(http.StatusNotFound, "not found"))
+		return cmp.Or(failed, fail(http.StatusNotFound, "not found"))
 	}
 	if r.Method == http.MethodDelete { // the list shows one entry for all copies
 		return firstError(all(r.Context(), have, func(m Member) (answer, error) {

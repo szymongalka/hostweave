@@ -353,6 +353,7 @@
   "No access": "Brak dostępu",
   "no access": "brak dostępu",
   "No access, assign groups to user %s": "Brak dostępu, nadaj grupy użytkownikowi %s",
+  "no address found for %s; check the name and the DNS on this host": "nie znaleziono adresu dla %s; sprawdź nazwę i DNS na tym hoście",
   "no certificate with this fingerprint; hostweave web shows the full fingerprints": "nie ma certyfikatu o takim odcisku; pełne odciski pokazuje hostweave web",
   "No certificates. Press a to create the first one.": "Brak certyfikatów. Naciśnij a, aby utworzyć pierwszy.",
   "no change is waiting for confirmation": "żadna zmiana nie czeka na potwierdzenie",

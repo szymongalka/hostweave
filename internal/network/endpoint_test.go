@@ -4,6 +4,7 @@ package network
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,4 +99,27 @@ func TestResolve(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Error("the name was not resolved")
+}
+
+// A mistyped name must not look like a host that is off.
+func TestUnknownName(t *testing.T) {
+	var c nameCache
+	const ep = "missing.invalid:7" // the domain .invalid never exists
+	c.address(ep)
+	if c.problem(ep) != nil {
+		t.Fatal("DNS has not answered yet")
+	}
+	for range 100 {
+		if err := c.problem(ep); err != nil {
+			if !strings.Contains(err.Error(), "missing.invalid") {
+				t.Fatal(err)
+			}
+			if c.known[ep].address = "203.0.113.5:7"; c.problem(ep) != nil {
+				t.Fatal("the last known address still works")
+			}
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("nobody learns that the name has no address")
 }

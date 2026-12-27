@@ -134,12 +134,12 @@ func (m model) instanceRows() [][]col {
 	head := m.columns([]string{i18n.T("INSTANCE"), "HOST", i18n.T("STATE"), i18n.T("ADDRESS"), i18n.T("NOTES")}, 20+wide, 12, 10, 15+wide)
 	rows := [][]col{head}
 	for _, r := range m.v.Rows() {
-		st, ss := strings.ToLower(r.In.Status), sGood
+		st, ss := strings.ToLower(m.v.InstanceState(r)), sGood
 		if r.In.Status != "Running" {
 			ss = sMuted
 		}
 		if m.v.Stale(r.Host) {
-			st, ss = "unknown", sWarn
+			ss = sWarn
 		}
 		rows = append(rows, cells(head, col{text: r.Label()}, col{text: m.v.State.Hosts[r.Host].Name}, col{text: i18n.Text(st), style: ss}, col{text: r.IPs()}, col{text: i18n.Text(r.Note()), style: sWarn}))
 	}
@@ -236,11 +236,8 @@ func (m model) hostRows() [][]col {
 		} else if strings.HasPrefix(p, "via ") {
 			ps = sWarn
 		}
-		seen := i18n.T("never")
-		if a, ok := m.v.Age[h.ID]; ok {
-			seen = i18n.T("%d s ago", a)
-		}
-		rows = append(rows, cells(head, col{text: h.Name}, col{text: mesh.HostIP(h.ID)}, col{text: i18n.Text(p), style: ps}, col{text: fmt.Sprint(len(m.v.Status[h.ID].Instances))}, col{text: seen, style: sMuted}))
+
+		rows = append(rows, cells(head, col{text: h.Name}, col{text: mesh.HostIP(h.ID)}, col{text: i18n.Text(p), style: ps}, col{text: fmt.Sprint(len(m.v.Status[h.ID].Instances))}, col{text: i18n.Text(m.v.LastSeen(h.ID)), style: sMuted}))
 	}
 	return rows
 }

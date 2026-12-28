@@ -31,6 +31,7 @@ type fakeIncus struct {
 	ops     map[string]object
 	subs    map[chan []byte]bool
 	broken  string // path whose changes fail
+	failing string // path that cannot be read
 	down    bool   // does not answer
 	log     []string
 }
@@ -159,6 +160,9 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case f.broken != "" && r.Method != http.MethodGet && strings.HasPrefix(path, f.broken):
 		reply(w, nil, fail(http.StatusBadRequest, "disk full"))
+		return
+	case f.failing != "" && r.Method == http.MethodGet && strings.HasPrefix(path, f.failing):
+		reply(w, nil, fail(http.StatusInternalServerError, "database is locked"))
 		return
 	}
 	if path == "" {
@@ -303,13 +307,15 @@ func (f *fakeIncus) sub(w http.ResponseWriter, r *http.Request, parts []string, 
 	switch parts[2] {
 	case "state":
 		if parts[0] == "projects" {
-			n := 0
-			for k := range f.objects {
+			n, nets := 0, 0
+			for k, o := range f.objects {
 				if strings.HasPrefix(k, "instances/") {
 					n++
+				} else if strings.HasPrefix(k, "networks/") && o["managed"] == true {
+					nets++
 				}
 			}
-			reply(w, object{"resources": object{"instances": object{"limit": -1, "usage": n}}}, nil)
+			reply(w, object{"resources": object{"instances": object{"limit": -1, "usage": n}, "networks": object{"limit": -1, "usage": nets}}}, nil)
 			return
 		}
 		if r.Method == http.MethodGet {

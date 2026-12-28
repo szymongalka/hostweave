@@ -64,6 +64,33 @@ func TestJoinRetry(t *testing.T) {
 	}
 }
 
+// Anyone on this host can connect to /join, and public keys of hosts are in every client profile.
+func TestJoinKeepsSecret(t *testing.T) {
+	a := testAgent(t)
+	_, pub, _ := network.GenKey()
+	joined := mesh.Stamp(0)
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: pub, Updated: joined}
+	a.State.Hosts[3] = mesh.Host{ID: 3, Name: "gda", PubKey: pub, Updated: joined - int64(2*time.Hour)}
+	for name, c := range map[string]struct {
+		id  int
+		pub string
+	}{
+		"an address outside the network":        {0, ""},
+		"a number that no host has":             {9, ""},
+		"this host":                             {1, testKey},
+		"a host that joined long ago":           {3, pub},
+		"a host that joined, with another key":  {2, testKey},
+		"a host that joined, but without a key": {2, ""},
+	} {
+		if r, err := a.join(c.id, api.JoinReq{Name: "x", PubKey: c.pub}); err == nil || r.Snap.State.Hosts != nil {
+			t.Errorf("%s got the secret", name)
+		}
+	}
+	if _, err := a.join(2, api.JoinReq{Name: "krk", PubKey: pub}); err != nil {
+		t.Error("a host that has just joined may ask again:", err)
+	}
+}
+
 func TestInvitesFromTwoHosts(t *testing.T) {
 	s := mesh.NewState()
 	for id := 1; id <= 3; id++ {

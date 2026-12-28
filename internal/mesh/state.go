@@ -62,6 +62,8 @@ type Status struct {
 type Instance struct {
 	Name, Project, Type, Status string
 	Nics                        []Nic
+
+	Ephemeral bool `json:"-"` // Incus deletes it when it stops
 }
 
 type Nic struct {

@@ -98,6 +98,9 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 		return errors.New("the instance is no longer on this host")
 	}
 	in = live[i]
+	if in.Ephemeral && in.Status != "Stopped" {
+		return errors.New("the instance is ephemeral, so stopping it for the move would delete it; set ephemeral to false in Incus first")
+	}
 	for _, n := range in.Nics {
 		if n.IP == "" && in.Status != "Stopped" {
 			return errors.New("the instance has no pinned address yet, try again in a moment")

@@ -84,6 +84,21 @@ func TestInterruptedMoveStartsThere(t *testing.T) {
 	}
 }
 
+// Incus deletes an ephemeral instance as soon as it stops.
+func TestRunningEphemeralIsNotMoved(t *testing.T) {
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running", "ephemeral": true}})
+	}))
+	commands := fakeCommand(t, `echo "$1" >>"$log"
+`)
+	err := k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})
+	if err == nil || commands() != "" {
+		t.Fatal("this would delete the instance:", commands())
+	}
+}
+
 func TestInterruptedStopStillRuns(t *testing.T) {
 	k, m := brokenMove(t)
 	starts := fakeCommand(t, logStart)

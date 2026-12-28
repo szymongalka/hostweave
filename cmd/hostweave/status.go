@@ -40,7 +40,7 @@ func cmdStatus(asJSON bool) error {
 		}
 	}
 	if v.Mixed() {
-		fmt.Println("! " + i18n.T("Hosts run different versions of the program. Upgrade the others: ./hostweave upgrade"))
+		fmt.Println("! " + i18n.T("Hosts run different versions of the program. Install the newest one on each of them: ./hostweave upgrade"))
 	}
 	if left := v.TrialLeft(); left > 0 {
 		fmt.Println("! " + i18n.T("The access change will be reverted in %d s. To keep it: hostweave confirm", left))

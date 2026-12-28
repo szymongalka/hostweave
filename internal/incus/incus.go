@@ -81,6 +81,9 @@ func Call(method, path string, in, out any) error {
 		if err := Call("GET", r.Operation+"/wait?timeout=15", nil, &op); err != nil {
 			return err
 		}
+		if op.StatusCode == 103 {
+			return errors.New("incus: the operation is still running after 15 s; it may yet succeed")
+		}
 		if op.StatusCode != 200 {
 			return fmt.Errorf("incus: operation failed: %s", op.Err)
 		}

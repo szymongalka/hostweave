@@ -260,6 +260,7 @@
   "incus: %s": "incus: %s",
   "incus: %w": "incus: %w",
   "incus: operation failed: %s": "incus: operacja nie powiodła się: %s",
+  "incus: the operation is still running after 15 s; it may yet succeed": "incus: operacja nadal trwa po 15 s i może się jeszcze udać",
   "Install a client certificate in the browser and add its fingerprint on the host with the command": "Zainstaluj certyfikat klienta w przeglądarce, a jego odcisk dodaj na hoście poleceniem",
   "INSTANCE": "INSTANCJA",
   "INSTANCE\tHOST\tSTATE\tADDRESS\tNOTES": "INSTANCJA\tHOST\tSTAN\tADRES\tUWAGI",

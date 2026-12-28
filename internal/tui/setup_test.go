@@ -124,6 +124,13 @@ func TestSetupReport(t *testing.T) {
 	if out := wizardSend(noVPN, taskMsg{}, taskMsg{}).report("/home/jan", "jan"); strings.Contains(out, "https://") {
 		t.Fatal("told to open an address that cannot be reached without the VPN", out)
 	}
+	noCert := wizardPress(m, tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyRight, tea.KeyEnter, tea.KeyEnter)
+	if noCert.step != stepRun || !noCert.plan.vpn || len(noCert.tasks) != 3 {
+		t.Fatal(noCert.step, noCert.plan, noCert.tasks)
+	}
+	if out := wizardSend(noCert, taskMsg{}, taskMsg{}, taskMsg{}).report("/home/jan", "jan"); strings.Contains(out, "https://") {
+		t.Fatal("told to open the web UI, which needs a certificate", out)
+	}
 	if got, _ := exec.Command("sh", "-c", "printf %s "+quote("jan@[2001:db8::1]:/srv/Jan's files")).Output(); string(got) != "jan@[2001:db8::1]:/srv/Jan's files" {
 		t.Fatalf("the shell changed the path: %s", got)
 	}

@@ -446,7 +446,7 @@ func (m wizard) report(dir, sudoUser string) string {
 	if p.cert.Path != "" {
 		step(i18n.T("Import %s into the browser. Password (shown only now): %s", p.cert.Path, p.cert.Password))
 	}
-	if p.vpn { // without it nothing below can be reached yet
+	if p.vpn && m.forms[stepAccess].fields[accessCert].pick == yes { // without them the web UI cannot be reached or does not let anybody in
 		step(i18n.T("Open the Incus web UI: https://%s:8443 (the browser will warn about a self-signed certificate).", mesh.HostIP(1)))
 	}
 	if p.vpn && p.panel && !slices.ContainsFunc(m.tasks, func(t task) bool { return t.hand == "sudo hostweave web on" && t.err != nil }) {

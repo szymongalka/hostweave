@@ -209,6 +209,7 @@ func Instances() ([]mesh.Instance, error) {
 				Addresses []struct{ Family, Address, Scope string }
 			}
 		}
+		Profiles []string
 	}
 	if err := Call("GET", "/1.0/instances?recursion=2&all-projects=true", nil, &raw); err != nil {
 		return nil, err
@@ -241,6 +242,7 @@ func Instances() ([]mesh.Instance, error) {
 			in.Nics = append(in.Nics, n)
 		}
 		slices.SortFunc(in.Nics, func(a, b mesh.Nic) int { return strings.Compare(a.Device, b.Device) })
+		in.Profiles = r.Profiles
 		out = append(out, in)
 	}
 	slices.SortFunc(out, func(a, b mesh.Instance) int { return strings.Compare(a.Project+"/"+a.Name, b.Project+"/"+b.Name) })

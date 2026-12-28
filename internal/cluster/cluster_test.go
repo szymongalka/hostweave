@@ -370,6 +370,30 @@ func TestSharedChange(t *testing.T) {
 	}
 }
 
+// A program that reads the copy of one host sends back the ETag of that copy.
+func TestChangeOfOneHostCopy(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	conf := func() object { return n.hosts[1].objects["networks/net0"]["config"].(object) }
+	conf()["user.rack"] = "7" // set only there
+	const path = "/1.0/networks/net0?project=default&target=fra"
+	_, v, h := n.ask("GET", path, "")
+	net := v.(object)
+	delete(net["config"].(object), "user.rack")
+	net["config"].(object)["ipv4.dhcp"] = "false"
+	if code, v, _ := n.ask("PUT", path, text(net), "If-Match", h.Get("ETag")); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	if got := text(conf()); got != `{"bgp.peers.bird.address":"fra","ipv4.address":"100.72.0.1/9","ipv4.dhcp":"false"}` {
+		t.Error("got", got)
+	}
+	if code, _, _ := n.ask("PUT", path, text(net), "If-Match", h.Get("ETag")); code != http.StatusPreconditionFailed {
+		t.Error("an old version overwrote a newer one", code)
+	}
+	if got := n.hosts[0].sent("PUT"); len(got) != 0 {
+		t.Error("changed another host", got)
+	}
+}
+
 func TestMissedChanges(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]

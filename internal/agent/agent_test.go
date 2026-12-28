@@ -124,6 +124,22 @@ func TestLastPublicHostStays(t *testing.T) {
 	}
 }
 
+// Only the host that ran the command forgot the status of the removed one; the others learn about the removal from it.
+func TestStatusOfHostRemovedElsewhere(t *testing.T) {
+	const ip = "100.96.0.5"
+	a := testAgent(t)
+	krk := mesh.Host{ID: 2, Name: "krk", PubKey: testKey, Updated: 1}
+	a.State.Hosts[2] = krk
+	a.Status[2] = mesh.Status{Seq: 5, Clients: map[string]mesh.ClientStat{ip: {Claim: 900, Handshake: 900}}}
+	krk.Deleted, krk.Updated = true, 2
+	news := mesh.NewState()
+	news.Hosts[2] = krk
+	a.absorb(mesh.Snapshot{State: news})
+	if owner, _ := mesh.ClientOwner(ip, a.Status); owner != 0 {
+		t.Fatalf("the client is still connected through removed host %d", owner)
+	}
+}
+
 // Other hosts take only a newer status, so one from before the clock went back must not hide this host.
 func TestStatusAfterClockWentBack(t *testing.T) {
 	a := testAgent(t)

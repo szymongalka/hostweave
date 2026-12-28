@@ -67,6 +67,7 @@ func TestJoinInputErrors(t *testing.T) {
 		{"bad endpoint", token, "waw", "not-an-address", "public IP address"},
 		{"bad name", token, "bad name", "203.0.113.5", "letters a-z"},
 		{"missing name", token, "", "", "letters a-z"},
+		{"name of every host", token, "all", "203.0.113.5", "every host"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := Join(tt.token, tt.host, tt.endpoint)

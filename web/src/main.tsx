@@ -8,6 +8,7 @@ import { Store } from "./store";
 import "./styles.scss";
 
 applyTheme(loadTheme());
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(loadTheme())); // for the setting "system"
 createRoot(document.getElementById("app")!).render(
   <HashRouter>
     <ToastNotificationProvider>

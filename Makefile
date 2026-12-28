@@ -7,6 +7,7 @@ VERSION := $(shell git describe --tags --match '[0-9]*' 2>/dev/null | sed -E 's/
 URL ?=
 
 .PHONY: all build web test lab installer release
+.NOTPARALLEL: # the program embeds the panel, so with "make -j" it must still wait for it
 
 all: web build
 

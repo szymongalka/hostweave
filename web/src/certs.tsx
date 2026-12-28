@@ -2,7 +2,7 @@
 
 import { Button, Input, MainTable, Notification, useToastNotification } from "@canonical/react-components";
 import { type FormEvent, useState } from "react";
-import type { Cert } from "./api";
+import type { Cert, View } from "./api";
 import { message, t } from "./i18n";
 import { Icon } from "./Icon";
 import { certList, certState, certWaits, labelHelp, save, stale } from "./model";
@@ -82,7 +82,8 @@ export const Certs = () => {
       toast.failure(t("Failed"), new Error(t("This browser cannot create a certificate. Update it or use the TUI.")));
       return;
     }
-    if (!(await send<Cert>("cert", { Action: "add", Name: name, Data: made.data }, t("Created certificate %s", name)))) return;
+    const added = (v: View) => certList(v).find((c) => c.Fingerprint === made.fingerprint);
+    if (!(await send<Cert>("cert", { Action: "add", Name: name, Data: made.data }, t("Created certificate %s", name), added))) return;
     open();
     setFresh({ name, file: made.file, password: made.password });
   };

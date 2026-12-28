@@ -89,7 +89,7 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 			return err
 		}
 		c.OIDC = &o
-	case len(args) == 2 && args[0] == "cert":
+	case len(args) == 2 && args[0] == "cert" && args[1] != "remove": // without a fingerprint
 		k, err := panel.ReadCert(args[1])
 		if err != nil {
 			return err

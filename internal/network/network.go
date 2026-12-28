@@ -57,7 +57,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 				delete(cur, pub)
 			}
 		}
-		errs = append(errs, EnsurePeer(id, h.PubKey, ep, cur[h.PubKey]))
+		errs = append(errs, EnsurePeer(id, h.PubKey, ep, cur[h.PubKey]), names.problem(h.Endpoint))
 		if h.Pending {
 			continue
 		}

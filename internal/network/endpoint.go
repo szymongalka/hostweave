@@ -5,6 +5,7 @@ package network
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -155,6 +156,17 @@ func (c *nameCache) address(ep string) string {
 		}()
 	}
 	return n.address
+}
+
+// problem tells that a name has no address. The text is always the same, because every change of it goes to the other hosts.
+func (c *nameCache) problem(ep string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n := c.known[ep]; n == nil || n.asked.IsZero() || n.address != "" {
+		return nil
+	}
+	host, _, _ := net.SplitHostPort(ep)
+	return fmt.Errorf("cannot find the address of %s; check the name and the DNS on this host", host)
 }
 
 // hearing remembers when each peer last sent anything, because WireGuard only tells about handshakes,

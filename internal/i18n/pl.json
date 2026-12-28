@@ -74,6 +74,7 @@
   "certificate": "certyfikat",
   "Certificate %s": "Certyfikat %s",
   "cannot enter %s": "nie można wejść do %s",
+  "cannot find the address of %s; check the name and the DNS on this host": "nie znaleziono adresu dla %s; sprawdź nazwę i DNS na tym hoście",
   "certificate %s already exists": "certyfikat %s już istnieje",
   "Certificate %s is already being removed. Waiting for: %s": "Certyfikat %s jest już usuwany. Czeka na: %s",
   "certificate %s is already being removed; waiting for: %s": "certyfikat %s jest już usuwany; czeka na: %s",

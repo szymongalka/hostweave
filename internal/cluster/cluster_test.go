@@ -716,6 +716,21 @@ func TestStateOfDefinitionElsewhere(t *testing.T) {
 	}
 }
 
+// A pool on a disk of one host is on the list of every host.
+func TestVolumeInPoolElsewhere(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[1].put("storage-pools/fast", object{"driver": "zfs"})
+	if code, v, _ := n.ask("POST", "/1.0/storage-pools/fast/volumes?project=default", `{"name":"data","type":"custom"}`); code != http.StatusOK || n.hosts[1].objects["storage-pools/fast/volumes/custom/data"] == nil {
+		t.Error("not created on the host with the pool", code, v)
+	}
+	if code, v, _ := n.ask("POST", "/1.0/storage-pools/default/volumes?project=default", `{"name":"data","type":"custom"}`); code != http.StatusOK || n.hosts[0].objects["storage-pools/default/volumes/custom/data"] == nil {
+		t.Error("this host is not the first choice", code, v)
+	}
+	if code, _, _ := n.ask("POST", "/1.0/storage-pools/none/volumes?project=default", `{"name":"data","type":"custom"}`); code != http.StatusNotFound {
+		t.Error("created in a pool that does not exist", code)
+	}
+}
+
 func TestVolumes(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	for _, h := range []string{"waw", "fra"} {

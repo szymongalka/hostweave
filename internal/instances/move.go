@@ -107,6 +107,9 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 			return errors.New("the instance has no pinned address yet, try again in a moment")
 		}
 	}
+	if in.Status == "Frozen" {
+		return errors.New("the instance is paused; resume it or stop it before moving")
+	}
 	remote := remoteName(dst.ID)
 	if err := k.ensureRemote(remote, dst.ID); err != nil {
 		return err

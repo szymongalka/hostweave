@@ -578,6 +578,7 @@
   "the instance is ephemeral, so stopping it for the move would delete it; set ephemeral to false in Incus first": "instancja jest efemeryczna, więc zatrzymanie jej na czas przenoszenia by ją usunęło; najpierw ustaw w Incusie ephemeral na false",
   "the instance is no longer on this host": "instancji nie ma już na tym hoście",
   "the instance is not on this host": "instancji nie ma na tym hoście",
+  "the instance is paused; resume it or stop it before moving": "instancja jest wstrzymana; wznów ją lub zatrzymaj przed przeniesieniem",
   "The instance will use the new address after a restart.": "Instancja użyje nowego adresu po ponownym uruchomieniu.",
   "the invite is invalid or has already been used": "zaproszenie jest nieważne lub zostało już użyte",
   "the issuer refused: %s": "wystawca odmówił: %s",

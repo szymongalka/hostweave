@@ -135,6 +135,23 @@ func (v View) PathText(id int) string {
 
 func (v View) Stale(id int) bool { age, ok := v.Age[id]; return !ok || age > int(Silence.Seconds()) }
 
+// LastSeen tells when the host last reported.
+func (v View) LastSeen(id int) string {
+	age, ok := v.Age[id]
+	if !ok {
+		return "never"
+	}
+	return Ago(time.Now().Unix() - int64(age))
+}
+
+// InstanceState is the state the host reports, unless it has gone silent.
+func (v View) InstanceState(r Row) string {
+	if v.Stale(r.Host) {
+		return "unknown"
+	}
+	return r.In.Status
+}
+
 type Row struct {
 	Host int
 	In   Instance

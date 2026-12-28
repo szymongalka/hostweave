@@ -9,6 +9,8 @@ import (
 	"io"
 	"log"
 	"os"
+	"slices"
+	"strings"
 
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
@@ -138,6 +140,11 @@ func main() {
 	var args []string
 	if len(os.Args) > 2 {
 		args = parse(only(fs, cmd), os.Args[2:])
+	}
+	// Usually an unset variable in a script. For many commands nothing means "remove" or "this host".
+	if slices.ContainsFunc(args, func(a string) bool { return strings.TrimSpace(a) == "" }) {
+		fmt.Fprintln(os.Stderr, i18n.T("Error:"), i18n.T("an argument is empty"))
+		os.Exit(2)
 	}
 	need := func(n int) {
 		if len(args) != n {

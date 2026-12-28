@@ -115,6 +115,28 @@ func TestInviteBehindNAT(t *testing.T) {
 	}
 }
 
+// The first answer after an agent restart also brings the last status of hosts that have been off for days.
+func TestSilentHostAfterRestart(t *testing.T) {
+	a := testAgent(t)
+	a.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
+	a.State.Hosts[3] = mesh.Host{ID: 3, Name: "gda", PubKey: testKey}
+	now := time.Now()
+	a.absorb(mesh.Snapshot{State: mesh.NewState(), Status: map[int]mesh.Status{
+		2: {Seq: now.Add(-72 * time.Hour).UnixNano()},
+		3: {Seq: now.Add(time.Hour).UnixNano()}, // its clock is ahead
+	}})
+	if off := time.Since(a.Seen[2]); off < 71*time.Hour {
+		t.Errorf("a host silent for three days was seen %s ago", off.Round(time.Second))
+	}
+	if a.Seen[3].After(time.Now()) {
+		t.Error("seen in the future:", a.Seen[3])
+	}
+	a.absorb(mesh.Snapshot{State: mesh.NewState(), Status: map[int]mesh.Status{2: {Seq: now.Add(-71 * time.Hour).UnixNano()}}})
+	if time.Since(a.Seen[2]) > mesh.Silence {
+		t.Error("a host whose clock is behind has just sent something new")
+	}
+}
+
 func TestLastPublicHostStays(t *testing.T) {
 	a := testAgent(t)
 	a.Local.ID = 2

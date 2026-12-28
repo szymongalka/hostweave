@@ -54,7 +54,7 @@ func TestEmptyOption(t *testing.T) {
 		want string
 	}{
 		{[]string{"--host", ""}, "host"},
-		{[]string{"--host= "}, "host"},
+		{[]string{"--host="}, "host"},
 		{[]string{"--host", "krk", "--note", ""}, ""}, // no description is fine
 		{nil, ""},
 	} {

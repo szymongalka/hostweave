@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"strings"
 
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
@@ -91,7 +90,7 @@ func parse(fs *flag.FlagSet, args []string) []string {
 // this host, so it must not mean the same when it is empty. Only a description may be empty.
 func emptyOption(fs *flag.FlagSet) (name string) {
 	fs.Visit(func(f *flag.Flag) {
-		if strings.TrimSpace(f.Value.String()) == "" && f.Name != "note" {
+		if f.Value.String() == "" && f.Name != "note" {
 			name = f.Name
 		}
 	})

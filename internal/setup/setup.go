@@ -34,6 +34,9 @@ func Leave() error {
 	if err := errors.Join(noMoves(v, down), lastPublic(v, down)); err != nil {
 		return err
 	}
+	if err := noIncoming(api.View()); err != nil {
+		return err
+	}
 	var err error
 	if system.Exists("/etc/systemd/system/hostweave.service") {
 		_, err = system.Run("systemctl", "disable", "--now", "hostweave", "hostweave-net")
@@ -143,6 +146,24 @@ func prepare(name string) error {
 		return fmt.Errorf("invalid host name %q; use up to 40 letters a-z, digits, dots or hyphens, and start and end with a letter or digit", name)
 	}
 	return preflight()
+}
+
+// noIncoming refuses to leave while another host is moving an instance here: the copy would break off.
+func noIncoming(v mesh.View, err error) error {
+	if err != nil {
+		return nil
+	}
+	for _, h := range v.State.Active() {
+		if h.ID == v.Self || v.Stale(h.ID) {
+			continue
+		}
+		for _, j := range v.Status[h.ID].Jobs {
+			if !j.Done && strings.Contains(j.Text, " → "+v.State.Hosts[v.Self].Name+": ") {
+				return fmt.Errorf("host %s is moving an instance to this host (%s); try again when it is done", h.Name, j.Text)
+			}
+		}
+	}
+	return nil
 }
 
 // Check finds what would stop Create, without changing anything.

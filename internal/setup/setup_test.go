@@ -18,6 +18,33 @@ import (
 	"hostweave/internal/system"
 )
 
+// The host that receives an instance must not leave in the middle of the copy either.
+func TestIncomingMove(t *testing.T) {
+	view := func(text string, done bool, age int) mesh.View {
+		v := mesh.View{Self: 1, State: mesh.NewState(), Status: map[int]mesh.Status{}, Age: map[int]int{1: 0, 2: age}}
+		v.State.Hosts[1] = mesh.Host{ID: 1, Name: "waw"}
+		v.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk"}
+		v.Status[2] = mesh.Status{Jobs: []mesh.Job{{ID: "default/db@1", Text: text, Done: done}}}
+		return v
+	}
+	if err := noIncoming(view("db → waw: copying data", false, 3), nil); err == nil || !strings.Contains(err.Error(), "krk") {
+		t.Fatal("the copy would break off:", err)
+	}
+	for name, v := range map[string]mesh.View{
+		"finished":            view("db → waw: done in 5 s", true, 3),
+		"to another host":     view("db → waw2: copying data", false, 3),
+		"an old report":       view("db → waw: copying data", false, 600),
+		"the agent is silent": {},
+	} {
+		if err := noIncoming(v, nil); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := noIncoming(view("db → waw: copying data", false, 3), errors.New("agent is down")); err != nil {
+		t.Error("a dead agent must not keep the host in the network:", err)
+	}
+}
+
 func TestJoinKey(t *testing.T) {
 	old := system.StateDir
 	system.StateDir = t.TempDir()

@@ -85,44 +85,67 @@ export const Details = ({ rows }: { rows: [string, ReactNode][] }) => (
   </table>
 );
 
-export const Aside = ({ title, close, children }: { title: string; close: () => void; children: ReactNode }) => (
-  <SidePanel pinned width="narrow">
-    <SidePanel.Sticky>
-      <SidePanel.Header>
-        <SidePanel.HeaderTitle>{title}</SidePanel.HeaderTitle>
-        <SidePanel.HeaderControls>
-          <Button appearance="base" className="u-no-margin--bottom" hasIcon aria-label={t("Close")} onClick={close}>
-            <Icon name="close" />
-          </Button>
-        </SidePanel.HeaderControls>
-      </SidePanel.Header>
-    </SidePanel.Sticky>
-    <SidePanel.Content>{children}</SidePanel.Content>
-  </SidePanel>
-);
+// Without this the keyboard would start again from the top of the page after a panel or a dialog closes.
+const giveBack = (opener: Element | null) => {
+  const lost = !document.activeElement || document.activeElement === document.body;
+  if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+};
 
-export const Danger = ({ title, action, close, run, children }: { title: string; action: string; close: () => void; run: () => void; children: ReactNode }) => (
-  <Modal
-    close={close}
-    title={title}
-    buttonRow={
-      <>
-        <Button onClick={close}>{t("Cancel")}</Button>
-        <Button
-          appearance="negative"
-          onClick={() => {
-            close();
-            run();
-          }}
-        >
-          {action}
-        </Button>
-      </>
-    }
-  >
-    {children}
-  </Modal>
-);
+export const Aside = ({ title, close, children }: { title: string; close: () => void; children: ReactNode }) => {
+  const [heading, setHeading] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!heading) return;
+    const opener = document.activeElement;
+    heading.focus();
+    return () => giveBack(opener);
+  }, [heading, title]);
+  return (
+    <SidePanel pinned width="narrow">
+      <SidePanel.Sticky>
+        <SidePanel.Header>
+          <SidePanel.HeaderTitle>
+            <span ref={setHeading} tabIndex={-1}>
+              {title}
+            </span>
+          </SidePanel.HeaderTitle>
+          <SidePanel.HeaderControls>
+            <Button appearance="base" className="u-no-margin--bottom" hasIcon aria-label={t("Close")} onClick={close}>
+              <Icon name="close" />
+            </Button>
+          </SidePanel.HeaderControls>
+        </SidePanel.Header>
+      </SidePanel.Sticky>
+      <SidePanel.Content>{children}</SidePanel.Content>
+    </SidePanel>
+  );
+};
+
+export const Danger = ({ title, action, close, run, children }: { title: string; action: string; close: () => void; run: () => void; children: ReactNode }) => {
+  const [opener] = useState(() => document.activeElement); // read here, because the dialog takes the focus before any effect runs
+  useEffect(() => () => giveBack(opener), [opener]);
+  return (
+    <Modal
+      close={close}
+      title={title}
+      buttonRow={
+        <>
+          <Button onClick={close}>{t("Cancel")}</Button>
+          <Button
+            appearance="negative"
+            onClick={() => {
+              close();
+              run();
+            }}
+          >
+            {action}
+          </Button>
+        </>
+      }
+    >
+      {children}
+    </Modal>
+  );
+};
 
 const columns = {
   Access: t("Access"),

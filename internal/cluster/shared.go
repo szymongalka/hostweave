@@ -274,6 +274,22 @@ func join(first, o object, host string) {
 	if len(have) > 0 {
 		first["used_by"] = have
 	}
+	joinAliases(first, o)
+}
+
+// joinAliases adds the names that an image has only on another host.
+func joinAliases(first, o object) {
+	have, _ := first["aliases"].([]any)
+	more, _ := o["aliases"].([]any)
+	name := func(a any) any { v, _ := a.(object); return v["name"] }
+	for _, a := range more {
+		if !slices.ContainsFunc(have, func(b any) bool { return name(a) == name(b) }) {
+			have = append(have, a)
+		}
+	}
+	if len(have) > 0 {
+		first["aliases"] = have
+	}
 }
 
 // hostConfigured: only pools and networks have the locations set by present; images fill them in themselves.

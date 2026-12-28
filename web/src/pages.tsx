@@ -8,7 +8,7 @@ import type { Client, ClientReq, Host, Job } from "./api";
 import { Wall } from "./firewall";
 import { message, t } from "./i18n";
 import { Icon } from "./Icon";
-import { ago, clientConfig, clientLabel, clientList, clientState, clientType, hostIP, instanceJobs, instanceRows, labelHelp, newKeys, path, profileName, type Row, save, splitList, stale, userGroups, webui } from "./model";
+import { ago, byNumbers, clientConfig, clientLabel, clientList, clientState, clientType, hostIP, instanceJobs, instanceRows, labelHelp, newKeys, path, profileName, type Row, save, splitList, stale, userGroups, webui } from "./model";
 import { useStore } from "./store";
 import { Aside, Danger, Details, head, Page, row, State } from "./ui";
 
@@ -117,7 +117,7 @@ export const Instances = () => {
           headers={head("Name", "Type", "Address", "Network", "Host", "State")}
           rows={instances
             .filter((i) => `${i.Name} ${i.Project} ${ips(i)} ${hostName(i.host)}`.toLowerCase().includes(query.trim().toLowerCase()))
-            .map((i) => row(i.key, i.key === picked?.key, () => select(i), { Name: [label(i), label(i)], Type: [type(i), type(i)], Address: [<span className="mono">{ips(i)}</span>, ips(i)], Network: [networks(i), networks(i)], Host: [hostName(i.host), hostName(i.host)], State: [status(i), i.Status] }))}
+            .map((i) => row(i.key, i.key === picked?.key, () => select(i), { Name: [label(i), label(i)], Type: [type(i), type(i)], Address: [<span className="mono">{ips(i)}</span>, byNumbers(ips(i))], Network: [networks(i), networks(i)], Host: [hostName(i.host), hostName(i.host)], State: [status(i), i.Status] }))}
           emptyStateMsg={t("No matching instances")}
         />
       </Page>
@@ -287,7 +287,7 @@ export const Clients = () => {
           headers={head("Name", "User", "Access", "Type", "Address", "Via host", "Last seen", "State")}
           rows={clients
             .filter((c) => `${clientLabel(c)} ${c.IP}`.includes(query.trim().toLowerCase()))
-            .map((c) => row(c.IP, c.IP === ip, () => open(c.IP), { Name: [c.Name, c.Name], User: [c.User, c.User], Access: [access(c), userGroups(policy, c.User).join()], Type: [message(clientType(c)), clientType(c)], Address: [<span className="mono">{c.IP}</span>, c.IP], "Via host": [hostName(c.via), hostName(c.via)], "Last seen": [ago(c.seen, now), c.seen], State: [status(c), c.state] }))}
+            .map((c) => row(c.IP, c.IP === ip, () => open(c.IP), { Name: [c.Name, c.Name], User: [c.User, c.User], Access: [access(c), userGroups(policy, c.User).join()], Type: [message(clientType(c)), clientType(c)], Address: [<span className="mono">{c.IP}</span>, byNumbers(c.IP)], "Via host": [hostName(c.via), hostName(c.via)], "Last seen": [ago(c.seen, now), c.seen], State: [status(c), c.state] }))}
           emptyStateMsg={t("No matching clients")}
         />
       </Page>
@@ -353,7 +353,7 @@ export const Hosts = () => {
           responsive
           sortable
           headers={head("Name", "Kind", "Address", "Instances", "Version", "State")}
-          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Name: [h.Name, h.Name], Kind: [hostKind(h), hostKind(h)], Address: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instances: [count(h), count(h)], Version: [view.Status[h.ID]?.Version || "—", view.Status[h.ID]?.Version], State: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
+          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Name: [h.Name, h.Name], Kind: [hostKind(h), hostKind(h)], Address: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instances: [count(h), count(h)], Version: [view.Status[h.ID]?.Version || "—", byNumbers(view.Status[h.ID]?.Version ?? "")], State: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
         />
       </Page>
       {picked && (

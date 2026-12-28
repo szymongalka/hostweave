@@ -31,6 +31,9 @@ export function path(v: View, from: number, to: number) {
   return via === to ? "direct" : `via ${v.State.Hosts[via]?.Name}`;
 }
 
+// Puts numbers inside a text in their order: 100.72.1.9 before 100.72.1.17, and 26.12.9 before 26.12.10.
+export const byNumbers = (s: string) => s.replace(/\d+/g, (n) => n.padStart(10, "0"));
+
 export type Row = Instance & { key: string; host: number };
 
 export const instanceRows = (v: View): Row[] =>

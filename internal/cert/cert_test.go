@@ -5,6 +5,7 @@ package cert
 import (
 	"bytes"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -51,5 +52,26 @@ func TestIssue(t *testing.T) {
 	}
 	if _, err := issue("../x", dir, nil); err == nil {
 		t.Fatal("the name led outside the directory")
+	}
+}
+
+// openssl and many tools save the key in front of the certificate.
+func TestRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jan.pem")
+	block := func(kind, data string) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: []byte(data)}))
+	}
+	for _, c := range []struct{ file, want string }{
+		{block("CERTIFICATE", "jan"), "jan"},
+		{block("PRIVATE KEY", "secret") + block("CERTIFICATE", "jan") + block("CERTIFICATE", "issuer"), "jan"},
+		{block("PRIVATE KEY", "secret"), ""},
+		{"text", ""},
+	} {
+		if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Read(path); string(got) != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("got %q %v, want %q from\n%s", got, err, c.want, c.file)
+		}
 	}
 }

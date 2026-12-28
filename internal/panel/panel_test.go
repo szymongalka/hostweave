@@ -8,8 +8,10 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"math/big"
 	"net"
@@ -84,6 +86,19 @@ func clientCert(t *testing.T) (tls.Certificate, string) {
 		t.Fatal(err)
 	}
 	return c, Fingerprint(c.Leaf)
+}
+
+func TestReadCert(t *testing.T) {
+	c, fp := clientCert(t)
+	key, _ := x509.MarshalPKCS8PrivateKey(c.PrivateKey)
+	path := filepath.Join(t.TempDir(), "jan.pem")
+	b := append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: key}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Leaf.Raw})...)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadCert(path); err != nil || got.Fingerprint != fp {
+		t.Fatal(got, err)
+	}
 }
 
 func TestPanelCertificate(t *testing.T) {

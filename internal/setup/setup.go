@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,7 +43,8 @@ func Leave() error {
 	}
 	links, _ := net.Interfaces()
 	for _, l := range links {
-		if l.Name == "wg0" || l.Name == network.ClientDev || l.Name == "mesh0" || strings.HasPrefix(l.Name, "gre-h") {
+		addrs, _ := l.Addrs()
+		if ownLink(l.Name, addrs) {
 			_, e := system.Run("ip", "link", "del", l.Name)
 			err = errors.Join(err, e)
 		}
@@ -59,6 +61,14 @@ func Leave() error {
 	}
 	fmt.Println(i18n.T("This host is no longer in the network. If it is still listed, run on another host: hostweave remove NAME"))
 	return nil
+}
+
+// ownLink reports whether the network interface belongs to Hostweave. The name wg0 is common, so there the address decides.
+func ownLink(name string, addrs []net.Addr) bool {
+	if name == "wg0" {
+		return slices.ContainsFunc(addrs, func(a net.Addr) bool { return strings.HasPrefix(a.String(), "169.254.0.") })
+	}
+	return name == network.ClientDev || name == "mesh0" || strings.HasPrefix(name, "gre-h")
 }
 
 func Upgrade() error {

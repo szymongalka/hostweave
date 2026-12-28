@@ -71,6 +71,21 @@ func TestFirewallRules(t *testing.T) {
 	}
 }
 
+// "ip route add unreachable default metric 9999" is a common way to stop packets when the real default route is gone.
+// The kernel lists it with "*" for the interface, which nft refuses together with all other rules.
+func TestDefaultNICs(t *testing.T) {
+	const zero = "00000000000000000000000000000000"
+	v4 := "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"eth0\t00000000\t010200C0\t0003\t0\t0\t0\t00000000\t0\t0\t0\n" +
+		"*\t00000000\t00000000\t0200\t0\t0\t9999\t00000000\t0\t0\t0\n" +
+		"eth2\t000200C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n"
+	v6 := zero + " 00 " + zero + " 00 fe800000000000000000000000000001 00000400 00000001 00000000 00000003     eth1\n" +
+		zero + " 00 " + zero + " 00 " + zero + " ffffffff 00000001 00000000 00200200       lo\n"
+	if got := defaultNICs(v4, v6); !reflect.DeepEqual(got, []string{"eth0", "eth1"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestLockedForward(t *testing.T) {
 	s := firewallRules(1, mesh.NewState(), mesh.Policy{Locked: []int{1}}, nicSet([]string{"eth0", "eth1"}), false)
 	for _, want := range []string{

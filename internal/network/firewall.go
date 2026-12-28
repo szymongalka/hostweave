@@ -20,15 +20,19 @@ import (
 
 // uplinks returns the interfaces of all IPv4 and IPv6 default routes: the internet side.
 func uplinks() []string {
-	var nics []string
 	v4, _ := os.ReadFile("/proc/net/route")
-	for l := range strings.Lines(string(v4)) {
-		if f := strings.Fields(l); len(f) > 7 && f[1] == "00000000" && f[7] == "00000000" {
+	v6, _ := os.ReadFile("/proc/net/ipv6_route")
+	return defaultNICs(string(v4), string(v6))
+}
+
+func defaultNICs(v4, v6 string) []string {
+	var nics []string
+	for l := range strings.Lines(v4) {
+		if f := strings.Fields(l); len(f) > 7 && f[1] == "00000000" && f[7] == "00000000" && f[0] != "*" { // "*": unreachable
 			nics = append(nics, f[0])
 		}
 	}
-	v6, _ := os.ReadFile("/proc/net/ipv6_route")
-	for l := range strings.Lines(string(v6)) {
+	for l := range strings.Lines(v6) {
 		if f := strings.Fields(l); len(f) == 10 && f[1] == "00" && strings.Trim(f[0], "0") == "" && f[9] != "lo" {
 			nics = append(nics, f[9])
 		}

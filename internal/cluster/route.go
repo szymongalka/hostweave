@@ -46,8 +46,16 @@ func (s *Server) route(r *request) error {
 	case kind == "warnings" && len(r.path) == 2:
 		return s.toOwner(r, "")
 	case kind == "warnings", kind == "storage-volumes", kind == "network-allocations":
-		if r.read() {
+		if r.read() && target == "" {
 			return s.list(r)
+		}
+		if r.read() {
+			m, err := r.member(target)
+			if err != nil {
+				return err
+			}
+			s.forward(r, m, false)
+			return nil
 		}
 	case shared[kind] && len(r.path) <= 2:
 		return s.shared(r, target)

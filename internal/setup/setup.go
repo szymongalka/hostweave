@@ -31,6 +31,9 @@ func Leave() error {
 	if err := noMoves(api.View()); err != nil {
 		return err
 	}
+	if err := noIncoming(api.View()); err != nil {
+		return err
+	}
 	var err error
 	if system.Exists("/etc/systemd/system/hostweave.service") {
 		_, err = system.Run("systemctl", "disable", "--now", "hostweave", "hostweave-net")
@@ -84,6 +87,24 @@ func noMoves(v mesh.View, err error) error {
 	for _, j := range v.Status[v.Self].Jobs {
 		if !j.Done {
 			return fmt.Errorf("this host is moving an instance (%s); try again when it is done", j.Text)
+		}
+	}
+	return nil
+}
+
+// noIncoming refuses to leave while another host is moving an instance here: the copy would break off.
+func noIncoming(v mesh.View, err error) error {
+	if err != nil {
+		return nil
+	}
+	for _, h := range v.State.Active() {
+		if h.ID == v.Self || v.Stale(h.ID) {
+			continue
+		}
+		for _, j := range v.Status[h.ID].Jobs {
+			if !j.Done && strings.Contains(j.Text, " → "+v.State.Hosts[v.Self].Name+": ") {
+				return fmt.Errorf("host %s is moving an instance to this host (%s); try again when it is done", h.Name, j.Text)
+			}
 		}
 	}
 	return nil

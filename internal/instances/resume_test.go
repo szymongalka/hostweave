@@ -192,6 +192,27 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 	}
 }
 
+// The end of a move cannot be saved. The entry must not block the instance until the agent is restarted.
+func TestUnsavedEndOfMove(t *testing.T) {
+	k := testKeeper(t)
+	k.Status[1] = mesh.Status{Seq: 1}
+	k.State.Hosts[2] = mesh.Host{ID: 2, Name: "krk", PubKey: testKey}
+	serveInstance(t, func() map[string]any { return map[string]any{"name": "db", "project": "default", "status": "Running"} })
+	saved := filepath.Join(system.StateDir, movesFile)
+	fakeCommand(t, `[ "$1" != move ] || { rm "`+saved+`"; mkdir "`+saved+`"; }
+[ "$1" != query ] || echo '{"status":"Running"}'
+`)
+	if err := k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2, Name: "krk"}, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(saved); err != nil { // there is room on the disk again
+		t.Fatal(err)
+	}
+	if err := k.resumeMoves(nil); err != nil || len(k.moves) != 0 || len(savedMoves(t)) != 0 {
+		t.Fatal("still marked as being moved:", err, k.moves)
+	}
+}
+
 // The guest does not stop in time, but may still do so later. Then somebody has to start it again.
 func TestLateStopIsWatched(t *testing.T) {
 	k := testKeeper(t)

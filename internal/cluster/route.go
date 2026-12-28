@@ -286,11 +286,15 @@ func (s *Server) createAlias(r *request) error {
 	name, _ := b["name"].(string)
 	project := "?project=" + url.QueryEscape(r.project())
 	have, failed := r.search("/1.0/images/" + url.PathEscape(target) + project)
-	if target == "" || len(have) == 0 {
+	if target == "" || len(have) == 0 || failed != nil { // a host that cannot say may have a copy without the alias
 		return cmp.Or(failed, fail(http.StatusNotFound, "not found"))
 	}
-	if used, _ := r.search("/1.0/images/aliases/" + url.PathEscape(name) + project); name != "" && len(used) > 0 {
+	used, failed := r.search("/1.0/images/aliases/" + url.PathEscape(name) + project)
+	if name != "" && len(used) > 0 {
 		return fail(http.StatusConflict, "%s already exists on %s", name, names(used))
+	}
+	if failed != nil { // or may use the name for another image
+		return failed
 	}
 	return firstError(all(r.Context(), have, func(m Member) (answer, error) {
 		return m.call(r.Context(), http.MethodPost, r.url(), b, "")

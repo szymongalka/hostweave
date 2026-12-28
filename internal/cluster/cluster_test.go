@@ -978,6 +978,21 @@ func TestOldAgent(t *testing.T) {
 }
 
 // A copy on a host that cannot be read now would stay as it was, while the change looks complete.
+// The other host may use the name for another image, or have a copy that also needs the alias.
+func TestAliasWithUnknownHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[0].objects["images/abc"] = object{"fingerprint": "abc"}
+	for _, path := range []string{"images/aliases/web", "images/abc"} {
+		n.hosts[1].failing = path
+		if code, v, _ := n.ask("POST", "/1.0/images/aliases?project=default", `{"name":"web","target":"abc"}`); code < 400 || !strings.Contains(fmt.Sprint(v), "database is locked") {
+			t.Error(path, code, v)
+		}
+		if l := n.hosts[0].sent("POST"); len(l) != 0 {
+			t.Fatal("guessed:", l)
+		}
+	}
+}
+
 func TestImageChangeWithUnknownCopy(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	for _, f := range n.hosts {

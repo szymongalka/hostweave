@@ -412,8 +412,12 @@ func TestSharedChange(t *testing.T) {
 	if c := fra.objects["networks/net0"]["config"].(object); c["bgp.peers.bird.address"] != "fra" || c["ipv4.dhcp"] != "false" {
 		t.Fatal("settings of one host reached another:", c)
 	}
-	if code, _, _ := n.ask("PATCH", "/1.0", `{"config":{"core.https_address":":8443"}}`); code != http.StatusBadRequest {
-		t.Fatal(code)
+	// The settings with the scope "local" in /1.0/metadata/configuration of Incus 7.8, and the number that Hostweave gives each host.
+	for _, k := range []string{"cluster.https_address", "core.bgp_address", "core.bgp_asn", "core.bgp_routerid", "core.debug_address", "core.dns_address", "core.https_address", "core.metrics_address",
+		"core.storage_buckets_address", "core.syslog_socket", "storage.backups_volume", "storage.images_volume", "storage.logs_volume"} {
+		if code, _, _ := n.ask("PATCH", "/1.0", `{"config":{"`+k+`":":8443"}}`); code != http.StatusBadRequest {
+			t.Error(k, "changed on every host", code)
+		}
 	}
 	if code, _, _ := n.ask("PATCH", "/1.0", `{"config":{"user.ui.title":"Mine"}}`); code != 200 {
 		t.Fatal(code)

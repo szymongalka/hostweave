@@ -325,11 +325,12 @@ func (m model) footer() []string {
 	if m.err != nil {
 		add(sBad, i18n.Text(m.err.Error()))
 	} else if m.note != "" && m.noteBad {
-		text := lipgloss.NewStyle().Width(m.w - 2).Render(printable(m.note))
-		first, rest, _ := strings.Cut(text, "\n")
-		add(sBad, first)
-		if rest != "" {
-			add(sBad, rest)
+		lines := strings.Split(lipgloss.NewStyle().Width(m.w-2).Render(printable(m.note)), "\n")
+		if most := 6; len(lines) > most { // the beginning and the end, where the cause is
+			lines = append(append(slices.Clone(lines[:most-2]), "…"), lines[len(lines)-1])
+		}
+		for _, l := range lines {
+			add(sBad, l)
 		}
 	} else if m.note != "" {
 		add(sMuted, m.note)

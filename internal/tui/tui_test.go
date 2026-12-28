@@ -530,3 +530,16 @@ func TestTUICerts(t *testing.T) {
 		t.Fatal("the password stayed in the model")
 	}
 }
+
+// The cause is at the end of a message, and there is no other place to read it.
+func TestTUILongError(t *testing.T) {
+	m := testModel(60, 40)
+	m.warn(strings.Repeat("the change was refused by one of the hosts ", 4) + "because the disk is full")
+	if foot := strings.Join(m.footer(), "\n"); !strings.Contains(foot, "disk is full") {
+		t.Fatal("\n" + foot)
+	}
+	m.warn(strings.Repeat("very long ", 500))
+	if view := m.View(); lipgloss.Height(view) > 40 {
+		t.Fatal("does not fit:", lipgloss.Height(view))
+	}
+}

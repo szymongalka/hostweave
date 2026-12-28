@@ -89,9 +89,6 @@ func isOffline(err error) bool {
 // finish answers the request after the change on the hosts that respond, and records it for the others.
 // When a host refuses the change, nothing is recorded: the person has to correct it anyway.
 func (s *Server) finish(r *request, d ref, res []result, away []Member, edits func(Member) []mesh.Edit) error {
-	if err := r.Context().Err(); err != nil {
-		return err
-	}
 	silent := 0
 	res = slices.DeleteFunc(slices.Clone(res), func(a result) bool {
 		if isOffline(a.err) { // gone in the middle; making the change again does no harm

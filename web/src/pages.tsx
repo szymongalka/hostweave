@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Button, Card, Input, MainTable, Modal, Notification, Select, ThemeSwitcher, useToastNotification } from "@canonical/react-components";
+import { applyTheme, Button, Card, Input, loadTheme, MainTable, Modal, Notification, Select, useToastNotification } from "@canonical/react-components";
 import QRCode from "qrcode";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -408,6 +408,17 @@ const DnsSettings = () => {
   );
 };
 
+// ThemeSwitcher from the library is only in English and does not tell a screen reader which theme is on.
+const ThemeSetting = () => {
+  const [theme, setTheme] = useState(loadTheme);
+  const change = (value: string) => {
+    localStorage.setItem("theme", value); // loadTheme reads it
+    applyTheme(value);
+    setTheme(value);
+  };
+  return <Select label={t("Theme")} value={theme} onChange={(e) => change(e.target.value)} options={[{ label: t("Dark"), value: "dark" }, { label: t("Light"), value: "light" }, { label: t("Same as the system"), value: "system" }]} />;
+};
+
 export const Settings = () => {
   const { view } = useStore();
   return (
@@ -415,7 +426,7 @@ export const Settings = () => {
       <DnsSettings key={String(view.State.Settings.Updated)} />
       <section className="setting">
         <h2 className="p-heading--5">{t("Appearance")}</h2>
-        <ThemeSwitcher />
+        <ThemeSetting />
       </section>
     </Page>
   );

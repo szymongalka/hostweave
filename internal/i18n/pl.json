@@ -56,6 +56,7 @@
   "AGPL-3.0 license": "licencja AGPL-3.0",
   "all": "wszystkie",
   "all (whole network, built in)": "all (cała sieć, wbudowana)",
+  "an argument is empty": "argument jest pusty",
   "All devices of this user will get access to the whole network.": "Wszystkie urządzenia tego użytkownika dostaną dostęp do całej sieci.",
   "All hosts": "Wszystkie hosty",
   "All hosts will return at once to the last confirmed configuration.": "Wszystkie hosty od razu wrócą do ostatniej zatwierdzonej konfiguracji.",

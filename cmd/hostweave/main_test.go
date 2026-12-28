@@ -9,6 +9,21 @@ import (
 	"testing"
 )
 
+// "hostweave endpoint $IP" with an unset IP must not take the address away.
+func TestEmptyArgument(t *testing.T) {
+	if len(os.Getenv("HOSTWEAVE_TEST_EMPTY")) > 0 {
+		os.Args = []string{os.Args[0], "remove", ""} // harmless even when this check fails: no host has such a name
+		main()
+		os.Exit(0)
+	}
+	c := exec.Command(os.Args[0], "-test.run=^TestEmptyArgument$")
+	c.Env = append(os.Environ(), "HOSTWEAVE_TEST_EMPTY=1", "LC_ALL=C")
+	out, _ := c.CombinedOutput()
+	if c.ProcessState.ExitCode() != 2 || !strings.Contains(string(out), "an argument is empty") {
+		t.Fatalf("%d: %s", c.ProcessState.ExitCode(), out)
+	}
+}
+
 // "hostweave leave krk" must not disconnect this host.
 func TestExtraArguments(t *testing.T) {
 	if args := os.Getenv("HOSTWEAVE_TEST_ARGS"); args != "" {

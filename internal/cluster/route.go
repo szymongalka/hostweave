@@ -269,7 +269,28 @@ func (r *request) volumeSource(m Member, target string) (Member, error) {
 	return m, err
 }
 
-// imageHost picks the host for a new image or alias: the one with the source instance or with the image, otherwise this one.
+// createAlias names an image on every host that has it, because the list shows one entry for all copies.
+func (s *Server) createAlias(r *request) error {
+	b, err := r.body()
+	if err != nil {
+		return err
+	}
+	target, _ := b["target"].(string)
+	name, _ := b["name"].(string)
+	project := "?project=" + url.QueryEscape(r.project())
+	have, failed := r.search("/1.0/images/" + url.PathEscape(target) + project)
+	if target == "" || len(have) == 0 {
+		return cmp.Or(failed, fail(http.StatusNotFound, "not found"))
+	}
+	if used, _ := r.search("/1.0/images/aliases/" + url.PathEscape(name) + project); name != "" && len(used) > 0 {
+		return fail(http.StatusConflict, "%s already exists on %s", name, names(used))
+	}
+	return firstError(all(r.Context(), have, func(m Member) (answer, error) {
+		return m.call(r.Context(), http.MethodPost, r.url(), b, "")
+	}), r.w)
+}
+
+// imageHost picks the host for a new image: the one with the source instance, otherwise this one.
 func (r *request) imageHost() (Member, error) {
 	if r.Method != http.MethodPost || !r.isJSON() { // otherwise it is the file of an image
 		return r.self(), nil
@@ -278,13 +299,7 @@ func (r *request) imageHost() (Member, error) {
 	if err != nil {
 		return Member{}, err
 	}
-	if target, _ := b["target"].(string); r.at(1) == "aliases" && target != "" {
-		found, _ := r.search("/1.0/images/" + url.PathEscape(target) + "?project=" + url.QueryEscape(r.project()))
-		if len(found) > 0 {
-			return found[0], nil
-		}
-		return r.self(), nil
-	}
+
 	src, _ := b["source"].(object)
 	if kind, _ := src["type"].(string); kind == "instance" || kind == "snapshot" {
 		name, _ := src["name"].(string)
@@ -296,6 +311,9 @@ func (r *request) imageHost() (Member, error) {
 
 func (s *Server) images(r *request) error {
 	if r.at(1) == "" || r.at(1) == "aliases" && r.at(2) == "" {
+		if r.at(1) == "aliases" && r.Method == http.MethodPost {
+			return s.createAlias(r)
+		}
 		if !r.read() {
 			m, err := r.imageHost()
 			if err != nil {

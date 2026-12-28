@@ -119,8 +119,36 @@ func (s *Server) shared(r *request, target string) error {
 			return failed(r.renameBack(d, to, res))
 		}
 	}
+	if r.Method == http.MethodDelete && slices.ContainsFunc(res, func(a result) bool { return a.err != nil && !isOffline(a.err) }) {
+		return failed(r.createBack(d, res, have))
+	}
 	return s.finish(r, d, res, append(away, silent...), func(Member) []mesh.Edit {
 		return []mesh.Edit{d.edit(mesh.EditDelete, nil)}
+	})
+}
+
+// createBack restores the definition where it was removed, when another host has refused to remove it. Hosts taken back
+// do not count as done. A pool is not restored, because its files are gone, nor a certificate, because access was to be taken away.
+func (r *request) createBack(d ref, res, before []result) []result {
+	if d.kind == "storage-pools" || d.kind == "certificates" {
+		return res
+	}
+	done := slices.DeleteFunc(slices.Clone(res), func(a result) bool { return a.err != nil })
+	back := all(r.Context(), members(done), func(m Member) (answer, error) {
+		i := slices.IndexFunc(before, func(a result) bool { return a.ID == m.ID })
+		o, err := decode[object](strings.NewReader(string(before[i].Metadata)))
+		if err != nil {
+			return answer{}, err
+		}
+		for _, k := range readOnly {
+			if k != "name" && k != "type" {
+				delete(o, k)
+			}
+		}
+		return m.call(r.Context(), http.MethodPost, d.listURL(""), o, "")
+	})
+	return slices.DeleteFunc(res, func(a result) bool {
+		return a.err == nil && slices.ContainsFunc(back, func(b result) bool { return b.ID == a.ID && b.err == nil })
 	})
 }
 

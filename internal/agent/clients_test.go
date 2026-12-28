@@ -111,7 +111,11 @@ func TestNameNeedsUpgradedHosts(t *testing.T) {
 	if err := a.setEndpoint("203.0.113.6"); err != nil {
 		t.Fatal(err)
 	}
-	a.Status[2] = mesh.Status{Local: "192.168.1.2:51820"}
+	a.publish()
+	if !a.Status[1].Names {
+		t.Fatal("the others do not learn that this host understands names")
+	}
+	a.Status[2] = mesh.Status{Names: true} // without an IPv4 default route there is no Local
 	if err := a.setEndpoint("waw.example.com"); err != nil || a.State.Hosts[1].Endpoint != "waw.example.com:51820" {
 		t.Fatal(err, a.State.Hosts[1])
 	}

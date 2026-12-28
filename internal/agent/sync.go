@@ -16,7 +16,7 @@ import (
 // publish updates the status of this host.
 func (a *Agent) publish() {
 	peers, _ := network.Peers("wg0")
-	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Local: network.LocalEndpoint(), Version: version.String()}
+	st := mesh.Status{Endpoints: map[int]string{}, Paths: network.Paths(), Local: network.LocalEndpoint(), Version: version.String(), Names: true}
 	a.Lock()
 	defer a.Unlock()
 	a.incus.Report(&st)

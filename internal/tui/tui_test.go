@@ -433,6 +433,31 @@ func TestTUIFits(t *testing.T) {
 	}
 }
 
+// The footer has little room. What does not fit must not vanish without a word.
+func TestTUIManyErrors(t *testing.T) {
+	v := testView()
+	st := v.Status[1]
+	st.Jobs = nil
+	for i := range 9 {
+		st.Errors = append(st.Errors, fmt.Sprintf("problem-%d", i))
+	}
+	v.Status[1] = st
+	m := send(testModel(100, 40), viewMsg{v: v})
+	foot := m.footer()
+	if len(foot) != 6 {
+		t.Fatalf("%d lines", len(foot))
+	}
+	shown := 0
+	for _, l := range foot {
+		if strings.Contains(l, "problem-") {
+			shown++
+		}
+	}
+	if text := strings.Join(foot, "\n"); !strings.Contains(text, fmt.Sprint(9-shown)+" more") {
+		t.Fatalf("%d errors shown, and nothing about the others:\n%s", shown, text)
+	}
+}
+
 func TestTUIProfileWithoutPublicHosts(t *testing.T) {
 	m := press(testModel(80, 24), "tab", "a", "laptop", "tab", "jan")
 	v := testView()

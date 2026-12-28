@@ -88,13 +88,15 @@ export const Instances = () => {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Row>();
   const [target, setTarget] = useState("");
+  const [sentTo, setSentTo] = useState(0);
   const instances = instanceRows(view);
   // After a move the panel shows the same instance on the new host.
-  const picked = selected && (instances.find((i) => i.key === selected.key) ?? instances.find((i) => i.host === +target && i.Name === selected.Name && i.Project === selected.Project));
+  const picked = selected && (instances.find((i) => i.key === selected.key) ?? instances.find((i) => i.host === sentTo && i.Name === selected.Name && i.Project === selected.Project));
   const job = picked && instanceJobs(view, picked).at(-1);
   const moving = !!job && !job.Done;
   const select = (i?: Row) => {
     setSelected(i);
+    setSentTo(0);
     setTarget("");
   };
   const ips = (i: Row) => (i.Nics ?? []).map((n) => n.IP).filter(Boolean).join(", ") || "—";
@@ -141,6 +143,8 @@ export const Instances = () => {
             disabled={!target || moving || busy}
             onClick={() => {
               void move({ Name: picked.Name, Project: picked.Project, From: picked.host, To: +target }, t("Started moving %s to %s", picked.Name, hostName(+target)));
+              setSelected(picked); // after an earlier move it is on another host than when it was selected
+              setSentTo(+target);
               setTarget("");
             }}
           >

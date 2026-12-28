@@ -93,11 +93,13 @@ func TestWhoCanLogIn(t *testing.T) {
 		want string
 		not  string
 	}{
-		"a good one":        {view: view(good), want: "whole network: 1", not: nobody},
-		"only an expired":   {view: view(mesh.Cert{Fingerprint: "bb", Name: "old", Expires: 900}), want: nobody, not: "whole network"},
-		"only a removed":    {view: view(mesh.Cert{Fingerprint: "cc", Name: "gone", Expires: 2000, Deleted: true}), want: nobody, not: "whole network"},
-		"the agent is down": {err: errors.New("agent is down"), want: "agent is not responding", not: nobody},
-		"one of this host":  {view: view(), conf: panel.Config{Certs: []panel.Cert{{Fingerprint: "dd"}}}, not: nobody},
+		"a good one":              {view: view(good), want: "whole network: 1", not: nobody},
+		"only an expired":         {view: view(mesh.Cert{Fingerprint: "bb", Name: "old", Expires: 900}), want: nobody, not: "whole network"},
+		"only a removed":          {view: view(mesh.Cert{Fingerprint: "cc", Name: "gone", Expires: 2000, Deleted: true}), want: nobody, not: "whole network"},
+		"the agent is down":       {err: errors.New("agent is down"), want: "agent is not responding", not: nobody},
+		"one of this host":        {view: view(), conf: panel.Config{Certs: []panel.Cert{{Fingerprint: "dd"}}}, not: nobody},
+		"an expired of this host": {view: view(), conf: panel.Config{Certs: []panel.Cert{{Fingerprint: "ee", Expires: 900}}}, want: nobody},
+		"a good one of this host": {view: view(), conf: panel.Config{Certs: []panel.Cert{{Fingerprint: "ee", Expires: 900}, {Fingerprint: "ff", Expires: 2000}}}, not: nobody},
 	} {
 		got := loginText(c.conf, c.view, c.err, now)
 		if !strings.Contains(got, c.want) || c.not != "" && strings.Contains(got, c.not) {

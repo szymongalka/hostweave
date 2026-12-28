@@ -33,7 +33,10 @@ type Config struct {
 	OIDC  *OIDC
 }
 
-type Cert struct{ Name, Fingerprint string }
+type Cert struct {
+	Name, Fingerprint string
+	Expires           int64 `json:",omitempty"` // in Unix time; zero when it is not known, as in files from older versions
+}
 
 type OIDC struct {
 	Issuer, ClientID, Secret string
@@ -128,7 +131,7 @@ func ReadCert(path string) (Cert, error) {
 	if time.Now().After(c.NotAfter) {
 		return Cert{}, errors.New("this certificate has expired")
 	}
-	return Cert{cmp.Or(c.Subject.CommonName, filepath.Base(path)), Fingerprint(c)}, nil
+	return Cert{cmp.Or(c.Subject.CommonName, filepath.Base(path)), Fingerprint(c), c.NotAfter.Unix()}, nil
 }
 
 // ReadSecret reads the secret from a file or standard input, so that it does not show in the process list.

@@ -61,7 +61,7 @@ func loginText(c panel.Config, v mesh.View, down error, now time.Time) string {
 	switch {
 	case shared > 0:
 		return i18n.T("Certificates of the whole network: %d, see hostweave cert", shared) + "\n"
-	case len(c.Certs) == 0 && c.OIDC == nil:
+	case !slices.ContainsFunc(c.Certs, func(k panel.Cert) bool { return k.Expires == 0 || now.Unix() < k.Expires }) && c.OIDC == nil:
 		return i18n.T("Nobody can log in until you add a client certificate or OIDC.") + "\n"
 	}
 	return ""

@@ -576,7 +576,7 @@
   "The file and the password exist only in this browser. They cannot be recovered after this panel is closed.": "Plik i hasło są tylko w tej przeglądarce. Po zamknięciu tego panelu nie da się ich odzyskać.",
   "the first host needs a public address (--endpoint)": "pierwszy host musi mieć publiczny adres (--endpoint)",
   "the group is assigned to: %s; remove it from these users first": "grupę mają użytkownicy: %s; najpierw ją im odbierz",
-  "the host is in the network, but the services did not start: %w\nFix the cause and run: systemctl restart hostweave-net bird hostweave": "host należy już do sieci, ale usługi nie ruszyły: %w\nUsuń przyczynę i wykonaj: systemctl restart hostweave-net bird hostweave",
+  "the host is in the network, but the installation was not finished: %w\nFix the cause and run: sudo %s upgrade": "host należy już do sieci, ale instalacja nie została dokończona: %w\nUsuń przyczynę i wykonaj: sudo %s upgrade",
   "The host needs internet access. On a public host add --endpoint with its IP address and open UDP ports 51820 and 51821.": "Host musi mieć dostęp do internetu. Na hoście publicznym dodaj --endpoint z jego adresem IP i otwórz porty UDP 51820 i 51821.",
   "the host stopped the move; check hostweave status and the state of the instance in Incus": "host przerwał przenoszenie; sprawdź hostweave status i stan instancji w Incusie",
   "The host will lose its connection to the network. Joining again requires a new invite.": "Host straci połączenie z siecią. Ponowne dołączenie wymaga nowego zaproszenia.",

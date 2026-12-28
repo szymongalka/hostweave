@@ -235,6 +235,22 @@ func TestRefusedForSilentHostAndCertificates(t *testing.T) {
 	}
 }
 
+// The copies of an image look like one, so a new alias belongs to all of them.
+func TestAliasForAllCopies(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	for _, f := range n.hosts[:2] {
+		f.objects["images/abc"] = object{"fingerprint": "abc"}
+	}
+	if code, v, _ := n.ask("POST", "/1.0/images/aliases?project=default", `{"name":"web","target":"abc"}`); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	for i, want := range []int{1, 1, 0} {
+		if got := len(n.hosts[i].sent("POST images/aliases")); got != want {
+			t.Errorf("%s got %d requests, want %d", n.hosts[i].name, got, want)
+		}
+	}
+}
+
 // "Not found" would mean that the image was deleted.
 func TestImageOnFailingHost(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")

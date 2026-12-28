@@ -69,6 +69,32 @@ const usage = `hostweave - a shared network for standalone Incus hosts
 // alone lists the commands without arguments. An extra one is a mistake: "leave HOST" would disconnect this host.
 var alone = map[string]bool{"invite": true, "status": true, "version": true, "leave": true, "upgrade": true, "confirm": true, "revert": true}
 
+// options lists the options of each command. Any other is a mistake: "leave --host HOST" would disconnect this host.
+var options = map[string][]string{
+	"init":     {"name", "endpoint"},
+	"join":     {"name", "endpoint"},
+	"status":   {"json"},
+	"move":     {"project"},
+	"client":   {"user", "external", "phone", "ip", "out", "qr"},
+	"cert":     {"out", "file"},
+	"dns":      {"search"},
+	"firewall": {"host", "from", "note"},
+	"web":      {"issuer", "client-id", "user", "url", "secret-file"},
+}
+
+// only keeps the options of the command.
+func only(all *flag.FlagSet, cmd string) *flag.FlagSet {
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	for _, name := range options[cmd] {
+		f := all.Lookup(name)
+		fs.Var(f.Value, f.Name, f.Usage)
+	}
+	if len(options[cmd]) == 0 {
+		fs.Usage = func() { fmt.Fprint(os.Stderr, i18n.T(usage)) }
+	}
+	return fs
+}
+
 // parse also accepts options after the arguments.
 func parse(fs *flag.FlagSet, args []string) []string {
 	var pos []string
@@ -111,7 +137,7 @@ func main() {
 	certFile := fs.String("file", "", i18n.T("existing certificate in PEM format"))
 	var args []string
 	if len(os.Args) > 2 {
-		args = parse(fs, os.Args[2:])
+		args = parse(only(fs, cmd), os.Args[2:])
 	}
 	need := func(n int) {
 		if len(args) != n {

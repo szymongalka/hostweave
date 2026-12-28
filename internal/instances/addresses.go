@@ -48,7 +48,8 @@ type pin struct {
 // and those that can still use the address of another instance.
 func (k *Keeper) assign(insts []mesh.Instance) (pins, open []pin) {
 	self := k.Self
-	mine := map[string]string{} // MAC -> address
+	type nic struct{ mac, network string }
+	mine := map[nic]string{} // the address of each NIC; two on separate networks may have the same MAC
 	k.Lock()
 	defer k.Unlock()
 	for i := range insts {
@@ -65,7 +66,7 @@ func (k *Keeper) assign(insts []mesh.Instance) (pins, open []pin) {
 			if ip == "" && n.Current == "" {
 				// It is to get an address from DHCP, also when stopped, because Incus says so until the start ends.
 				// Another address, also from the lease, would work only after a restart, and saving it could block the start.
-				mine[n.MAC] = lease
+				mine[nic{n.MAC, n.Network}] = lease
 				continue
 			}
 			if ip == "" {
@@ -85,7 +86,7 @@ func (k *Keeper) assign(insts []mesh.Instance) (pins, open []pin) {
 			l, had := k.State.Leases[ip]
 			had = had && !l.Deleted && l.Key == n.MAC
 			if had && l.Host != self && k.holds(l.Host, n.MAC) {
-				mine[n.MAC] = ip // move in progress: the previous host still holds the lease
+				mine[nic{n.MAC, n.Network}] = ip // move in progress: the previous host still holds the lease
 				continue
 			}
 			if !had || l.Host != self || l.Name != insts[i].Name || l.Project != insts[i].Project {
@@ -95,7 +96,7 @@ func (k *Keeper) assign(insts []mesh.Instance) (pins, open []pin) {
 				}
 				k.State.Leases[ip] = nl
 			}
-			mine[n.MAC] = ip
+			mine[nic{n.MAC, n.Network}] = ip
 			if n.IP != ip {
 				pins = append(pins, pin{insts[i], n.Device, ip})
 				n.IP = ip
@@ -106,7 +107,7 @@ func (k *Keeper) assign(insts []mesh.Instance) (pins, open []pin) {
 		}
 	}
 	for ip, l := range k.State.Leases {
-		if l.Host == self && !l.Deleted && mine[l.Key] != ip {
+		if l.Host == self && !l.Deleted && mine[nic{l.Key, mesh.PoolOf(ip)}] != ip {
 			l.Deleted, l.Updated = true, mesh.Stamp(l.Updated)
 			k.State.Leases[ip] = l
 		}

@@ -100,7 +100,7 @@ func cmdWeb(args []string, o panel.OIDC, secretFile string) error {
 		c.Certs = append(c.Certs, k)
 	case len(args) == 3 && args[0] == "cert" && args[1] == "remove":
 		n := len(c.Certs)
-		c.Certs = slices.DeleteFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == strings.ToLower(args[2]) })
+		c.Certs = slices.DeleteFunc(c.Certs, func(x panel.Cert) bool { return x.Fingerprint == plainFingerprint(args[2]) })
 		if len(c.Certs) == n {
 			return errors.New("no certificate with this fingerprint; hostweave web shows the full fingerprints")
 		}

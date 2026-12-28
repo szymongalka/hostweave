@@ -243,6 +243,7 @@ export const Clients = () => {
     setIP(ip);
     setAdding(add);
     setFresh(undefined);
+    setAsking(undefined); // the question may be about a client that somebody else has just removed
   };
   // The agent gets only the public key.
   const issue: Issue = async (req, done) => {
@@ -333,10 +334,14 @@ export const Hosts = () => {
   const picked = hosts.find((h) => h.ID === id);
   const self = picked?.ID === view.Self;
   const lastPublic = !!picked?.Endpoint && hosts.filter((h) => h.Endpoint).length === 1;
+  const open = (id?: number) => {
+    setId(id);
+    setRemoving(false); // the question may be about a host that somebody else has just removed
+  };
   const count = (h: Host) => view.Status[h.ID]?.Instances?.length ?? 0;
   const invite = async () => setCommand((await send<{ Command: string }>("invite", null, t("Invite created")))?.Command ?? "");
   const remove = async (h: Host) => {
-    if (await send("remove", h.ID, t("Removed host %s", h.Name))) setId(undefined);
+    if (await send("remove", h.ID, t("Removed host %s", h.Name))) open();
   };
   return (
     <>
@@ -353,11 +358,11 @@ export const Hosts = () => {
           responsive
           sortable
           headers={head("Name", "Kind", "Address", "Instances", "Version", "State")}
-          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => setId(h.ID), { Name: [h.Name, h.Name], Kind: [hostKind(h), hostKind(h)], Address: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instances: [count(h), count(h)], Version: [view.Status[h.ID]?.Version || "—", byNumbers(view.Status[h.ID]?.Version ?? "")], State: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
+          rows={hosts.map((h) => row(String(h.ID), h.ID === id, () => open(h.ID), { Name: [h.Name, h.Name], Kind: [hostKind(h), hostKind(h)], Address: [<span className="mono">{hostIP(h.ID)}</span>, h.ID], Instances: [count(h), count(h)], Version: [view.Status[h.ID]?.Version || "—", byNumbers(view.Status[h.ID]?.Version ?? "")], State: [<Online host={h} />, stale(view, h.ID) ? 0 : 1] }))}
         />
       </Page>
       {picked && (
-        <Aside title={picked.Name} close={() => setId(undefined)}>
+        <Aside title={picked.Name} close={() => open()}>
           <Details rows={[[t("State"), <Online host={picked} />], [t("Kind"), hostKind(picked)], [t("Address in the network"), <span className="mono">{hostIP(picked.ID)}</span>], [t("Public address"), picked.Endpoint ? <span className="mono">{picked.Endpoint}</span> : t("none")], [t("Firewall"), <Wall host={picked} />], ["Incus", <Webui host={picked.ID} />], ...hosts.filter((h) => h.ID !== picked.ID).map((h): [string, ReactNode] => [t("To %s", h.Name), stale(view, picked.ID) ? "—" : message(path(view, picked.ID, h.ID))])]} />
           <Button appearance="negative" onClick={() => setRemoving(true)} disabled={busy || self || lastPublic}>
             {t("Remove from the network")}

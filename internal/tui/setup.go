@@ -398,7 +398,7 @@ func (m wizard) screen() string {
 			}
 			body += mark + cell(t.name, w-4) + "\n"
 		}
-		if m.step == stepSummary {
+		if f := m.forms[stepAccess].fields; m.step == stepSummary && (f[accessVPN].pick == yes || f[accessCert].pick == yes) {
 			dir, _ := os.Getwd()
 			body += "\n" + help(i18n.T("Files for your device will be saved in %s.", filepath.Join(dir, setupDir)))
 		}

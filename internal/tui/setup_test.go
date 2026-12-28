@@ -114,6 +114,18 @@ func TestSetupWizard(t *testing.T) {
 	}
 }
 
+func TestSummaryPromisesOnlyRealFiles(t *testing.T) {
+	m := testWizard(80, 24)
+	m.step = stepSummary
+	for _, c := range []struct{ vpn, cert, files bool }{{true, true, true}, {true, false, true}, {false, true, true}, {false, false, false}} {
+		pick := map[bool]int{true: yes, false: no}
+		m.forms[stepAccess].fields[accessVPN].pick, m.forms[stepAccess].fields[accessCert].pick = pick[c.vpn], pick[c.cert]
+		if got := strings.Contains(m.View(), setupDir); got != c.files {
+			t.Errorf("VPN %v, certificate %v: files promised: %v", c.vpn, c.cert, got)
+		}
+	}
+}
+
 func TestSetupReport(t *testing.T) {
 	t.Chdir(t.TempDir())
 	m := wizardSend(wizardPress(testWizard(80, 24), tea.KeyEnter), checkedMsg{hasPool: true})

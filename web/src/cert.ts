@@ -34,8 +34,10 @@ export async function newCert(name: string) {
   const password = Array.from(crypto.getRandomValues(new Uint8Array(26)), (b) => alphabet[b & 31]).join("");
   // macOS refuses files with newer encryption. It is the random password that keeps the key safe.
   const p12 = forge.pkcs12.toPkcs12Asn1(key, [cert], password, { algorithm: "3des", friendlyName: `Hostweave ${name}` });
+  const der = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
   return {
-    data: forge.util.encode64(forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes()),
+    data: forge.util.encode64(der),
+    fingerprint: forge.md.sha256.create().update(der).digest().toHex(),
     file: Uint8Array.from(forge.asn1.toDer(p12).getBytes(), (c) => c.charCodeAt(0)),
     password,
   };

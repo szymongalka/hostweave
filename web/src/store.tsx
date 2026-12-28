@@ -21,7 +21,8 @@ const value = (link: Link, view: View, session: Session) => ({
 
 type Actions = {
   busy: boolean;
-  send: <T>(path: string, body: unknown, done: string) => Promise<T | undefined>;
+  // find looks for the result of a request whose answer is lost.
+  send: <T>(path: string, body: unknown, done: string, find?: (view: View) => T | undefined) => Promise<T | undefined>;
   change: (q: PolicyReq, done: string) => Promise<unknown>;
   move: (body: unknown, done: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -108,10 +109,27 @@ export const Store = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const fail = (title: string, e: unknown) => toast.failure(title, new Error(message((e as Error).message)));
-  const send = async <T,>(path: string, body: unknown, done: string) => {
+  // The answer may be lost although the agent did what was asked, for example when it restarts right after that.
+  const search = async <T,>(find: (view: View) => T | undefined) => {
+    for (let i = 0; i < 5; i++) {
+      try {
+        return find(await parse<View>(await request("/api/view", { signal: AbortSignal.timeout(10_000) })));
+      } catch (e) {
+        if (e instanceof Unauthorized) throw e;
+        await new Promise((next) => setTimeout(next, 2000));
+      }
+    }
+  };
+  const send = async <T,>(path: string, body: unknown, done: string, find?: (view: View) => T | undefined) => {
     setBusy(true);
     try {
-      const result = await parse<T>(await post(`/api/${path}`, body));
+      const result = await post(`/api/${path}`, body)
+        .then(parse<T>)
+        .catch(async (e) => {
+          const found = find && !(e instanceof Unauthorized) && (await search(find));
+          if (!found) throw e;
+          return found;
+        });
       toast.success(done, undefined, t("Done"));
       void refresh().finally(() => setBusy(false)); // return the result at once, it may be the only key of the client
       return result;

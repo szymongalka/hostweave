@@ -251,7 +251,7 @@ export const Clients = () => {
       toast.failure(t("Failed"), new Error(t("This browser cannot create an X25519 key. Update it or use the TUI.")));
       return;
     }
-    const client = await send<Client>("client", { ...req, PubKey: keys.publicKey }, done);
+    const client = await send<Client>("client", { ...req, PubKey: keys.publicKey }, done, (v) => clientList(v).find((c) => c.PubKey === keys.publicKey));
     if (!client) return;
     open();
     setFresh({ client, privateKey: keys.privateKey });

@@ -149,7 +149,7 @@ func (m wizard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		f := &m.forms[stepAccess]
-		f.fields = slices.Clone(f.fields)
+		f.fields, f.err = slices.Clone(f.fields), "" // the error may be about the previous name of the host
 		pool := &f.fields[accessPool]
 		if pool.hidden = msg.hasPool; msg.hasPool {
 			pool.pick = no

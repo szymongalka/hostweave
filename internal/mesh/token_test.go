@@ -14,6 +14,9 @@ func TestNormEndpoint(t *testing.T) {
 		"203.0.113.5:7":             "203.0.113.5:7",
 		"2001:db8::1":               "[2001:db8::1]:51820",
 		"[2001:db8::1]:7":           "[2001:db8::1]:7",
+		"::ffff:203.0.113.5":        "203.0.113.5:51820",
+		"[::ffff:203.0.113.5]:7":    "203.0.113.5:7",
+		"192.168.1.5":               "192.168.1.5:51820", // enough for hosts in one local network
 		"Waw.Example.com":           "waw.example.com:51820",
 		"waw.example.com:7":         "waw.example.com:7",
 		"xn--zebys-0eb.example.com": "xn--zebys-0eb.example.com:51820",
@@ -30,7 +33,8 @@ func TestNormEndpoint(t *testing.T) {
 		}
 	}
 	for _, in := range []string{"waw", "none", "203.0.113", "203.0.113.500", "203.0.113.5:0", "waw.example.com:", "waw.example.com:0", "waw.example.com:70000",
-		"waw.example.com:7:8", "-x.example.com", "a b.example.com", "waw.example.com\nPostUp = id", "https://waw.example.com", "2001:db8::1:x"} {
+		"waw.example.com:7:8", "-x.example.com", "a b.example.com", "waw.example.com\nPostUp = id", "https://waw.example.com", "2001:db8::1:x",
+		"0.0.0.0", "127.0.0.1", "127.0.0.1:51820", "::1", "[::]:51820", "224.0.0.1", "255.255.255.255", "169.254.1.1", "fe80::1", "fe80::1%eth0", "[fe80::1%eth0]:7", "2001:db8::1%eth0"} {
 		if got, err := NormEndpoint(in); err == nil {
 			t.Errorf("%q accepted as %q", in, got)
 		}

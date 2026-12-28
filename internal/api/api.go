@@ -60,9 +60,20 @@ func Peer(addr, secret, path string, in, out any) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return errors.New(strings.TrimSpace(string(msg)))
+		return refusal(strings.TrimSpace(string(msg)))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// refusal is an error that the other host has answered with.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
+// Refused tells an answer of the other host from a connection that broke.
+func Refused(err error) bool {
+	var r refusal
+	return errors.As(err, &r)
 }
 
 const trustAnswer = 40 * time.Second

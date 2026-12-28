@@ -289,7 +289,7 @@ func Join(token, name, endpoint string) (err error) {
 		if err = api.Peer(mesh.UnderlayIP(t.Inviter), "", "/join", api.JoinReq{Name: name, PubKey: pub, Endpoint: ep}, &r); err == nil {
 			break
 		}
-		if !strings.Contains(err.Error(), "http") {
+		if api.Refused(err) {
 			return err // refused, retrying will not help
 		}
 		time.Sleep(time.Second)

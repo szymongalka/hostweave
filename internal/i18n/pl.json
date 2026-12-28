@@ -432,6 +432,7 @@
   "Opened %s/%s, host: %s, access from: %s": "Otwarto %s/%s, host: %s, dostęp z: %s",
   "Opened port %s": "Otwarto port %s",
   "opening port %s/%s": "otwarcie portu %s/%s",
+  "option --%s is empty": "opcja --%s jest pusta",
   "optional": "opcjonalnie",
   "Optional, up to 60 characters.": "Opcjonalny, do 60 znaków.",
   "Other settings": "Pozostałe ustawienia",

@@ -59,7 +59,10 @@ export const Certs = () => {
   const [adding, setAdding] = useState(false);
   const [fresh, setFresh] = useState<Fresh>();
   const [removing, setRemoving] = useState(false);
-  const certs = certList(view).map((c) => ({ ...c, state: certState(view, c, now), waits: certWaits(view, c) }));
+  const certs = certList(view).map((c) => {
+    const state = certState(view, c, now);
+    return { ...c, state, waits: state === "expired" ? [] : certWaits(view, c) }; // no host adds an expired one
+  });
   const picked = certs.find((c) => c.Fingerprint === id);
   const open = (id?: string, add = false) => {
     setId(id);

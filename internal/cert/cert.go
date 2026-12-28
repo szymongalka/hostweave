@@ -10,8 +10,11 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -52,11 +55,20 @@ func issue(name, dir string, add func(mesh.Cert) error) (File, error) {
 	if err := system.WritePrivate(path, bundle); err != nil {
 		return File{}, err
 	}
-	if err := add(c); err != nil {
+	if err := add(c); unanswered(err) {
+		return File{c, path, password}, fmt.Errorf("%w\nThe certificate may work anyway, see hostweave cert. If it is not there, delete %s; otherwise its password is %s", err, path, password)
+	} else if err != nil {
 		_ = os.Remove(path)
 		return File{}, err
 	}
 	return File{c, path, password}, nil
+}
+
+// unanswered reports a request that reached the agent, or could have, but got no reply. It may have been carried out.
+func unanswered(err error) bool {
+	var request *url.Error
+	var network *net.OpError
+	return errors.As(err, &request) && !(errors.As(err, &network) && network.Op == "dial")
 }
 
 func create(name string, now time.Time) (der, bundle []byte, password string, err error) {

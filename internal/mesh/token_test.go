@@ -47,6 +47,22 @@ func TestNormEndpoint(t *testing.T) {
 	}
 }
 
+// hostweave status shows such addresses, but they work only once the hosts are connected.
+func TestEndpointInsideNetwork(t *testing.T) {
+	for _, in := range []string{"100.64.0.1", "100.64.0.1:51820", "100.80.0.5", "100.127.255.254", "172.16.0.1", "::ffff:100.64.0.1"} {
+		if got, err := NormEndpoint(in); err == nil {
+			t.Errorf("%q accepted as %q", in, got)
+		} else if !strings.Contains(err.Error(), "inside the Hostweave network") {
+			t.Errorf("%q: the error does not say what is wrong: %v", in, err)
+		}
+	}
+	for _, in := range []string{"100.63.255.255", "100.128.0.1", "172.17.0.1"} {
+		if _, err := NormEndpoint(in); err != nil {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}
+
 func TestIsPublic(t *testing.T) {
 	for ip, want := range map[string]bool{"203.0.113.5": true, "2001:db8::1": true, "::ffff:203.0.113.5": true, "100.63.0.1": true,
 		"100.64.0.1": false, "100.127.255.1": false, "::ffff:100.64.0.1": false, "10.0.0.1": false, "172.31.0.1": false, "192.168.1.1": false,

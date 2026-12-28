@@ -50,6 +50,7 @@
   "address %s already belongs to host %s; give another one, or remove that host first": "adres %s ma już host %s; podaj inny albo najpierw usuń tamten host",
   "address %s belonged to the removed client %s and is blocked; choose another": "adres %s należał do usuniętego klienta %s i jest zablokowany; wybierz inny",
   "address %s is already used by client %s": "adres %s ma już klient %s",
+  "address %s is inside the Hostweave network; give the one at which the host can be reached without it": "adres %s należy do sieci Hostweave; podaj ten, pod którym host jest osiągalny bez niej",
   "address must belong to %s": "adres musi należeć do %s",
   "address or CIDR network": "adres lub sieć CIDR",
   "addresses": "adresy",

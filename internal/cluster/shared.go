@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"hostweave/internal/incus"
 	"hostweave/internal/mesh"
@@ -561,6 +562,14 @@ func changed(was, want object) map[string]bool {
 	return out
 }
 
+// announced keeps the parts of one definition by host. An abandoned one must not turn up in another definition later.
+type announced struct {
+	at    time.Time
+	parts object
+}
+
+const announceKept = 5 * time.Minute
+
 // announce stores the part of a new pool or network meant for one host. As in a cluster, it is created by
 // the request without a target that follows.
 func (s *Server) announce(r *request, m Member) error {
@@ -572,13 +581,16 @@ func (s *Server) announce(r *request, m Member) error {
 	id := r.at(0) + "/" + r.project() + "/" + name
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	maps.DeleteFunc(s.pending, func(_ string, a announced) bool { return time.Since(a.at) > announceKept })
 	if s.pending == nil || len(s.pending) > 100 {
-		s.pending = map[string]map[string]any{}
+		s.pending = map[string]announced{}
 	}
-	if s.pending[id] == nil {
-		s.pending[id] = object{}
+	a := s.pending[id]
+	if a.parts == nil {
+		a.parts = object{}
 	}
-	s.pending[id][m.Name] = b
+	a.at, a.parts[m.Name] = time.Now(), b
+	s.pending[id] = a
 	reply(r.w, object{}, nil)
 	return nil
 }
@@ -593,7 +605,10 @@ func (s *Server) create(r *request) error {
 	name, _ := b["name"].(string)
 	id := kind + "/" + r.project() + "/" + name
 	s.mu.Lock()
-	parts := s.pending[id]
+	var parts object
+	if a := s.pending[id]; time.Since(a.at) < announceKept {
+		parts = a.parts
+	}
 	delete(s.pending, id)
 	s.mu.Unlock()
 	d := r.ref(name)

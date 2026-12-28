@@ -39,8 +39,9 @@ func endpoints(self, id int, st mesh.State, status map[int]mesh.Status) []string
 	if sameNAT(self, id, st, status) {
 		add(status[id].Local)
 	}
-	add(observed(id, st, status, true))
-	add(observed(id, st, status, false))
+	add(observed(id, st, status, true, true))
+	add(observed(id, st, status, true, false)) // the only one when all hosts are in one local network
+	add(observed(id, st, status, false, true))
 	return out
 }
 
@@ -52,13 +53,13 @@ func choose(eps []string, now time.Time) string {
 	return eps[now.Unix()/int64(tryFor.Seconds())%int64(len(eps))]
 }
 
-// observed returns the address of the host in the newest report of public hosts, or of those behind NAT.
-// The latter may see an address that means nothing elsewhere.
-func observed(id int, st mesh.State, status map[int]mesh.Status, public bool) string {
+// observed returns the address of the host in the newest report of public hosts, or of those behind NAT. A host sees
+// others in its own local network at private addresses, which mean nothing elsewhere, so these are asked for separately.
+func observed(id int, st mesh.State, status map[int]mesh.Status, byPublic, publicAddr bool) string {
 	best, bestSeq := "", int64(0)
 	for _, h := range st.Active() {
 		s := status[h.ID]
-		if ep := s.Endpoints[id]; h.ID != id && (h.Endpoint != "") == public && s.Seq > bestSeq && ep != "" && (public || mesh.IsPublic(addr(ep))) {
+		if ep := s.Endpoints[id]; h.ID != id && (h.Endpoint != "") == byPublic && s.Seq > bestSeq && ep != "" && mesh.IsPublic(addr(ep)) == publicAddr {
 			best, bestSeq = ep, s.Seq
 		}
 	}

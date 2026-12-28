@@ -39,6 +39,11 @@ func TestEndpoints(t *testing.T) {
 		{"the same NAT, but the other host has an older version", 4, 2, map[int]mesh.Status{
 			1: {Seq: 5, Endpoints: sees{2: "198.51.100.2:7", 4: "198.51.100.2:8"}},
 		}, []string{"198.51.100.2:7"}},
+		{"a public host in the local network of the other one does not hide the address that works everywhere", 4, 2, map[int]mesh.Status{
+			1: {Seq: 9, Endpoints: sees{2: "192.168.1.2:51820"}},
+			3: {Seq: 5, Endpoints: sees{2: "198.51.100.2:7"}},
+		}, []string{"198.51.100.2:7", "192.168.1.2:51820"}},
+		{"hosts in one local network without internet", 4, 2, map[int]mesh.Status{1: {Seq: 9, Endpoints: sees{2: "192.168.1.2:51820"}}}, []string{"192.168.1.2:51820"}},
 		{"hosts behind NAT report as well", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "198.51.100.2:7"}}}, []string{"198.51.100.2:7"}},
 		{"but not a private address", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "192.168.1.2:51820"}}}, nil},
 		{"nor one from inside the network of a provider", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "100.70.1.2:51820"}}}, nil},

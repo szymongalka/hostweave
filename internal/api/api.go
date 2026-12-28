@@ -13,6 +13,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +22,7 @@ import (
 	"hostweave/internal/network"
 )
 
-const SocketPath = "/run/hostweave.sock"
+var SocketPath = "/run/hostweave.sock" // a variable for tests
 
 type InviteResp struct{ Token, Command string }
 
@@ -161,8 +163,23 @@ func IssueClient(r ClientReq) (mesh.Client, string, error) {
 	}
 	r.PubKey = pub
 	err = Local("POST", "/client", r, &c)
+	if request, network := (*url.Error)(nil), (*net.OpError)(nil); !errors.As(err, &request) || errors.As(err, &network) && network.Op == "dial" {
+		return c, priv, err // answered, or never sent
+	}
+	// Only the answer is lost, for example because the agent restarts. The client may be there, and its key is nowhere else.
+	for range 10 {
+		if v, e := View(); e == nil {
+			if i := slices.IndexFunc(v.State.ClientList(), func(o mesh.Client) bool { return o.PubKey == pub }); i >= 0 {
+				return v.State.ClientList()[i], priv, nil
+			}
+			break
+		}
+		time.Sleep(askAgain)
+	}
 	return c, priv, err
 }
+
+var askAgain = 2 * time.Second
 
 func View() (mesh.View, error) {
 	var v mesh.View

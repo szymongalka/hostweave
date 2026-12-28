@@ -117,6 +117,21 @@ func TestInstances(t *testing.T) {
 	}
 }
 
+// The new project counts, also when the name stays the same.
+func TestMoveToProjectWithTheName(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[0].instance("db", "container", "Stopped")
+	n.hosts[0].instance("web", "container", "Stopped")
+	n.hosts[1].instance("db", "container", "Stopped")
+	n.hosts[1].objects["instances/db"]["project"] = "shop"
+	if code, v, _ := n.ask("POST", "/1.0/instances/db?project=default", `{"name":"db","migration":true,"project":"shop"}`); code != http.StatusConflict || len(n.hosts[0].sent("POST")) != 0 {
+		t.Error("two instances have the same name in project shop:", code, v)
+	}
+	if code, v, _ := n.ask("POST", "/1.0/instances/web?project=default", `{"name":"web","migration":true,"project":"shop"}`); code != http.StatusOK {
+		t.Error(code, v)
+	}
+}
+
 // Incus takes recursion=0 for a list of addresses, like no recursion at all.
 func TestListWithoutRecursion(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")

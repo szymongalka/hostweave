@@ -10,6 +10,15 @@ import (
 	"hostweave/internal/mesh"
 )
 
+// Other tunnels may have names that begin the same way.
+func TestOwnTunnel(t *testing.T) {
+	for name, want := range map[string]bool{"gre-h1": true, "gre-h250": true, "gre-home": false, "gre-hq": false, "gre-h": false, "gre-h1-old": false, "gre-office": false, "wg0": false} {
+		if IsTunnel(name) != want {
+			t.Error(name)
+		}
+	}
+}
+
 func TestClientRoutes(t *testing.T) {
 	table := "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n" +
 		"eth0\t00000000\t010200C0\t0003\t0\t0\t0\t00000000\n" +

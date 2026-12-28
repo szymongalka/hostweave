@@ -40,7 +40,7 @@ func preflight() error {
 		var rs []struct{ Dst, Dev string }
 		_ = json.Unmarshal([]byte(out), &rs)
 		for _, r := range rs {
-			if slices.Contains(own, r.Dev) || strings.HasPrefix(r.Dev, "gre-h") || r.Dst == "default" || r.Dst == "169.254.0.0/16" { // the avahi route is less specific than ours
+			if slices.Contains(own, r.Dev) || network.IsTunnel(r.Dev) || r.Dst == "default" || r.Dst == "169.254.0.0/16" { // the avahi route is less specific than ours
 				continue
 			}
 			dst := r.Dst
@@ -60,7 +60,7 @@ func preflight() error {
 	}
 	links, _ := net.Interfaces()
 	for _, l := range links {
-		if l.Name == "wg0" || l.Name == "mesh0" || l.Name == network.ClientDev || strings.HasPrefix(l.Name, "gre-h") {
+		if l.Name == "wg0" || l.Name == "mesh0" || l.Name == network.ClientDev || network.IsTunnel(l.Name) {
 			bad = append(bad, fmt.Sprintf("interface %s already exists", l.Name))
 		}
 	}

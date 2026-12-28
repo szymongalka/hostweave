@@ -37,10 +37,11 @@ PersistentKeepalive = %d
 }
 
 // Path names the file after the host, because devices use it as the connection name; Linux allows 15 characters.
+// No host name contains "_", so the short form never equals the name of another host.
 func Path(c mesh.Client, h mesh.Host) string {
 	host := strings.ToLower(h.Name)
 	if len(host) > 15 {
-		host = fmt.Sprintf("h%d", h.ID)
+		host = fmt.Sprintf("host_%d", h.ID)
 	}
 	return filepath.Join(c.User, c.Name, host+".conf")
 }

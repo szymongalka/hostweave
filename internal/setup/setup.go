@@ -28,7 +28,8 @@ func Leave() error {
 	if os.Geteuid() != 0 {
 		return errors.New("run as root")
 	}
-	if err := noMoves(api.View()); err != nil {
+	v, down := api.View()
+	if err := errors.Join(noMoves(v, down), lastPublic(v, down)); err != nil {
 		return err
 	}
 	var err error
@@ -87,6 +88,25 @@ func noMoves(v mesh.View, err error) error {
 		}
 	}
 	return nil
+}
+
+// lastPublic refuses to take away the host through which the others find each other. Those that are silent do not count:
+// they have left as well, or this host was removed and they no longer talk to it.
+func lastPublic(v mesh.View, err error) error {
+	public := v.State.PublicHosts()
+	if err != nil || len(public) != 1 || public[0].ID != v.Self {
+		return nil
+	}
+	var others []string
+	for _, h := range v.State.Active() {
+		if h.ID != v.Self && !v.Stale(h.ID) {
+			others = append(others, h.Name)
+		}
+	}
+	if len(others) == 0 {
+		return nil
+	}
+	return fmt.Errorf("this is the only public host, and without it these would lose the network: %s; give one of them a public address, or run hostweave leave there first and wait half a minute", strings.Join(others, ", "))
 }
 
 // InNetwork reports whether this host already belongs to a network.

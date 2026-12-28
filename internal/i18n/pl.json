@@ -623,6 +623,7 @@
   "this instance is already being moved": "ta instancja jest już przenoszona",
   "This is the only public host; the network will fall apart without it.": "To jedyny host publiczny; bez niego sieć się rozpadnie.",
   "this is the only public host; the network would fall apart without it": "to jedyny host publiczny; bez niego sieć się rozpadnie",
+  "this is the only public host, and without it these would lose the network: %s; give one of them a public address, or run hostweave leave there first and wait half a minute": "to jedyny host publiczny, a bez niego sieć stracą: %s; daj któremuś z nich publiczny adres albo najpierw wykonaj tam hostweave leave i odczekaj pół minuty",
   "this rule already exists (no. %s)": "taka reguła już istnieje (nr %s)",
   "This takes up to a minute. Do not turn off the host.": "To potrwa do minuty. Nie wyłączaj hosta.",
   "To %s": "Do %s",

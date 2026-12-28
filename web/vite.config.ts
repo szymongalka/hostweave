@@ -6,7 +6,6 @@ import { defineConfig } from "vite";
 import { sampleAgent } from "./dev";
 
 export default defineConfig({
-  base: "./",
   plugins: [react(), sampleAgent()],
   // The ESM build lets the bundler drop unused components.
   resolve: { alias: [{ find: /^@canonical\/react-components$/, replacement: "@canonical/react-components/dist/esm" }] },

@@ -40,7 +40,10 @@ export async function request(path: string, init?: RequestInit) {
     throw new Error(t("No response from the agent. Check whether the change was saved."));
   });
   if (res.status === 401) throw new Unauthorized((await res.json().catch(() => null))?.OIDC);
-  if (!res.ok) throw new Error((await res.text()).trim() || t("Server error (%d)", res.status));
+  if (!res.ok) {
+    const page = res.headers.get("Content-Type")?.startsWith("text/html"); // from a proxy in front of the panel; the agent sends plain text
+    throw new Error((!page && (await res.text()).trim()) || t("Server error (%d)", res.status));
+  }
   return res;
 }
 

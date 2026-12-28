@@ -639,3 +639,15 @@ func TestOldAgent(t *testing.T) {
 		t.Fatal(code, v)
 	}
 }
+
+func TestImageChangeErrorNamesAllHosts(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	for _, f := range n.hosts {
+		f.objects["images/abc"] = object{"fingerprint": "abc", "public": false}
+	}
+	n.hosts[1].broken = "images/abc"
+	code, v, _ := n.ask("PUT", "/1.0/images/abc?project=default", `{"public":true}`)
+	if code < 400 || !strings.Contains(fmt.Sprint(v), "fra: disk full (done on waw, krk)") {
+		t.Fatal(code, v)
+	}
+}

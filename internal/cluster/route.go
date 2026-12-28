@@ -316,9 +316,10 @@ func (r *request) changeCopies(have []Member) error {
 	if _, err := have[0].call(r.Context(), r.Method, r.url(), b, r.Header.Get("If-Match")); err != nil {
 		return err
 	}
-	return firstError(all(r.Context(), have[1:], func(m Member) (answer, error) {
+	res := all(r.Context(), have[1:], func(m Member) (answer, error) {
 		return m.call(r.Context(), r.Method, r.url(), b, "")
-	}), r.w)
+	})
+	return firstError(append([]result{{Member: have[0]}}, res...), r.w)
 }
 
 // firstError replies with success or says on which hosts the change failed.

@@ -96,7 +96,7 @@ func TestReadCert(t *testing.T) {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := ReadCert(path); err != nil || got.Fingerprint != fp {
+	if got, err := ReadCert(path); err != nil || got.Fingerprint != fp || got.Expires != c.Leaf.NotAfter.Unix() {
 		t.Fatal(got, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestReadCert(t *testing.T) {
 func TestPanelCertificate(t *testing.T) {
 	good, fp := clientCert(t)
 	bad, _ := clientCert(t)
-	cfg := Config{Certs: []Cert{{"laptop", fp}}}
+	cfg := Config{Certs: []Cert{{Name: "laptop", Fingerprint: fp}}}
 
 	for name, cert := range map[string]*tls.Certificate{"no certificate": nil, "wrong fingerprint": &bad} {
 		_, base, c := testPanel(t, cfg, cert)
@@ -359,7 +359,7 @@ func TestPanelNetworkCerts(t *testing.T) {
 	if status() != http.StatusUnauthorized {
 		t.Fatal("let in without a certificate on the list")
 	}
-	p.setCerts([]Cert{{"jan", Fingerprint(mine.Leaf)}}, nil)
+	p.setCerts([]Cert{{Name: "jan", Fingerprint: Fingerprint(mine.Leaf)}}, nil)
 	if status() != http.StatusOK {
 		t.Fatal("a certificate of the network does not work")
 	}
@@ -385,7 +385,7 @@ func TestPanelRemovedCert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, base, browser := testPanel(t, Config{Certs: []Cert{{"jan", Fingerprint(mine.Leaf)}}}, &mine)
+	p, base, browser := testPanel(t, Config{Certs: []Cert{{Name: "jan", Fingerprint: Fingerprint(mine.Leaf)}}}, &mine)
 	for _, x := range []struct {
 		removed []string
 		want    int
@@ -442,7 +442,7 @@ func stateDirForTest(t *testing.T) {
 // The Incus web UI shares the login of the panel, but not its header: Origin protects it.
 func TestPanelIncus(t *testing.T) {
 	cert, fp := clientCert(t)
-	_, base, browser := testPanel(t, Config{Certs: []Cert{{"jan", fp}}}, &cert)
+	_, base, browser := testPanel(t, Config{Certs: []Cert{{Name: "jan", Fingerprint: fp}}}, &cert)
 	_, _, stranger := testPanel(t, Config{}, nil)
 	stranger.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for _, c := range []struct {

@@ -15,11 +15,11 @@ export const State = ({ kind, children }: { kind: "ok" | "warn" | "bad" | "off";
 );
 
 const LinkBar = () => {
-  const { now, skew, offline } = useStore();
+  const { loaded, offline } = useStore();
   if (!offline) return null;
   return (
     <Notification severity="negative" title={t("No connection to the agent")}>
-      {t("The data shown is from %s.", new Date(now - skew).toLocaleTimeString(language))}
+      {t("The data shown is from %s.", new Date(loaded).toLocaleTimeString(language))}
     </Notification>
   );
 };

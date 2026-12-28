@@ -160,6 +160,17 @@ func TestTUIClientForm(t *testing.T) {
 	}
 }
 
+func TestTUITwoPorts(t *testing.T) {
+	m := press(testModel(80, 24), "left", "down", "a")
+	m.form.fields[ruleCIDR].text = "203.0.113.7"
+	for ports, want := range map[string]string{"80 81": "", " 8000 - 8100 ": "8000-8100"} {
+		m.form.fields[rulePort].text = ports
+		if r, err := m.form.rule(m.hosts); (err == nil) != (want != "") || err == nil && r.Ports != want {
+			t.Errorf("%q opens the port %s; %v", ports, r.Ports, err)
+		}
+	}
+}
+
 func TestTUIRuleForm(t *testing.T) {
 	m := press(testModel(80, 24), "left", "down", "a", "0443", "tab", "tab", "tab", "203.0.113.7", "up")
 	r, err := m.form.rule(m.hosts)

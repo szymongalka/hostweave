@@ -639,3 +639,23 @@ func TestOldAgent(t *testing.T) {
 		t.Fatal(code, v)
 	}
 }
+
+// A copy on a host that cannot be read now would stay as it was, while the change looks complete.
+func TestImageChangeWithUnknownCopy(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	for _, f := range n.hosts {
+		f.objects["images/abc"] = object{"fingerprint": "abc", "public": false}
+	}
+	n.hosts[1].failing = "images/abc"
+	for _, c := range [][2]string{{"DELETE", ""}, {"PUT", `{"public":true}`}} {
+		if code, v, _ := n.ask(c[0], "/1.0/images/abc?project=default", c[1]); code < 400 || !strings.Contains(fmt.Sprint(v), "database is locked") {
+			t.Error(c[0], code, v)
+		}
+	}
+	if o := n.hosts[0].objects["images/abc"]; o == nil || o["public"] != false {
+		t.Error("changed on one host only:", o)
+	}
+	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code != http.StatusOK {
+		t.Error("the copy of the other host can still be read:", code, v)
+	}
+}

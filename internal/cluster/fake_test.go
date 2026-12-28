@@ -31,6 +31,7 @@ type fakeIncus struct {
 	ops     map[string]object
 	subs    map[chan []byte]bool
 	broken  string // path whose changes fail
+	failing string // path that cannot be read
 	down    bool   // does not answer
 	log     []string
 }
@@ -159,6 +160,9 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case f.broken != "" && r.Method != http.MethodGet && strings.HasPrefix(path, f.broken):
 		reply(w, nil, fail(http.StatusBadRequest, "disk full"))
+		return
+	case f.failing != "" && r.Method == http.MethodGet && strings.HasPrefix(path, f.failing):
+		reply(w, nil, fail(http.StatusInternalServerError, "database is locked"))
 		return
 	}
 	if path == "" {

@@ -293,6 +293,9 @@ func (s *Server) images(r *request) error {
 	if len(have) == 0 {
 		return cmp.Or(failed, fail(http.StatusNotFound, "not found"))
 	}
+	if !r.read() && failed != nil { // that host may have a copy too, which would stay as it was
+		return failed
+	}
 	if r.Method == http.MethodDelete { // the list shows one entry for all copies
 		return firstError(all(r.Context(), have, func(m Member) (answer, error) {
 			return m.call(r.Context(), http.MethodDelete, r.url(), nil, "")

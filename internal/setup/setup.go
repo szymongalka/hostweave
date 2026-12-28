@@ -73,7 +73,7 @@ func ownLink(name string, addrs []net.Addr) bool {
 	if name == "wg0" {
 		return slices.ContainsFunc(addrs, func(a net.Addr) bool { return strings.HasPrefix(a.String(), "169.254.0.") })
 	}
-	return name == network.ClientDev || name == "mesh0" || strings.HasPrefix(name, "gre-h")
+	return name == network.ClientDev || name == "mesh0" || network.IsTunnel(name)
 }
 
 func Upgrade() error {

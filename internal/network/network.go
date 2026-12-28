@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"hostweave/internal/mesh"
@@ -81,7 +81,7 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 	}
 	if ents, err := os.ReadDir("/sys/class/net"); err == nil {
 		for _, e := range ents {
-			if strings.HasPrefix(e.Name(), "gre-h") && !tunnels[e.Name()] {
+			if IsTunnel(e.Name()) && !tunnels[e.Name()] {
 				try(system.Run("ip", "link", "del", e.Name()))
 			}
 		}
@@ -94,3 +94,8 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 	errs = append(errs, ensureClients(l, st), ensureBird(l.ID, st))
 	return system.Join(errs)
 }
+
+var tunnelRE = regexp.MustCompile(`^gre-h[0-9]+$`)
+
+// IsTunnel reports whether the network interface is one of the tunnels to other hosts. Others may be called gre-home or gre-hq.
+func IsTunnel(name string) bool { return tunnelRE.MatchString(name) }

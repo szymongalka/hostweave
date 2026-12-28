@@ -275,6 +275,24 @@ func TestTUIGroupForm(t *testing.T) {
 	}
 }
 
+// A target cut in the middle may still be valid: "100.80.0.146:443/tcp" became "100.80.0.1", another address and every port.
+func TestTUILongGroup(t *testing.T) {
+	var places []string
+	for i := range 60 {
+		places = append(places, fmt.Sprintf("100.80.0.%d:443/tcp", i+101))
+	}
+	v := testView()
+	v.State.Access.Cur.Groups["service"] = places
+	edit := press(send(testModel(80, 24), viewMsg{v: v}), "right", "right", "down", "down", "down", "e", ", hosts:22/tcp")
+	created := press(testModel(80, 24), "right", "right", "a", "new", "tab", strings.Join(places, ", ")+", hosts:22/tcp")
+	for name, m := range map[string]model{"edited": edit, "pasted": created} {
+		q, err := m.form.group(m.v.Policy())
+		if err != nil || len(q.List) != 61 {
+			t.Errorf("%s: %d targets instead of 61, the last one %v, %v", name, len(q.List), q.List[max(0, len(q.List)-1):], err)
+		}
+	}
+}
+
 func TestTUITrial(t *testing.T) {
 	plain := testModel(80, 24)
 	if a := press(plain, "p"); a.busy || !a.noteBad {

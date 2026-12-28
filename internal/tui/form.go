@@ -19,7 +19,7 @@ import (
 // field is a text field or, when it has opts, a choice made with the arrow keys.
 type field struct {
 	label, hint, text string
-	limit             int
+	limit             int // 0 = none
 	opts              []string
 	pick              int
 	hidden            bool
@@ -64,7 +64,7 @@ func certForm() form {
 func groupForm(name string, places []string) form {
 	f := form{title: i18n.T("New group"), fields: []field{
 		{label: i18n.T("Name"), hint: i18n.T("e.g. service"), limit: 32},
-		{label: i18n.T("Targets"), hint: i18n.T("e.g. instances, hosts:22/tcp"), limit: 1000},
+		{label: i18n.T("Targets"), hint: i18n.T("e.g. instances, hosts:22/tcp")},
 	}}
 	if name != "" {
 		f.title, f.at = i18n.T("Group %s", name), groupPlaces
@@ -115,7 +115,10 @@ func (f *field) add(s string) {
 		return
 	}
 	r := append([]rune(f.text), []rune(printable(s))...)
-	f.text = string(r[:min(len(r), f.limit)])
+	if f.limit > 0 {
+		r = r[:min(len(r), f.limit)]
+	}
+	f.text = string(r)
 }
 
 func (f *form) client() (api.ClientReq, error) {

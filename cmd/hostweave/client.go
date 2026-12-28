@@ -128,9 +128,18 @@ func cmdDNS(args []string, search string) error {
 		return nil
 	}
 	var ok bool
-	if err := api.Local("POST", "/dns", newDNS(s, args, search), &ok); err != nil {
+	s = newDNS(s, args, search)
+	if err := api.Local("POST", "/dns", s, &ok); err != nil {
 		return err
 	}
-	fmt.Println(i18n.T("Saved. New profiles will use the new settings; in profiles already issued, change the DNS line by hand."))
+	fmt.Println(dnsSavedText(s))
 	return nil
+}
+
+func dnsSavedText(s mesh.Settings) string {
+	text := i18n.T("Saved. New profiles will use the new settings; in profiles already issued, change the DNS line by hand.")
+	if len(s.DNS) == 0 && len(s.Search) > 0 {
+		text += "\n" + i18n.T("Note: search domains are written to profiles only together with DNS servers: hostweave dns SERVERS")
+	}
+	return text
 }

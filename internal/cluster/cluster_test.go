@@ -539,6 +539,36 @@ func TestMissedChanges(t *testing.T) {
 	}
 }
 
+// The web UI announces the part of each host and then creates the whole. When the second request never comes,
+// the parts must not turn up in a network that somebody creates later under the same name.
+func TestOldAnnouncement(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	announce := func() {
+		if code, v, _ := n.ask("POST", "/1.0/networks?target=fra&project=default", `{"name":"lan","config":{"bridge.external_interfaces":"eth1"}}`); code != 200 {
+			t.Fatal(code, v)
+		}
+	}
+	create := func() any {
+		if code, v, _ := n.ask("POST", "/1.0/networks?project=default", `{"name":"lan","config":{}}`); code != 200 {
+			t.Fatal(code, v)
+		}
+		return n.hosts[1].objects["networks/lan"]["config"].(object)["bridge.external_interfaces"]
+	}
+	announce()
+	if got := create(); got != "eth1" {
+		t.Fatal("the part of the host is missing:", got)
+	}
+	n.ask("DELETE", "/1.0/networks/lan?project=default", "")
+	announce()
+	for id, p := range n.pending {
+		p.at = time.Now().Add(-time.Hour)
+		n.pending[id] = p
+	}
+	if got := create(); got != nil {
+		t.Fatal("taken from an abandoned attempt:", got)
+	}
+}
+
 func TestSharedCreate(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]

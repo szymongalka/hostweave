@@ -45,8 +45,8 @@ type Server struct {
 	Missed  func() []mesh.Edit      // those still waiting
 
 	mu      sync.Mutex
-	owners  map[string]int            // operation -> host, only to save a search
-	pending map[string]map[string]any // definitions announced per host, see createShared
+	owners  map[string]int       // operation -> host, only to save a search
+	pending map[string]announced // parts of definitions meant for single hosts, see announce
 	moves   map[string]*move
 }
 

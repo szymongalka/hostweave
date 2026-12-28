@@ -170,7 +170,7 @@ func (f *form) rule(hosts []mesh.Host) (mesh.Rule, error) {
 	r := mesh.Rule{
 		Host:  hosts[f.fields[ruleHost].pick].ID,
 		Proto: f.fields[ruleProto].opts[f.fields[ruleProto].pick],
-		Ports: strings.ReplaceAll(f.fields[rulePort].text, " ", ""),
+		Ports: strings.TrimSpace(f.fields[rulePort].text),
 		From:  "internet",
 		Note:  strings.TrimSpace(f.fields[ruleNote].text),
 	}

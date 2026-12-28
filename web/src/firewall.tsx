@@ -29,7 +29,7 @@ const NewRule = ({ close, done }: { close: () => void; done: (r: NewPort) => voi
   const [note, setNote] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    done({ Host: +host, Proto: proto, Ports: ports.replaceAll(" ", ""), From: source === "cidr" ? cidr.trim() : source, Note: note.trim() });
+    done({ Host: +host, Proto: proto, Ports: ports.trim(), From: source === "cidr" ? cidr.trim() : source, Note: note.trim() });
   };
   return (
     <Aside title={t("Open port")} close={close}>

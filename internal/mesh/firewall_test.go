@@ -65,3 +65,13 @@ func TestPortsMustBeCanonical(t *testing.T) {
 		}
 	}
 }
+
+// Two ports are not one: without the space, "80 81" would open 8081.
+func TestSpacesInPorts(t *testing.T) {
+	for ports, want := range map[string]string{" 443 ": "443", "8000 - 8100": "8000-8100", "80 81": "", "80 443": "", "4 43": ""} {
+		r := NormRule(Rule{Proto: "tcp", Ports: ports, From: "internet"})
+		if err := ValidRule(r); (err == nil) != (want != "") || err == nil && r.Ports != want {
+			t.Errorf("%q: got %q, want %q; %v", ports, r.Ports, want, err)
+		}
+	}
+}

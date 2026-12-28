@@ -31,8 +31,8 @@ func parsePorts(s string) (lo, hi int, err error) {
 	if !ok {
 		b = a
 	}
-	lo, e1 := strconv.Atoi(a)
-	hi, e2 := strconv.Atoi(b)
+	lo, e1 := strconv.Atoi(strings.TrimSpace(a))
+	hi, e2 := strconv.Atoi(strings.TrimSpace(b))
 	if e1 != nil || e2 != nil || lo < 1 || hi > 65535 || lo > hi {
 		return 0, 0, fmt.Errorf("invalid port %q; use for example 443 or 8000-8100", s)
 	}

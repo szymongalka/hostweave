@@ -1,4 +1,5 @@
 # One pull request a week for each kind of dependency. CI tries it on four hosts before anybody merges it.
+# New major versions of the packages of the panel come separately, because one that does not fit would block the others.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -15,6 +16,7 @@ updates:
     groups:
       web:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

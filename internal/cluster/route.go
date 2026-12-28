@@ -194,6 +194,9 @@ func (s *Server) nested(r *request, target string) error {
 		m, err = r.member(target)
 	case !isList: // snapshots and backups follow their volume
 		m, err = r.find(r.itemURL(item))
+	default: // this host may lack the pool or network
+		found, _ := r.search(r.itemURL(2))
+		m = append(found, m)[0]
 	}
 	if err != nil {
 		return err

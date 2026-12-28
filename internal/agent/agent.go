@@ -4,7 +4,9 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"sync"
 	"time"
@@ -38,8 +40,13 @@ type Agent struct {
 
 func Load() (*Agent, error) {
 	var l network.Local
-	if err := system.ReadJSON("local.json", &l); err != nil {
+	switch err := system.ReadJSON("local.json", &l); {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("this host is not in a network yet (hostweave init or join): %w", err)
+	case errors.Is(err, fs.ErrPermission):
+		return nil, errors.New("run as root")
+	case err != nil:
+		return nil, fmt.Errorf("cannot read local.json with the keys of this host: %w", err)
 	}
 	r, err := registry.Load(l.ID)
 	if err != nil {

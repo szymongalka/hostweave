@@ -70,7 +70,7 @@ func ValidClient(c Client) error {
 		return errors.New("client address is outside the pool")
 	}
 	if !LabelRE.MatchString(c.Name) || !LabelRE.MatchString(c.User) {
-		return errors.New("client and user names may contain lower case letters a-z, digits and hyphens")
+		return errors.New("client and user names may contain up to 32 lower case letters a-z, digits and hyphens, and must start and end with a letter or digit")
 	}
 	if c.Keepalive < 0 || c.Keepalive > 600 {
 		return errors.New("keepalive must be between 0 and 600 s")

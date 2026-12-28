@@ -36,7 +36,7 @@ func NewCert(name string, der []byte) (Cert, error) {
 
 func validCertName(name string) error {
 	if !LabelRE.MatchString(name) {
-		return errors.New("certificate name may contain up to 32 lower case letters a-z, digits and hyphens")
+		return errors.New("certificate name may contain up to 32 lower case letters a-z, digits and hyphens, and must start and end with a letter or digit")
 	}
 	return nil
 }

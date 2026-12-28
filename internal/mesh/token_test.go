@@ -75,3 +75,13 @@ func TestIsPublic(t *testing.T) {
 		t.Error("no address is not public")
 	}
 }
+
+// The message has to help also when the letters are right.
+func TestNameErrorTellsTheRules(t *testing.T) {
+	c := Client{IP: "100.96.0.5", Name: "-phone", User: "jan"}
+	for _, err := range []error{ValidClient(c), validCertName("office-"), validCertName(strings.Repeat("a", 33))} {
+		if err == nil || !strings.Contains(err.Error(), "32") || !strings.Contains(err.Error(), "start and end") {
+			t.Error(err)
+		}
+	}
+}

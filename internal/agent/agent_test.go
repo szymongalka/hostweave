@@ -65,6 +65,34 @@ func TestJoinRetry(t *testing.T) {
 	}
 }
 
+// Two hosts behind one router easily get its address both, but a port leads to only one of them.
+func TestPublicAddressOfAnotherHost(t *testing.T) {
+	a := testAgent(t)
+	_, temp, _ := network.GenKey()
+	_, pub, _ := network.GenKey()
+	a.State.Hosts[2] = mesh.Host{ID: 2, PubKey: temp, Pending: true, Inviter: 1, Expires: time.Now().Add(time.Hour).Unix()}
+	req := api.JoinReq{Name: "krk", PubKey: pub, Endpoint: a.State.Hosts[1].Endpoint}
+	if _, err := a.join(2, req); err == nil || !strings.Contains(err.Error(), "waw") {
+		t.Fatal("joined with the address of waw:", err)
+	}
+	req.Endpoint = "203.0.113.5:51821" // the same router, another port
+	if _, err := a.join(2, req); err != nil {
+		t.Fatal("the invite should still work:", err)
+	}
+	if err := a.setEndpoint(req.Endpoint); err == nil || !strings.Contains(err.Error(), "krk") {
+		t.Fatal("waw took the address of krk:", err)
+	}
+	if err := a.setEndpoint("203.0.113.5"); err != nil {
+		t.Fatal("the address that this host already has:", err)
+	}
+	gone := a.State.Hosts[2]
+	gone.Deleted = true
+	a.State.Hosts[2] = gone
+	if err := a.setEndpoint(req.Endpoint); err != nil {
+		t.Fatal("the address of a removed host is free:", err)
+	}
+}
+
 // Anyone on this host can connect to /join, and public keys of hosts are in every client profile.
 func TestJoinKeepsSecret(t *testing.T) {
 	a := testAgent(t)

@@ -47,6 +47,7 @@
   "Added client %s/%s.": "Dodano klienta %s/%s.",
   "ADDRESS": "ADRES",
   "Address": "Adres",
+  "address %s already belongs to host %s; give another one, or remove that host first": "adres %s ma już host %s; podaj inny albo najpierw usuń tamten host",
   "address %s belonged to the removed client %s and is blocked; choose another": "adres %s należał do usuniętego klienta %s i jest zablokowany; wybierz inny",
   "address %s is already used by client %s": "adres %s ma już klient %s",
   "address must belong to %s": "adres musi należeć do %s",

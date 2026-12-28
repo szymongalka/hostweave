@@ -61,6 +61,9 @@ func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	if err := a.canUse(r.Endpoint); err != nil {
 		return api.JoinResp{}, err
 	}
+	if err := a.notTaken(r.Endpoint, id); err != nil {
+		return api.JoinResp{}, err
+	}
 	for _, o := range a.State.Active() {
 		if strings.EqualFold(o.Name, r.Name) {
 			return api.JoinResp{}, fmt.Errorf("name %s is already taken", r.Name)
@@ -155,6 +158,16 @@ func (a *Agent) canUse(endpoint string) error {
 	return nil
 }
 
+// notTaken reports a public address that another host has, since packets sent there reach only one. It needs the lock.
+func (a *Agent) notTaken(endpoint string, id int) error {
+	for _, h := range a.State.PublicHosts() {
+		if h.ID != id && h.Endpoint == endpoint {
+			return fmt.Errorf("address %s already belongs to host %s; give another one, or remove that host first", endpoint, h.Name)
+		}
+	}
+	return nil
+}
+
 func (a *Agent) setEndpoint(s string) error {
 	if s == "none" {
 		s = ""
@@ -170,6 +183,9 @@ func (a *Agent) setEndpoint(s string) error {
 		return errLastPublic
 	}
 	if err := a.canUse(ep); err != nil {
+		return err
+	}
+	if err := a.notTaken(ep, h.ID); err != nil {
 		return err
 	}
 	h.Endpoint, h.Updated = ep, mesh.Stamp(h.Updated)

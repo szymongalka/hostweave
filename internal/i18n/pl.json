@@ -79,6 +79,7 @@
   "being removed": "usuwanie",
   "Cancel": "Anuluj",
   "cannot install:\n  - %s": "nie mogę zainstalować:\n  - %s",
+  "cannot read local.json with the keys of this host: %w": "nie można odczytać local.json z kluczami tego hosta: %w",
   "cannot remove the host this command runs on": "nie można usunąć hosta, na którym działa to polecenie",
   "Certificate": "Certyfikat",
   "certificate": "certyfikat",

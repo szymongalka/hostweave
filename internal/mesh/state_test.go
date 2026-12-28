@@ -85,3 +85,16 @@ func TestLeaseReuseAnyOrder(t *testing.T) {
 		}
 	}
 }
+
+// A name made of digits is allowed, and "hostweave remove 2" must not remove another host.
+func TestHostByName(t *testing.T) {
+	v := View{State: NewState()}
+	for id, name := range map[int]string{1: "waw", 2: "krk", 3: "2"} {
+		v.State.Hosts[id] = Host{ID: id, Name: name}
+	}
+	for name, want := range map[string]int{"2": 3, "KRK": 2, "1": 1, "3": 3, "4": 0} {
+		if id, err := v.HostByName(name); id != want || (err == nil) != (want > 0) {
+			t.Errorf("%s: got %d %v, want %d", name, id, err, want)
+		}
+	}
+}

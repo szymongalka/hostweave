@@ -390,6 +390,10 @@ func (m model) dialog() string {
 			sMuted.Render(i18n.T("The address stays the same. The instance is stopped during the copy.\nenter move  esc cancel")))
 	case "groups":
 		var list []string
+		wide := 20
+		for _, g := range m.groups {
+			wide = max(wide, lipgloss.Width(g))
+		}
 		for i, g := range m.groups {
 			mark, check := "  ", "[ ] "
 			if i == m.pick {
@@ -398,8 +402,8 @@ func (m model) dialog() string {
 			if slices.Contains(m.marked, g) {
 				check = "[x] "
 			}
-			name := cell(g, 20)
-			list = append(list, mark+check+name+"  "+sMuted.Render(cell(placesText(m.v.Policy(), g), w-30)))
+			name := cell(g, wide)
+			list = append(list, mark+check+name+"  "+sMuted.Render(cell(placesText(m.v.Policy(), g), w-wide-10)))
 		}
 		return box.Render(sTitle.Render(i18n.T("Groups of user %s", m.user)) + "\n" +
 			strings.Join(window(list, m.pick, max(3, m.h-18)), "\n") + "\n" +

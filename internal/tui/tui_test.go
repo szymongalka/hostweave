@@ -293,6 +293,29 @@ func TestTUILongGroup(t *testing.T) {
 	}
 }
 
+// Names may have 32 characters. When they are cut, two groups can look the same.
+func TestTUISimilarGroups(t *testing.T) {
+	v := testView()
+	v.State.Access.Cur.Groups["team-frontend-application-01"] = []string{"hosts"}
+	v.State.Access.Cur.Groups["team-frontend-application-02"] = []string{"net0"}
+	for _, w := range []int{60, 80, 200} {
+		m := press(send(testModel(w, 40), viewMsg{v: v}), "right", "right", "g")
+		if m.mode != "groups" {
+			t.Fatal(m.mode, m.note)
+		}
+		for _, l := range strings.Split(m.View(), "\n") {
+			if lipgloss.Width(l) > w {
+				t.Errorf("%d: the line is too wide: %s", w, l)
+			}
+		}
+		for _, g := range []string{"team-frontend-application-01", "team-frontend-application-02"} {
+			if !strings.Contains(m.View(), "[ ] "+g) {
+				t.Errorf("%d: %s is cut:\n%s", w, g, m.View())
+			}
+		}
+	}
+}
+
 func TestTUITrial(t *testing.T) {
 	plain := testModel(80, 24)
 	if a := press(plain, "p"); a.busy || !a.noteBad {

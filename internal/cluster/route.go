@@ -91,10 +91,14 @@ func (s *Server) toOwner(r *request, target string) error {
 	return nil
 }
 
-// hostKey reports a server setting that must differ between hosts.
+// hostKey reports a server setting that belongs to one host. Incus gives these the scope "local".
 func hostKey(k string) bool {
-	return k == "core.https_address" || k == "cluster.https_address" || strings.HasPrefix(k, "core.bgp_") ||
-		k == "storage.images_volume" || k == "storage.backups_volume"
+	switch k {
+	case "core.debug_address", "core.dns_address", "core.https_address", "core.metrics_address", "core.storage_buckets_address", "core.syslog_socket",
+		"cluster.https_address", "storage.backups_volume", "storage.images_volume", "storage.logs_volume":
+		return true
+	}
+	return strings.HasPrefix(k, "core.bgp_") // also core.bgp_asn, because Hostweave gives every host its own number
 }
 
 func (s *Server) server(r *request, target string) error {

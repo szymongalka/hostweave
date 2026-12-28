@@ -54,6 +54,7 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 			a.Seen[id] = time.Now()
 		}
 	}
+	maps.DeleteFunc(a.Status, func(id int, _ mesh.Status) bool { return id != a.Local.ID && a.State.Hosts[id].Deleted })
 	a.Save()
 	if a.Saved() != old {
 		a.Poke() // apply changes from others at once

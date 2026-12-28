@@ -30,6 +30,18 @@ func fakeCommand(t *testing.T, script string) (starts func() string) {
 	return func() string { b, _ := os.ReadFile(logFile); return strings.TrimSpace(string(b)) }
 }
 
+// serveInstance answers like an Incus with one instance, in a list and alone.
+func serveInstance(t *testing.T, in func() map[string]any) {
+	t.Helper()
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/1.0/instances" {
+			incustest.Reply(w, []any{in()})
+		} else {
+			incustest.Reply(w, in())
+		}
+	}))
+}
+
 func brokenMove(t *testing.T) (*Keeper, moving) {
 	t.Helper()
 	k := testKeeper(t)
@@ -165,9 +177,7 @@ func TestPausedInstanceIsNotMoved(t *testing.T) {
 func TestMoveIsSavedWhileStopped(t *testing.T) {
 	k := testKeeper(t)
 	k.Status[1] = mesh.Status{Seq: 1}
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
-	}))
+	serveInstance(t, func() map[string]any { return map[string]any{"name": "db", "project": "default", "status": "Running"} })
 	saved := filepath.Join(system.StateDir, movesFile)
 	starts := fakeCommand(t, `[ "$1" != stop ] || cp "`+saved+`" "$log.saved"
 [ "$1" != move ] || exit 1
@@ -186,9 +196,7 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 func TestLateStopIsWatched(t *testing.T) {
 	k := testKeeper(t)
 	k.Status[1] = mesh.Status{Seq: 1}
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
-	}))
+	serveInstance(t, func() map[string]any { return map[string]any{"name": "db", "project": "default", "status": "Running"} })
 	starts := fakeCommand(t, `[ "$1" != stop ] || exit 1
 `+logStart)
 	if k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {}) == nil {
@@ -203,9 +211,7 @@ func TestLateStopIsWatched(t *testing.T) {
 func TestFailedStartIsRepeated(t *testing.T) {
 	k := testKeeper(t)
 	k.Status[1] = mesh.Status{Seq: 1}
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": "Running"}})
-	}))
+	serveInstance(t, func() map[string]any { return map[string]any{"name": "db", "project": "default", "status": "Running"} })
 	starts := fakeCommand(t, `[ "$1" != move ] || exit 1
 [ "$1" != start ] || [ -e "$log.up" ] || { touch "$log.up"; exit 1; }
 `+logStart)
@@ -221,15 +227,24 @@ func TestFailedStartIsRepeated(t *testing.T) {
 }
 
 // What the new host lacks is found while the instance still runs.
-func TestMoveNeedsProjectAndProfiles(t *testing.T) {
+func TestMoveNeeds(t *testing.T) {
 	k := testKeeper(t)
 	k.Status[1] = mesh.Status{Seq: 1}
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incustest.Reply(w, []map[string]any{{"name": "db", "project": "shop", "status": "Running", "profiles": []string{"default", "big"}}})
-	}))
+	db := map[string]any{"name": "db", "project": "shop", "status": "Running", "profiles": []string{"default", "big"}, "expanded_devices": map[string]any{
+		"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "ipv4.address": "100.80.0.5"},
+		"eth1": map[string]string{"type": "nic", "nictype": "macvlan", "parent": "enp5s0"},
+		"lan":  map[string]string{"type": "nic", "network": "lan0"},
+		"root": map[string]string{"type": "disk", "path": "/", "pool": "fast"},
+		"data": map[string]string{"type": "disk", "path": "/srv", "pool": "slow", "source": "shop-data/2026"},
+		"logs": map[string]string{"type": "disk", "path": "/logs", "source": "/var/log/shop"},
+	}}
+	serveInstance(t, func() map[string]any { return db })
 	for _, c := range []struct{ missing, want string }{
 		{"/projects/shop", "host krk has no project shop"},
 		{"/profiles/big?project=shop", "host krk has no profile big"},
+		{"/networks/lan0?project=shop", "host krk has no network lan0, which device lan uses"},
+		{"/networks/enp5s0?project=default", "host krk has no network enp5s0, which device eth1 uses"},
+		{"/storage-pools/slow/volumes/custom/shop-data?project=shop", "volume shop-data"},
 	} {
 		commands := fakeCommand(t, `case $1$2 in query*`+c.missing+`) echo "Error: not found" >&2; exit 1 ;; esac
 [ "$1" = query ] || echo "$1" >>"$log"
@@ -246,10 +261,10 @@ func TestMoveBeforeFirstStart(t *testing.T) {
 	k := testKeeper(t)
 	k.Status[1] = mesh.Status{Seq: 1}
 	status := "Stopped"
-	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		incustest.Reply(w, []map[string]any{{"name": "db", "project": "default", "status": status,
-			"expanded_devices": map[string]any{"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": "02:00:00:00:00:01"}}}})
-	}))
+	serveInstance(t, func() map[string]any {
+		return map[string]any{"name": "db", "project": "default", "status": status,
+			"expanded_devices": map[string]any{"eth0": map[string]string{"type": "nic", "network": mesh.NetMain, "hwaddr": "02:00:00:00:00:01"}}}
+	})
 	fakeCommand(t, "")
 	move := func() error {
 		return k.doMove(mesh.Instance{Name: "db", Project: "default"}, mesh.Host{ID: 2}, func(string) {})

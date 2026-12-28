@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -178,6 +179,40 @@ func canTake(remote, host string, in mesh.Instance) error {
 			return err
 		} else if !ok {
 			return fmt.Errorf("host %s has no profile %s; create it there first", host, p)
+		}
+	}
+	return devicesFit(has, host, in)
+}
+
+// devicesFit finds a network or volume that a device uses and the new host lacks.
+func devicesFit(has func(path string) (bool, error), host string, in mesh.Instance) error {
+	project := "?project=" + url.QueryEscape(in.Project)
+	var cur struct {
+		Devices map[string]map[string]string `json:"expanded_devices"`
+	}
+	if err := incus.Call("GET", "/1.0/instances/"+url.PathEscape(in.Name)+project, nil, &cur); err != nil {
+		return err
+	}
+	for _, dev := range slices.Sorted(maps.Keys(cur.Devices)) {
+		d := cur.Devices[dev]
+		network, where := d["network"], project
+		if network == "" && d["type"] == "nic" { // an interface of the host itself, which Incus lists only in the default project
+			network, where = d["parent"], "?project=default"
+		}
+		if network != "" {
+			if ok, err := has("networks/" + url.PathEscape(network) + where); err != nil {
+				return err
+			} else if !ok {
+				return fmt.Errorf("host %s has no network %s, which device %s uses; create it there or remove the device first", host, network, dev)
+			}
+		}
+		if d["type"] == "disk" && d["pool"] != "" && d["source"] != "" {
+			volume, _, _ := strings.Cut(d["source"], "/") // the rest is a path inside the volume
+			if ok, err := has("storage-pools/" + url.PathEscape(d["pool"]) + "/volumes/custom/" + url.PathEscape(volume) + project); err != nil {
+				return err
+			} else if !ok {
+				return fmt.Errorf("device %s uses volume %s, which is not on host %s and does not move with the instance; copy it there or remove the device first", dev, volume, host)
+			}
 		}
 	}
 	return nil

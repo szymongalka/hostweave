@@ -50,8 +50,12 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 			a.lastSeq = max(a.lastSeq, st.Seq)
 		}
 		if id != a.Local.ID && st.Seq > a.Status[id].Seq {
+			seen := time.Now()
+			if sent := time.Unix(0, st.Seq); a.Status[id].Seq == 0 && sent.Before(seen) { // after a restart: it may have been off for days
+				seen = sent
+			}
 			a.Status[id] = st
-			a.Seen[id] = time.Now()
+			a.Seen[id] = seen
 		}
 	}
 	a.Save()

@@ -219,6 +219,9 @@ func Instances() ([]mesh.Instance, error) {
 			if _, ok := mesh.Pools[d["network"]]; d["type"] != "nic" || !ok {
 				continue
 			}
+			if d[AddressKey] == "none" { // set by the user: this NIC is to have no IPv4 address
+				continue
+			}
 			mac := d["hwaddr"]
 			if mac == "" {
 				mac = r.Config["volatile."+dev+".hwaddr"]

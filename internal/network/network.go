@@ -92,5 +92,5 @@ func Ensure(l Local, st mesh.State, status map[int]mesh.Status) error {
 		}
 	}
 	errs = append(errs, ensureClients(l, st), ensureBird(l.ID, st))
-	return errors.Join(errs...)
+	return system.Join(errs)
 }

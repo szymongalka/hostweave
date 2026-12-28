@@ -3,7 +3,6 @@
 package network
 
 import (
-	"errors"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -63,7 +62,7 @@ func ensureClients(l Local, st mesh.State) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return system.Join(errs)
 }
 
 // ClientRoutes picks client routes from /proc/net/route, where addresses are hexadecimal in reverse byte order.

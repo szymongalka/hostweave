@@ -82,7 +82,7 @@ func certToRemove(v mesh.View, key string) (mesh.Cert, error) {
 	err := errors.New("no such certificate")
 	for _, c := range v.CertList() {
 		switch {
-		case c.Name != key && c.Fingerprint != key:
+		case c.Name != key && c.Fingerprint != plainFingerprint(key):
 		case c.Deleted: // but there may be a new one with the same name
 			err = fmt.Errorf("certificate %s is already being removed; waiting for: %s", c.Name, strings.Join(v.CertWaits(c), ", "))
 		default:
@@ -91,3 +91,6 @@ func certToRemove(v mesh.View, key string) (mesh.Cert, error) {
 	}
 	return mesh.Cert{}, err
 }
+
+// plainFingerprint accepts the way browsers and openssl show it: AB:CD:EF.
+func plainFingerprint(s string) string { return strings.ToLower(strings.ReplaceAll(s, ":", "")) }

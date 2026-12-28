@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"hostweave/internal/mesh"
+	"hostweave/internal/network"
+	"hostweave/internal/panel"
+	"hostweave/internal/system"
 )
 
 func TestCertToRemove(t *testing.T) {
@@ -25,5 +28,28 @@ func TestCertToRemove(t *testing.T) {
 	}
 	if _, err := certToRemove(v, "phone"); err == nil || err.Error() != "no such certificate" {
 		t.Fatal(err)
+	}
+}
+
+// Browsers and openssl show a fingerprint in capital letters, with colons.
+func TestFingerprintFormat(t *testing.T) {
+	stateDirForTest(t)
+	for name, v := range map[string]any{"state.json": mesh.NewState(), "local.json": network.Local{ID: 1}} {
+		if err := system.WriteJSON(name, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fp := strings.Repeat("0a1b2c3d", 8)
+	shown := "0A:1B:2C:3D" + strings.Repeat(":0A:1B:2C:3D", 7)
+	v := mesh.View{State: mesh.NewState()}
+	v.State.Certs[fp] = mesh.Cert{Fingerprint: fp, Name: "laptop"}
+	if c, err := certToRemove(v, shown); err != nil || c.Name != "laptop" {
+		t.Error("hostweave cert remove:", err)
+	}
+	if err := system.WriteJSON("web.json", panel.Config{Certs: []panel.Cert{{Name: "laptop", Fingerprint: fp}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmdWeb([]string{"cert", "remove", shown}, panel.OIDC{}, ""); err != nil {
+		t.Error("hostweave web cert remove:", err)
 	}
 }

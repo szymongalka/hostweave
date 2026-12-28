@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+concurrency: # a new push to a pull request makes the run for the previous one useless
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest

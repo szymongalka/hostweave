@@ -323,11 +323,41 @@ func (s *Server) images(r *request) error {
 			return m.call(r.Context(), http.MethodDelete, r.url(), nil, "")
 		}), r.w)
 	}
+	if len(have) > 1 && len(r.path) == 2 && r.read() {
+		return r.imageCopies(have)
+	}
 	isItem := len(r.path) == 2 || r.at(1) == "aliases" && len(r.path) == 3
 	if len(have) > 1 && isItem && !r.read() && r.isJSON() {
 		return r.changeCopies(have)
 	}
 	s.forward(r, have[0], false)
+	return nil
+}
+
+// imageCopies shows the first copy of an image with the aliases of all of them, like the list.
+func (r *request) imageCopies(have []Member) error {
+	var first object
+	for i, a := range all(r.Context(), have, get(r.Context(), r.url())) {
+		if a.err != nil {
+			if i == 0 {
+				return a.err
+			}
+			continue
+		}
+		o, err := decode[object](strings.NewReader(string(a.Metadata)))
+		if err != nil {
+			return err
+		}
+		if i > 0 {
+			joinAliases(first, o)
+			continue
+		}
+		first = o
+		if a.etag != "" {
+			r.w.Header().Set("ETag", a.etag)
+		}
+	}
+	reply(r.w, first, nil)
 	return nil
 }
 

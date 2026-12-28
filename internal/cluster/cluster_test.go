@@ -552,6 +552,23 @@ func TestDeleteInUse(t *testing.T) {
 	}
 }
 
+// The copies of an image are one entry, which has the aliases of all of them.
+func TestAliasesOfCopies(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[0].put("images/abc", object{"fingerprint": "abc", "aliases": []any{object{"name": "web"}}})
+	n.hosts[1].put("images/abc", object{"fingerprint": "abc", "aliases": []any{object{"name": "web"}, object{"name": "db"}}})
+	_, list, _ := n.ask("GET", "/1.0/images?recursion=1&project=default", "")
+	_, item, h := n.ask("GET", "/1.0/images/abc?project=default", "")
+	for _, v := range []any{list.([]any)[0], item} {
+		if got := text(v.(object)["aliases"]); got != `[{"name":"web"},{"name":"db"}]` {
+			t.Error("got", got)
+		}
+	}
+	if len(list.([]any)) != 1 || h.Get("ETag") == "" {
+		t.Error(text(list), h)
+	}
+}
+
 // An image is made where its instance or snapshot is, and an alias belongs where its image is.
 func TestImageFromInstance(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")

@@ -284,6 +284,7 @@
   "invalid group name %q": "nieprawidłowa nazwa grupy %q",
   "invalid host": "nieprawidłowy host",
   "invalid panel address": "nieprawidłowy adres panelu",
+  "invalid panel address %s; use https:// and the host name only, for example https://panel.example.com": "nieprawidłowy adres panelu %s; użyj https:// i samej nazwy hosta, na przykład https://panel.example.com",
   "invalid port %q; use for example 443 or 8000-8100": "nieprawidłowy port %q; podaj np. 443 albo 8000-8100",
   "host %s must be running a version that supports domain names; upgrade it first or give an IP address": "host %s musi działać na wersji obsługującej domeny; najpierw go zaktualizuj albo podaj adres IP",
   "invalid public address %s": "nieprawidłowy adres publiczny %s",

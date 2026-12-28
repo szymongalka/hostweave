@@ -225,6 +225,16 @@ func nestedItem(r *request) int {
 	return 4
 }
 
+// volumeOwner finds the host with the volume to copy when the request does not name it.
+func (r *request) volumeOwner(src object) (Member, error) {
+	pool, _ := src["pool"].(string)
+	name, _ := src["name"].(string)
+	name, _, _ = strings.Cut(name, "/") // a snapshot is VOLUME/NAME
+	project, _ := src["project"].(string)
+	return r.find("/1.0/storage-pools/" + url.PathEscape(cmp.Or(pool, r.at(1))) + "/volumes/custom/" + url.PathEscape(name) +
+		"?project=" + url.QueryEscape(cmp.Or(project, r.project())))
+}
+
 // volumeSource checks where a copied volume comes from and removes the host name, unknown to a single Incus.
 func (r *request) volumeSource(m Member, target string) (Member, error) {
 	b, err := r.body()
@@ -233,6 +243,12 @@ func (r *request) volumeSource(m Member, target string) (Member, error) {
 	}
 	src, _ := b["source"].(object)
 	from, _ := src["location"].(string)
+	if kind, _ := src["type"].(string); from == "" && kind == "copy" {
+		if m, err = r.volumeOwner(src); err != nil {
+			return m, err
+		}
+		from = m.Name
+	}
 	if from == "" {
 		return m, nil
 	}

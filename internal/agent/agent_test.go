@@ -136,6 +136,22 @@ func TestStatusAfterClockWentBack(t *testing.T) {
 	}
 }
 
+// Hosts answer in any order after an agent restart, and one that was cut off for a while remembers less.
+func TestNewestClaimsSurviveRestart(t *testing.T) {
+	const ip = "100.96.0.5"
+	newest := mesh.Status{Seq: 9, Clients: map[string]mesh.ClientStat{ip: {Claim: 901, Handshake: 901}}}
+	old := mesh.Status{Seq: 5, Clients: map[string]mesh.ClientStat{ip: {Claim: 100, Handshake: 100}}}
+	for name, answers := range map[string][]mesh.Status{"old last": {newest, old}, "old first": {old, newest}} {
+		a := testAgent(t)
+		for _, st := range answers {
+			a.absorb(mesh.Snapshot{State: mesh.NewState(), Status: map[int]mesh.Status{1: st}})
+		}
+		if got := a.clients[ip].Claim; got != 901 {
+			t.Errorf("%s: claim %d, so another host takes the client over", name, got)
+		}
+	}
+}
+
 // After an agent restart, a client that moved here from a host with a fast clock stays here.
 func TestClaimSurvivesRestart(t *testing.T) {
 	const ip = "100.96.0.5"

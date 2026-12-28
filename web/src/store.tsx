@@ -7,7 +7,7 @@ import { message, t } from "./i18n";
 import { Login, Waiting } from "./login";
 import { activeHosts, millis, nextStamp, policyAt } from "./model";
 
-type Link = { session?: Session; view?: View; now: number; skew: number; offline: boolean; out: boolean; expired: boolean; oidc: boolean };
+type Link = { session?: Session; view?: View; loaded: number; now: number; skew: number; offline: boolean; out: boolean; expired: boolean; oidc: boolean };
 
 const value = (link: Link, view: View, session: Session) => ({
   ...link,
@@ -32,7 +32,7 @@ export const useStore = () => useContext(Ctx)!;
 
 export const Store = ({ children }: { children: ReactNode }) => {
   const toast = useToastNotification();
-  const [link, setLink] = useState<Link>({ now: 0, skew: 0, offline: false, out: false, expired: false, oidc: false });
+  const [link, setLink] = useState<Link>({ loaded: 0, now: 0, skew: 0, offline: false, out: false, expired: false, oidc: false });
   const [busy, setBusy] = useState(false);
   const latest = useRef(link);
   const pending = useRef<AbortController>(undefined);
@@ -84,7 +84,7 @@ export const Store = ({ children }: { children: ReactNode }) => {
       const ahead = Date.parse(res.headers.get("Date") ?? "") - Date.now();
       const skew = Math.abs(ahead) > 2000 ? ahead : 0;
       announce(view);
-      update({ session, view, skew, now: Date.now() + skew, offline: false });
+      update({ session, view, skew, loaded: Date.now(), now: Date.now() + skew, offline: false });
     } catch (e) {
       if (pending.current === own) lost(e);
     } finally {

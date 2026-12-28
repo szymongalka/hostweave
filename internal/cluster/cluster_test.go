@@ -505,6 +505,24 @@ func TestImageFromInstance(t *testing.T) {
 	}
 }
 
+// A network or pool may be on one host only, for example a pool on its own disk.
+func TestStateOfDefinitionElsewhere(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[1].put("networks/lan", object{"type": "bridge", "managed": true})
+	n.hosts[1].put("storage-pools/fast", object{"driver": "zfs"})
+	for _, path := range []string{"networks/lan/state", "storage-pools/fast/resources"} {
+		if code, v, _ := n.ask("GET", "/1.0/"+path+"?project=default", ""); code != http.StatusOK {
+			t.Error(path, code, v)
+		}
+	}
+	if code, _, _ := n.ask("GET", "/1.0/networks/net0/state?project=default", ""); code != http.StatusOK || len(n.hosts[1].sent("GET networks/net0/state")) != 0 {
+		t.Error("this host is not the first choice", code)
+	}
+	if code, _, _ := n.ask("GET", "/1.0/networks/none/state?project=default", ""); code != http.StatusNotFound {
+		t.Error(code)
+	}
+}
+
 func TestVolumes(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	for _, h := range []string{"waw", "fra"} {

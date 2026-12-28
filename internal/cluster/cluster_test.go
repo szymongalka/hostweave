@@ -172,6 +172,19 @@ func TestListWithoutRecursion(t *testing.T) {
 }
 
 // A project from before the host joined may be on one host only. The others answer that they do not know it.
+// "Not found" would mean that the operation has ended long ago.
+func TestOperationOfSilentHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.owners = map[string]int{"0123": 2}
+	n.offline["fra"] = true
+	if code, v, _ := n.ask("GET", "/1.0/operations/0123", ""); code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(v), "fra") {
+		t.Fatal(code, v)
+	}
+	if code, _, _ := n.ask("GET", "/1.0/operations/4567", ""); code != http.StatusNotFound {
+		t.Fatal(code)
+	}
+}
+
 func TestProjectOnAnotherHost(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	fra := n.hosts[1]

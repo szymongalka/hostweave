@@ -46,7 +46,11 @@ func Peer(addr, secret, path string, in, out any) error {
 	}
 	req.Header.Set("Authorization", secret)
 	req.Header.Set("Content-Encoding", "gzip")
-	resp, err := meshHTTP.Do(req)
+	client := *meshHTTP
+	if path == "/trust" { // the other agent asks its Incus first
+		client.Timeout = trustAnswer
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -57,6 +61,8 @@ func Peer(addr, secret, path string, in, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+const trustAnswer = 40 * time.Second
 
 func Pack(b []byte) []byte {
 	var out bytes.Buffer

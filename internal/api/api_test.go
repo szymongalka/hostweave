@@ -4,8 +4,12 @@ package api
 
 import (
 	"bytes"
+	"context"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestDecodePacked(t *testing.T) {
@@ -19,5 +23,26 @@ func TestDecodePacked(t *testing.T) {
 	}
 	if _, ok := try([]byte(`"abc"`)); ok {
 		t.Fatal("accepted data that is not compressed")
+	}
+}
+
+// The other host asks its Incus before it answers this one, which may take a while.
+func TestTrustMayTakeLonger(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		Reply(w, "token", nil)
+	}))
+	defer srv.Close()
+	old := meshHTTP
+	defer func() { meshHTTP = old }()
+	meshHTTP = &http.Client{Timeout: 50 * time.Millisecond, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}}}
+	var out string
+	if err := Peer("100.64.0.2", "", "/sync", nil, &out); err == nil {
+		t.Fatal("waited too long for a host that does not answer")
+	}
+	if err := Peer("100.64.0.2", "", "/trust", nil, &out); err != nil || out != "token" {
+		t.Fatal(out, err)
 	}
 }

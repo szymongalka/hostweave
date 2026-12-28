@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"hostweave/internal/mesh"
@@ -98,7 +99,31 @@ func (k *Keeper) resume(m moving, since time.Time, insts []mesh.Instance) (done 
 	if err != nil && time.Since(since) > resumeLimit {
 		return true, fmt.Errorf("the move was interrupted and the instance could not be started on the new host: %w", err)
 	}
+	if err == nil {
+		k.endMove(m)
+	}
 	return err == nil, err
+}
+
+// endMove corrects the report of a move that failed only at the first start on the new host.
+func (k *Keeper) endMove(m moving) {
+	k.Lock()
+	i := -1
+	for n, j := range k.jobs {
+		if j.Done && j.Error && strings.HasPrefix(j.ID, m.Project+"/"+m.Name+"@") {
+			i = n // the last one is about this move
+		}
+	}
+	if i < 0 {
+		k.Unlock()
+		return
+	}
+	job := k.jobs[i]
+	k.Unlock()
+	job.Error = false
+	job.Text = m.Name + " → " + k.Snapshot().State.Hosts[m.To].Name + ": " + fmt.Sprintf("done in %.0f s", time.Since(time.Unix(job.Started, 0)).Seconds())
+	log.Print(job.Text)
+	k.setJob(job)
 }
 
 // startMoved starts an instance that is already on the other host.

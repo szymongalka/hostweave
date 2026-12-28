@@ -261,3 +261,22 @@ func TestMoveBeforeFirstStart(t *testing.T) {
 		t.Fatal("moved a running instance without a pinned address")
 	}
 }
+
+// The instance runs on the new host in the end, so its move must not stay on the list as failed.
+func TestLateStartEndsTheMove(t *testing.T) {
+	k, _ := brokenMove(t)
+	started := time.Now().Add(-time.Minute).Unix()
+	k.setJob(mesh.Job{ID: "default/db@1", Text: "db → krk: error: moved, but could not start: no memory", Started: started, Done: true, Error: true})
+	k.setJob(mesh.Job{ID: "default/web@2", Text: "web → krk: error: disk full", Started: started, Done: true, Error: true})
+	fakeCommand(t, `[ "$1" != query ] || echo '{"status":"Stopped"}'
+`)
+	if err := k.resumeMoves(nil); err != nil {
+		t.Fatal(err)
+	}
+	if j := k.jobs[0]; j.Error || !j.Done || !strings.HasPrefix(j.Text, "db → krk: done in ") {
+		t.Error("the instance runs, but the move is shown as", j)
+	}
+	if j := k.jobs[1]; !j.Error {
+		t.Error("the move of another instance has changed:", j)
+	}
+}

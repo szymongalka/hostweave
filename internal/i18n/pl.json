@@ -405,6 +405,7 @@
   "not found": "nie znaleziono",
   "note must be a single line of up to 60 characters": "opis może mieć do 60 znaków w jednym wierszu",
   "Note: %s is not responding and will get this change once it is back.": "Uwaga: %s nie odpowiada i dostanie tę zmianę dopiero po powrocie.",
+  "Note: search domains are written to profiles only together with DNS servers: hostweave dns SERVERS": "Uwaga: domeny wyszukiwania trafiają do profili tylko razem z serwerami DNS: hostweave dns SERWERY",
   "NOTES": "UWAGI",
   "nothing to change, it is already set this way": "bez zmian, tak już jest ustawione",
   "Off": "Wyłączona",

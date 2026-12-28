@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"hostweave/internal/agent"
 	"hostweave/internal/mesh"
+	"hostweave/internal/network"
 	"hostweave/internal/system"
 )
 
@@ -33,6 +35,21 @@ func TestJoinKey(t *testing.T) {
 	}
 	if key("b") == first {
 		t.Fatal("two invites got the same host key")
+	}
+}
+
+// The services may not exist yet, or not start with the system, so restarting them does not finish the installation.
+func TestFailedInstallation(t *testing.T) {
+	tempState(t)
+	old := install
+	install = func() error { return errors.New("no space left on device") }
+	t.Cleanup(func() { install = old })
+	err := finish(network.Local{ID: 1}, mesh.NewState())
+	if err == nil || !strings.Contains(err.Error(), "no space left on device") || !strings.Contains(err.Error(), " upgrade") || strings.Contains(err.Error(), "systemctl") {
+		t.Fatal(err)
+	}
+	if !InNetwork() {
+		t.Fatal("upgrade refuses to finish the installation of a host outside a network")
 	}
 }
 

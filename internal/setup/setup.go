@@ -143,6 +143,8 @@ func Create(name, endpoint string) error {
 	return finish(network.Local{ID: 1, PrivateKey: priv, Secret: hex.EncodeToString(secret)}, st)
 }
 
+var install = installServices // a variable for tests
+
 func finish(l network.Local, st mesh.State) error {
 	for _, f := range []string{"acls.json", "web.json", "moves.json"} { // leftovers of a previous network
 		_ = os.Remove(filepath.Join(system.StateDir, f))
@@ -154,8 +156,9 @@ func finish(l network.Local, st mesh.State) error {
 		return err
 	}
 	_ = os.Remove(filepath.Join(system.StateDir, "join.json"))
-	if err := installServices(); err != nil {
-		return fmt.Errorf("the host is in the network, but the services did not start: %w\nFix the cause and run: systemctl restart hostweave-net bird hostweave", err)
+	if err := install(); err != nil {
+		exe, _ := os.Executable() // it may not have been copied into place yet
+		return fmt.Errorf("the host is in the network, but the installation was not finished: %w\nFix the cause and run: sudo %s upgrade", err, exe)
 	}
 	return nil
 }

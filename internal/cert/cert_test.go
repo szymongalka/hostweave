@@ -4,11 +4,16 @@ package cert
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"software.sslmate.com/src/go-pkcs12"
@@ -52,6 +57,40 @@ func TestIssue(t *testing.T) {
 	}
 	if _, err := issue("../x", dir, nil); err == nil {
 		t.Fatal("the name led outside the directory")
+	}
+}
+
+// The network may have the certificate already, and then the file with its key must not disappear.
+func TestIssueWithoutAnswer(t *testing.T) {
+	timeout := &url.Error{Op: "Post", URL: "http://hostweave/cert", Err: context.DeadlineExceeded}
+	refused := &url.Error{Op: "Post", URL: "http://hostweave/cert", Err: &net.OpError{Op: "dial", Err: os.ErrNotExist}}
+	for name, c := range map[string]struct {
+		err  error
+		kept bool
+	}{
+		"no-answer":    {fmt.Errorf("agent is not responding: %w", timeout), true},
+		"not-running":  {fmt.Errorf("agent is not responding: %w", refused), false},
+		"agent-refuse": {errors.New("certificate jan already exists"), false},
+	} {
+		dir := t.TempDir()
+		f, err := issue(name, dir, func(mesh.Cert) error { return c.err })
+		if !errors.Is(err, c.err) {
+			t.Errorf("%s: the cause got lost: %v", name, err)
+			continue
+		}
+		b, e := os.ReadFile(filepath.Join(dir, name+".p12"))
+		if (e == nil) != c.kept {
+			t.Errorf("%s: file kept: %v, want %v", name, e == nil, c.kept)
+			continue
+		}
+		if c.kept {
+			if !strings.Contains(err.Error(), f.Path) || !strings.Contains(err.Error(), f.Password) {
+				t.Errorf("%s: the message does not say how to open the file: %v", name, err)
+			}
+			if _, _, e := pkcs12.Decode(b, f.Password); e != nil {
+				t.Errorf("%s: nobody can open the file: %v", name, e)
+			}
+		}
 	}
 }
 

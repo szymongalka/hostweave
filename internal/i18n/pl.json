@@ -15,6 +15,7 @@
   "%s/%s, host: %s, access from: %s": "%s/%s, host: %s, dostęp z: %s",
   "%s: use up to 32 lowercase letters a-z, digits or hyphens; no hyphen at either end": "%s: wpisz do 32 małych liter bez polskich znaków, cyfr lub myślników; myślnik nie może być na brzegu",
   "%w (the instance keeps running on the old host)": "%w (instancja działa dalej na starym hoście)",
+  "%w\nThe certificate may work anyway, see hostweave cert. If it is not there, delete %s; otherwise its password is %s": "%w\nCertyfikat mimo to może działać, zobacz hostweave cert. Jeśli go tam nie ma, usuń %s, a jeśli jest, hasło to %s",
   "%w; starting it again on the old host failed too: %v": "%w; ponowne uruchomienie na starym hoście też się nie udało: %v",
   "(no. %s)": "(nr %s)",
   "1/3  This host": "1/3  Ten host",

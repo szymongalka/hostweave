@@ -97,7 +97,7 @@ func prepare(name string) error {
 		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
 	}
 	if !mesh.NameRE.MatchString(name) {
-		return errors.New("name may contain letters a-z, digits, dots and hyphens")
+		return fmt.Errorf("invalid host name %q; use up to 40 letters a-z, digits, dots or hyphens, and start and end with a letter or digit", name)
 	}
 	return preflight()
 }

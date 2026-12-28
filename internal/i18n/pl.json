@@ -330,7 +330,7 @@
   "Moving…": "Przenoszenie…",
   "Name": "Nazwa",
   "name %s is already taken": "nazwa %s jest już zajęta",
-  "name may contain letters a-z, digits, dots and hyphens": "nazwa może zawierać litery bez polskich znaków, cyfry, kropkę i myślnik",
+  "invalid host name %q; use up to 40 letters a-z, digits, dots or hyphens, and start and end with a letter or digit": "niedozwolona nazwa hosta %q; użyj do 40 liter bez polskich znaków, cyfr, kropek lub myślników, z literą lub cyfrą na początku i końcu",
   "Network": "Sieć",
   "network": "sieć",
   "network %s: %w": "sieć %s: %w",

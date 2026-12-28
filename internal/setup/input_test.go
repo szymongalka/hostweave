@@ -34,6 +34,8 @@ func TestInitInputErrors(t *testing.T) {
 		{"missing endpoint", "waw", "", "--endpoint"},
 		{"bad name", "bad name", "203.0.113.5", "letters a-z"},
 		{"underscore", "bad_name", "203.0.113.5:51820", "letters a-z"},
+		{"system name of a cloud host", "ip-10-20-30-40.eu-central-1.compute.internal", "203.0.113.5", "up to 40"}, // the default --name
+		{"hyphen at the end", "waw-", "203.0.113.5", "start and end with a letter or digit"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := Init(tt.host, tt.endpoint)

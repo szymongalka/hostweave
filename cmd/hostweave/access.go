@@ -69,13 +69,19 @@ func cmdFirewall(args []string, host, from, note string) error {
 				return err
 			}
 		}
-		return change(mesh.Change{Action: "open", Rule: r}, i18n.T("Opened %s/%s, host: %s, access from: %s", r.Ports, r.Proto, ruleHost(v, r), r.From))
+		return change(mesh.Change{Action: "open", Rule: r}, openedText(v, r))
 	case "close":
 		if len(args) == 2 {
 			return change(mesh.Change{Action: "close", Rule: mesh.Rule{ID: args[1]}}, i18n.T("Closed the port of rule no. %s", args[1]))
 		}
 	}
 	return errors.New(firewallUsage)
+}
+
+// openedText shows the rule the way it was saved: with the whole network that gets access.
+func openedText(v mesh.View, r mesh.Rule) string {
+	r = mesh.NormRule(r)
+	return i18n.T("Opened %s/%s, host: %s, access from: %s", r.Ports, r.Proto, ruleHost(v, r), r.From)
 }
 
 func ruleHost(v mesh.View, r mesh.Rule) string {

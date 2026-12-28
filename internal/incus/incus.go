@@ -130,7 +130,6 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			return err
 		}
 	}
-	created := false
 	for name, p := range mesh.Pools {
 		cfg := map[string]string{
 			"ipv4.address": p.Gateway, "ipv4.nat": "false", "ipv6.address": "none",
@@ -147,7 +146,11 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			err = Call("POST", "/1.0/networks", map[string]any{"name": name, "type": "bridge", "config": cfg}, nil)
-			created = created || name == mesh.NetMain && err == nil
+			if name == mesh.NetMain && err == nil {
+				if err = addCard(); err != nil { // without the network the next attempt starts from the beginning
+					_ = Call("DELETE", "/1.0/networks/"+mesh.NetMain, nil, nil)
+				}
+			}
 		case err == nil:
 			if d := diff(cur.Config, cfg); len(d) > 0 {
 				err = Call("PATCH", "/1.0/networks/"+name, map[string]any{"config": d}, nil)
@@ -157,14 +160,7 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			return fmt.Errorf("network %s: %w", name, err)
 		}
 	}
-	if !created {
-		return nil
-	}
-	err := addCard()
-	if err != nil { // without the network the next attempt starts from the beginning
-		_ = Call("DELETE", "/1.0/networks/"+mesh.NetMain, nil, nil)
-	}
-	return err
+	return nil
 }
 
 // addCard connects the default profile to the main network, unless it already has another one.

@@ -125,13 +125,11 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 			return err
 		}
 		defer func() {
-			if stopped {
+			if stopped || k.setMoving(m, false) != nil { // the Incus loop tries to start it, or to save the end again
 				k.Lock()
-				k.broken[m] = time.Time{} // the Incus loop tries to start it
+				k.broken[m] = time.Time{}
 				k.Unlock()
-				return
 			}
-			_ = k.setMoving(m, false)
 		}()
 		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {

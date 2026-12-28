@@ -142,8 +142,8 @@ func prepare(name string) error {
 	if InNetwork() {
 		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
 	}
-	if !mesh.NameRE.MatchString(name) {
-		return fmt.Errorf("invalid host name %q; use up to 40 letters a-z, digits, dots or hyphens, and start and end with a letter or digit", name)
+	if err := mesh.ValidHostName(name); err != nil {
+		return err
 	}
 	return preflight()
 }

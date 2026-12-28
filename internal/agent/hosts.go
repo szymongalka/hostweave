@@ -52,8 +52,8 @@ func (a *Agent) join(id int, r api.JoinReq) (api.JoinResp, error) {
 	if !h.Pending || h.Deleted || h.Inviter != a.Local.ID || time.Now().Unix() > h.Expires {
 		return api.JoinResp{}, errInvite
 	}
-	if !mesh.NameRE.MatchString(r.Name) {
-		return api.JoinResp{}, errors.New("host name is not allowed")
+	if err := mesh.ValidHostName(r.Name); err != nil {
+		return api.JoinResp{}, err
 	}
 	if err := mesh.ValidPeer(r.PubKey, r.Endpoint); err != nil {
 		return api.JoinResp{}, err

@@ -13,7 +13,18 @@ import (
 	"strings"
 )
 
-var NameRE = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,38}[a-zA-Z0-9])?$`)
+var nameRE = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,38}[a-zA-Z0-9])?$`)
+
+// ValidHostName checks the name of a new host. In firewall rules "all" means every host.
+func ValidHostName(name string) error {
+	if !nameRE.MatchString(name) {
+		return fmt.Errorf("invalid host name %q; use up to 40 letters a-z, digits, dots or hyphens, and start and end with a letter or digit", name)
+	}
+	if strings.EqualFold(name, "all") {
+		return fmt.Errorf("a host cannot be called %s, because in firewall rules it means every host; choose another name", name)
+	}
+	return nil
+}
 
 type Token struct {
 	ID         int    `json:"i"`

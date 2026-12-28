@@ -94,6 +94,17 @@ func TestPublicAddressOfAnotherHost(t *testing.T) {
 }
 
 // Anyone on this host can connect to /join, and public keys of hosts are in every client profile.
+// "all" is what the commands and the TUI call every host at once, so a rule for this one would open the port everywhere.
+func TestJoinNamedAll(t *testing.T) {
+	a := testAgent(t)
+	_, temp, _ := network.GenKey()
+	_, pub, _ := network.GenKey()
+	a.State.Hosts[2] = mesh.Host{ID: 2, PubKey: temp, Pending: true, Inviter: 1, Expires: time.Now().Add(time.Hour).Unix()}
+	if _, err := a.join(2, api.JoinReq{Name: "All", PubKey: pub}); err == nil {
+		t.Fatal("accepted")
+	}
+}
+
 func TestJoinKeepsSecret(t *testing.T) {
 	a := testAgent(t)
 	_, pub, _ := network.GenKey()

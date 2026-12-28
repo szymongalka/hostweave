@@ -3,6 +3,7 @@
 package network
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -100,6 +101,33 @@ echo "$@" >> "$(dirname "$0")/wg.log"
 				t.Errorf("wg was called with %q, want %q", s, c.want)
 			}
 		})
+	}
+}
+
+// Every change of an error is logged and sent to all hosts at once, so the same problems must give the same text.
+func TestSameErrorsGiveSameText(t *testing.T) {
+	fakeBin(t, "ip", "#!/bin/sh\n")
+	fakeBin(t, "wg", `#!/bin/sh
+case "$*" in
+*allowed-ips*) echo "no room for $4" >&2; exit 1 ;;
+esac
+`)
+	st := mesh.NewState()
+	st.Hosts[1] = mesh.Host{ID: 1, Endpoint: "203.0.113.5:51820"}
+	for i := range 8 {
+		ip := fmt.Sprintf("100.96.0.%d", i+1)
+		st.Clients[ip] = mesh.Client{IP: ip, Name: "laptop", User: "anna", PubKey: fmt.Sprintf("KEY%d", i)}
+	}
+	seen := map[string]bool{}
+	for range 5 {
+		err := ensureClients(Local{ID: 1}, st)
+		if err == nil || strings.Count(err.Error(), "no room for") != 8 {
+			t.Fatal("all errors should be reported:", err)
+		}
+		seen[err.Error()] = true
+	}
+	if len(seen) != 1 {
+		t.Errorf("the same errors gave %d different texts", len(seen))
 	}
 }
 

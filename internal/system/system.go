@@ -6,9 +6,11 @@ package system
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -36,6 +38,14 @@ func RunIn(d time.Duration, stdin, name string, args ...string) (string, error) 
 
 func Run(name string, args ...string) (string, error) {
 	return RunIn(15*time.Second, "", name, args...)
+}
+
+// Join is errors.Join in a fixed order, for errors collected in a loop over a map: a message that lasts must not
+// change, because every change of it is logged and sent to the other hosts.
+func Join(errs []error) error {
+	errs = slices.DeleteFunc(errs, func(e error) bool { return e == nil })
+	slices.SortStableFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+	return errors.Join(errs...)
 }
 
 func LinkExists(name string) bool { _, err := os.Stat("/sys/class/net/" + name); return err == nil }

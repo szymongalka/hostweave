@@ -171,5 +171,5 @@ func (a *Agent) trackOnce() error {
 		}
 		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return system.Join(errs)
 }

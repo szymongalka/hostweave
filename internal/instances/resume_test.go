@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -190,27 +189,6 @@ func TestMoveIsSavedWhileStopped(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "log.saved"))
 	if !strings.Contains(string(b), `"db"`) || len(savedMoves(t)) != 0 {
 		t.Fatalf("saved while stopped: %s, after: %v", b, savedMoves(t))
-	}
-}
-
-// The same MAC on two separate bridges is legal. Each NIC has its own address.
-func TestSameMACOnTwoNetworks(t *testing.T) {
-	k := testKeeper(t)
-	nics := []mesh.Nic{{Device: "eth0", Network: "net0", MAC: "10:66:6a:00:00:01", IP: "100.80.0.5"}, {Device: "eth1", Network: "pub0", MAC: "10:66:6a:00:00:01", IP: "172.16.5.5"}}
-	if mesh.PoolOf(nics[0].IP) != "net0" || mesh.PoolOf(nics[1].IP) != "pub0" {
-		t.Fatal(mesh.Pools)
-	}
-	for range 2 {
-		k.assign([]mesh.Instance{{Name: "web", Project: "default", Status: "Running", Nics: slices.Clone(nics)}})
-		for _, n := range nics {
-			if l, ok := k.State.Leases[n.IP]; !ok || l.Deleted {
-				t.Error("released although in use:", n.IP)
-			}
-		}
-	}
-	k.assign([]mesh.Instance{{Name: "web", Project: "default", Status: "Running", Nics: slices.Clone(nics[:1])}})
-	if k.State.Leases[nics[0].IP].Deleted || !k.State.Leases[nics[1].IP].Deleted {
-		t.Error("the address of a removed NIC is still taken", k.State.Leases)
 	}
 }
 

@@ -57,6 +57,7 @@ type Status struct {
 	Policy    int64                 // access policy version applied on this host
 	Errors    []string
 	Version   string // program version on this host
+	Names     bool   `json:",omitempty"` // understands a domain name in an endpoint; versions before 26.12.6 do not
 }
 
 type Instance struct {

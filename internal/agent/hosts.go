@@ -148,7 +148,7 @@ func (a *Agent) canUse(endpoint string) error {
 		return nil
 	}
 	for _, h := range a.State.Active() {
-		if h.ID != a.Local.ID && a.Status[h.ID].Local == "" {
+		if h.ID != a.Local.ID && !a.Status[h.ID].Names {
 			return fmt.Errorf("host %s must be running a version that supports domain names; upgrade it first or give an IP address", h.Name)
 		}
 	}

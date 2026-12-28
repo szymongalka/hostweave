@@ -5,6 +5,7 @@ package incustest
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -14,24 +15,28 @@ import (
 	"hostweave/internal/incus"
 )
 
+// dir is short, because t.TempDir is too long for a socket path on macOS.
+var dir = filepath.Join(os.TempDir(), fmt.Sprintf("hw%d", os.Getpid()))
+
+// The path is set once: a connection that http opens in advance may still read it when the test has ended.
+func init() { incus.SocketPath = filepath.Join(dir, "s") }
+
 // Serve answers on a socket in place of the local Incus.
 func Serve(t *testing.T, h http.Handler) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "hw") // t.TempDir is too long for a socket path on macOS
-	if err != nil {
+	_ = os.RemoveAll(dir)
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("unix", filepath.Join(dir, "s"))
+	l, err := net.Listen("unix", incus.SocketPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := &http.Server{Handler: h}
+	srv.SetKeepAlivesEnabled(false) // the next test must not get a connection to this server
 	go func() { _ = srv.Serve(l) }()
-	old := incus.SocketPath
-	incus.SocketPath = l.Addr().String()
 	t.Cleanup(func() {
 		_ = srv.Close()
-		incus.SocketPath = old
 		_ = os.RemoveAll(dir)
 	})
 }

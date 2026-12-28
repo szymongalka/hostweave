@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"hostweave/internal/mesh"
@@ -150,7 +151,11 @@ func (s *Server) serverInfo(r *request, m Member) error {
 func (s *Server) list(r *request) error {
 	out := []any{}
 	seen := map[string]bool{}
-	for _, a := range all(r.Context(), r.online(), get(r.Context(), r.url())) {
+	res := all(r.Context(), r.online(), get(r.Context(), r.url()))
+	if !slices.ContainsFunc(res, func(a result) bool { return !isNotFound(a.err) }) { // no host has the pool or network
+		return res[0].err
+	}
+	for _, a := range res {
 		if isNotFound(a.err) { // for example a pool that only some hosts have
 			continue
 		}

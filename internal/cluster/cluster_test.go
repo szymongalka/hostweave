@@ -768,6 +768,16 @@ func serve(t *testing.T, n *network) string {
 	return "ws" + strings.TrimPrefix(s.URL, "http")
 }
 
+func TestVolumesOfMissingPool(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[1].put("storage-pools/fast", object{"driver": "zfs", "config": object{}}) // only this host has it
+	for path, want := range map[string]int{"storage-pools/nowhere/volumes/custom": 404, "networks/nowhere/forwards": 404, "storage-pools/fast/volumes/custom": 200} {
+		if code, v, _ := n.ask("GET", "/1.0/"+path+"?recursion=1", ""); code != want {
+			t.Error(path, code, text(v))
+		}
+	}
+}
+
 func TestMoveAndEvents(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	n.hosts[1].instance("b", "container", "Running")

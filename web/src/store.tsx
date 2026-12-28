@@ -2,7 +2,7 @@
 
 import { useToastNotification } from "@canonical/react-components";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { type Job, parse, type PolicyReq, post, request, type Session, Unauthorized, type View } from "./api";
+import { type Client, type Job, parse, type PolicyReq, post, request, type Session, Unauthorized, type View } from "./api";
 import { message, t } from "./i18n";
 import { Login, Waiting } from "./login";
 import { activeHosts, millis, nextStamp, policyAt } from "./model";
@@ -19,7 +19,15 @@ const value = (link: Link, view: View, session: Session) => ({
   hostName: (id: number) => view.State.Hosts[id]?.Name || "—",
 });
 
+export type NewClient = { client: Client; privateKey: string };
+export type NewCert = { name: string; file: Uint8Array<ArrayBuffer>; password: string };
+
 type Actions = {
+  // New keys exist only in this browser. They are kept here, so that they wait for the user who has gone to another page.
+  newClient?: NewClient;
+  setNewClient: (made?: NewClient) => void;
+  newCert?: NewCert;
+  setNewCert: (made?: NewCert) => void;
   busy: boolean;
   // find looks for the result of a request whose answer is lost.
   send: <T>(path: string, body: unknown, done: string, find?: (view: View) => T | undefined) => Promise<T | undefined>;
@@ -35,6 +43,8 @@ export const Store = ({ children }: { children: ReactNode }) => {
   const toast = useToastNotification();
   const [link, setLink] = useState<Link>({ loaded: 0, now: 0, skew: 0, offline: false, out: false, expired: false, oidc: false });
   const [busy, setBusy] = useState(false);
+  const [newClient, setNewClient] = useState<NewClient>();
+  const [newCert, setNewCert] = useState<NewCert>();
   const latest = useRef(link);
   const pending = useRef<AbortController>(undefined);
   const moving = useRef(new Set<string>());
@@ -43,10 +53,15 @@ export const Store = ({ children }: { children: ReactNode }) => {
     latest.current = { ...latest.current, ...part };
     setLink(latest.current);
   };
+  const forget = () => { // somebody else may log in
+    setNewClient(undefined);
+    setNewCert(undefined);
+  };
   const lost = (e: unknown) => {
     if (e instanceof Unauthorized) {
       pending.current?.abort(); // a late response must not bring the view back after logout
       pending.current = undefined;
+      forget();
       update({ out: true, expired: latest.current.expired || !!latest.current.view, view: undefined, offline: false, oidc: e.oidc ?? latest.current.session?.OIDC ?? false });
       return;
     }
@@ -149,6 +164,7 @@ export const Store = ({ children }: { children: ReactNode }) => {
       await post("/auth/logout");
       pending.current?.abort();
       pending.current = undefined;
+      forget();
       update({ out: true, view: undefined, oidc: true });
     } catch (e) {
       fail(t("Logout failed"), e);
@@ -157,5 +173,5 @@ export const Store = ({ children }: { children: ReactNode }) => {
 
   const { view, session, out, offline, expired, oidc } = link;
   if (!view || !session) return out ? <Login oidc={oidc} expired={expired} /> : <Waiting offline={offline} />;
-  return <Ctx.Provider value={{ ...value(link, view, session), busy, send, change, move, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...value(link, view, session), busy, newClient, setNewClient, newCert, setNewCert, send, change, move, logout }}>{children}</Ctx.Provider>;
 };

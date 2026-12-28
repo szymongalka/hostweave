@@ -229,15 +229,14 @@ const stateKind = { connected: "ok", unknown: "warn", disconnected: "off", disab
 const stateText = { connected: t("Connected"), unknown: t("Unknown"), disconnected: t("Disconnected"), disabled: t("Disabled") };
 
 export const Clients = () => {
-  const { view, now, hosts, policy, hostName, send, busy } = useStore();
+  const { view, now, hosts, policy, hostName, send, busy, newClient: fresh, setNewClient: setFresh } = useStore();
   const toast = useToastNotification();
   const [query, setQuery] = useState("");
   const [ip, setIP] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const [fresh, setFresh] = useState<{ client: Client; privateKey: string }>();
   const [asking, setAsking] = useState<"rekey" | "remove">();
   const clients = clientList(view).map((c) => ({ ...c, ...clientState(view, c, now) }));
-  const picked = clients.find((c) => c.IP === ip);
+  const picked = fresh ? undefined : clients.find((c) => c.IP === ip);
   const reachable = hosts.some((h) => h.Endpoint);
   const open = (ip?: string, add = false) => {
     setIP(ip);
@@ -292,7 +291,7 @@ export const Clients = () => {
           emptyStateMsg={t("No matching clients")}
         />
       </Page>
-      {adding && <NewClient close={() => open()} issue={issue} />}
+      {adding && !fresh && <NewClient close={() => open()} issue={issue} />}
       {fresh && <Config {...fresh} close={() => open()} />}
       {picked && (
         <Aside title={clientLabel(picked)} close={() => open()}>

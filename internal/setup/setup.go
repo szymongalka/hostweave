@@ -22,6 +22,7 @@ import (
 	"hostweave/internal/mesh"
 	"hostweave/internal/network"
 	"hostweave/internal/system"
+	"hostweave/internal/version"
 )
 
 // Leave removes Hostweave from this host. The Incus networks stay because instances use them.
@@ -76,14 +77,26 @@ func Upgrade() error {
 	if _, err := agent.Load(); err != nil {
 		return err
 	}
-	if err := noMoves(api.View()); err != nil {
+	v, down := api.View()
+	if err := noMoves(v, down); err != nil {
 		return err
 	}
 	if err := installServices(); err != nil {
 		return err
 	}
-	fmt.Println(i18n.T("Upgraded."))
+	fmt.Println(upgradeText(v.Status[v.Self].Version, version.String()))
 	return nil
+}
+
+// upgradeText compares the version of the agent from before with this one.
+func upgradeText(before, now string) string {
+	switch before {
+	case "": // it was not running
+		return i18n.T("Installed version %s.", now)
+	case now:
+		return i18n.T("Version %s was already running; its files and services were set up again. To get another version, use the installer of that version.", now)
+	}
+	return i18n.T("Replaced version %s with %s.", before, now) // also with an older one
 }
 
 // noMoves refuses to stop the agent while it moves an instance: the copy would break off

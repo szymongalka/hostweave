@@ -157,3 +157,16 @@ func TestWaitForAgent(t *testing.T) {
 		t.Fatal("a hung Incus makes a good installation look failed")
 	}
 }
+
+// The installed program run as "hostweave upgrade" cannot upgrade itself, and must not say that it has.
+func TestUpgradeText(t *testing.T) {
+	for _, c := range []struct{ before, now, want string }{
+		{"26.12.4 (aaaaaaa)", "26.12.5 (bbbbbbb)", "Replaced version 26.12.4 (aaaaaaa) with 26.12.5 (bbbbbbb)."},
+		{"26.12.5 (bbbbbbb)", "26.12.5 (bbbbbbb)", "Version 26.12.5 (bbbbbbb) was already running; its files and services were set up again. To get another version, use the installer of that version."},
+		{"", "26.12.5 (bbbbbbb)", "Installed version 26.12.5 (bbbbbbb)."}, // the agent was down
+	} {
+		if got := upgradeText(c.before, c.now); got != c.want {
+			t.Errorf("%s -> %s: %s", c.before, c.now, got)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 	"hostweave/internal/agent"
 	"hostweave/internal/mesh"
+	"hostweave/internal/network"
 	"hostweave/internal/system"
 )
 
@@ -53,6 +54,25 @@ func TestAgentStartsAfterFailedNetwork(t *testing.T) {
 	}
 	if err := startServices(failing("daemon-reload")); err == nil || slices.Contains(ran, "stop hostweave") {
 		t.Fatal("stopped the old agent although the new one cannot start", ran, err)
+	}
+}
+
+// Many people name their own WireGuard interface wg0, and leave also runs on hosts that never joined.
+func TestOwnLink(t *testing.T) {
+	for _, c := range []struct {
+		name, addr string
+		want       bool
+	}{
+		{"wg0", "169.254.0.7/24", true}, {"wg0", "10.8.0.1/24", false}, {"wg0", "", false},
+		{network.ClientDev, "", true}, {"mesh0", "100.64.0.7/32", true}, {"gre-h3", "169.254.1.7/32", true}, {"eth0", "169.254.0.7/16", false},
+	} {
+		var addrs []net.Addr
+		if ip, n, err := net.ParseCIDR(c.addr); err == nil {
+			addrs = append(addrs, &net.IPNet{IP: ip, Mask: n.Mask})
+		}
+		if got := ownLink(c.name, addrs); got != c.want {
+			t.Errorf("%s with %q: %v", c.name, c.addr, got)
+		}
 	}
 }
 

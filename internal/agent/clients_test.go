@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -75,6 +76,16 @@ func TestClientRoaming(t *testing.T) {
 	see(1, t0+3620)
 	if owner() != 1 {
 		t.Fatal("an agent restart lost the client")
+	}
+}
+
+func TestSettingsForms(t *testing.T) {
+	a := testAgent(t)
+	if err := a.setDNS(mesh.Settings{DNS: []string{"192.0.2.53", "192.0.2.53"}, Search: []string{"App.Example.com.", "app.example.com", "example.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s := a.State.Settings; !slices.Equal(s.DNS, []string{"192.0.2.53"}) || !slices.Equal(s.Search, []string{"app.example.com", "example.org"}) {
+		t.Fatal(s)
 	}
 }
 

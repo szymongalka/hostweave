@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -105,7 +106,23 @@ var (
 	errNoClient   = errors.New("no such client")
 )
 
+// unique leaves out repeated values and keeps the order, which matters for DNS servers.
+func unique(list []string) []string {
+	var out []string
+	for _, s := range list {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func (a *Agent) setDNS(s mesh.Settings) error {
+	s.DNS = unique(s.DNS)
+	for i, d := range s.Search {
+		s.Search[i] = strings.ToLower(strings.TrimSuffix(d, "."))
+	}
+	s.Search = unique(s.Search)
 	for _, d := range s.DNS {
 		if ip, err := netip.ParseAddr(d); err != nil || !ip.Is4() {
 			return fmt.Errorf("%q is not an IPv4 address", d)

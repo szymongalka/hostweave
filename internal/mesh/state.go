@@ -211,6 +211,10 @@ func (s State) Clone() State {
 
 func (s *State) Prune(now time.Time) {
 	for ip, l := range s.Leases {
+		if !l.Deleted && s.Hosts[l.Host].Deleted { // nobody else would release it
+			l.Deleted, l.Updated = true, Stamp(l.Updated)
+			s.Leases[ip] = l
+		}
 		if l.Deleted && now.Sub(time.Unix(0, l.Updated)) > tombstoneTTL {
 			delete(s.Leases, ip)
 		}

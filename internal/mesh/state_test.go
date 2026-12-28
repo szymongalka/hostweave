@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestMergeLeaseCommutative(t *testing.T) {
@@ -86,6 +87,29 @@ func TestRemovedHostStaysRemoved(t *testing.T) {
 	gone := Host{ID: 2, PubKey: testKey, Deleted: true, Updated: 50}
 	if !mergeHost(live, gone).Deleted || !mergeHost(gone, live).Deleted {
 		t.Fatal("a removed host came back")
+	}
+}
+
+// Removed leases are forgotten after a month. A host that was off for longer still has them, and nobody else can
+// release the ones of a removed host.
+func TestLeaseOfRemovedHostIsReleased(t *testing.T) {
+	const ip = "100.80.0.5"
+	s, returning := NewState(), NewState()
+	s.Hosts[2] = Host{ID: 2, PubKey: testKey, Deleted: true, Updated: 50}
+	s.Hosts[3] = Host{ID: 3, Updated: 1}
+	returning.Leases[ip] = Lease{IP: ip, Key: "a", Host: 2, Created: 10, Updated: 10}
+	returning.Leases["100.80.0.6"] = Lease{IP: "100.80.0.6", Key: "b", Host: 3, Created: 10, Updated: 10}
+	s.Merge(returning)
+	s.Prune(time.Now())
+	if !s.FreeFor(ip, "new") {
+		t.Error("the address stays taken by an instance of a removed host")
+	}
+	if s.FreeFor("100.80.0.6", "new") {
+		t.Error("released the address of a host that is only silent")
+	}
+	s.Merge(returning)
+	if !s.FreeFor(ip, "new") {
+		t.Error("the old copy took the address again")
 	}
 }
 

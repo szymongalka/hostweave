@@ -131,6 +131,23 @@ func TestListWithoutRecursion(t *testing.T) {
 	}
 }
 
+// A project from before the host joined may be on one host only. The others answer that they do not know it.
+func TestProjectOnAnotherHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	fra := n.hosts[1]
+	fra.put("projects/shop", object{"config": object{}})
+	for _, kind := range []string{"profiles", "networks", "images"} {
+		fra.objects = map[string]object{"projects/shop": fra.objects["projects/shop"], kind + "/web": {"name": "web", "fingerprint": "web", "project": "shop"}}
+		code, v, _ := n.ask("GET", "/1.0/"+kind+"?recursion=1&project=shop", "")
+		if code != http.StatusOK || !strings.Contains(text(v), `"web"`) {
+			t.Error(kind, code, text(v))
+		}
+		if code, v, _ := n.ask("GET", "/1.0/"+kind+"?recursion=1&project=nowhere", ""); code != http.StatusNotFound {
+			t.Error("a project that no host has:", kind, code, text(v))
+		}
+	}
+}
+
 func TestDoubledNameOnSilentHost(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]

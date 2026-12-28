@@ -238,6 +238,10 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, object{}, nil)
 			return
 		}
+		if p := q.Get("project"); p != "" && inProject[parts[0]] && parts[0] != "instances" && f.objects["projects/"+p] == nil {
+			reply(w, nil, fail(http.StatusNotFound, "Failed loading project %q: Project not found", p))
+			return
+		}
 		out := []any{}
 		for _, k := range slices.Sorted(maps.Keys(f.objects)) {
 			if !strings.HasPrefix(k, path+"/") || strings.Count(k, "/") != 1 {

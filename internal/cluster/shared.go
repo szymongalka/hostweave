@@ -207,7 +207,12 @@ func (s *Server) union(r *request, path, key string) error {
 	out := []any{}
 	at := map[string]object{}
 	seen := map[string]bool{}
-	for _, a := range all(r.Context(), r.online(), get(r.Context(), path)) {
+	res := all(r.Context(), r.online(), get(r.Context(), path))
+	nowhere := !slices.ContainsFunc(res, func(a result) bool { return !isNotFound(a.err) })
+	for _, a := range res {
+		if isNotFound(a.err) && !nowhere { // this host does not have the project
+			continue
+		}
 		if a.err != nil {
 			if a.ID == r.self().ID {
 				return a.err

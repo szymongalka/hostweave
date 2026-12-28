@@ -302,6 +302,8 @@ func (m model) footer() []string {
 			switch {
 			case j.Error:
 				add(sBad, "✗ "+i18n.Text(j.Text))
+			case !j.Done && m.v.Stale(h.ID): // an old report, nobody knows how the move goes
+				add(sWarn, "? "+h.Name+": "+i18n.T("host not responding")+": "+i18n.Text(j.Text))
 			case !j.Done:
 				add(sWarn, "… "+i18n.Text(j.Text))
 			case time.Now().Unix()-j.Finished() < 300:

@@ -458,6 +458,20 @@ func TestTUIManyErrors(t *testing.T) {
 	}
 }
 
+// The last report of a host that went away in the middle of a move says that the move goes on.
+func TestTUIMoveOnSilentHost(t *testing.T) {
+	v := testView()
+	for id, text := range map[int]string{2: "copying web", 3: "copying db"} { // host 3 is silent
+		st := v.Status[id]
+		st.Jobs = []mesh.Job{{ID: text, Text: text, Started: time.Now().Unix()}}
+		v.Status[id] = st
+	}
+	foot := strings.Join(send(testModel(100, 40), viewMsg{v: v}).footer(), "\n")
+	if !strings.Contains(foot, "… copying web") || strings.Contains(foot, "… copying db") || !strings.Contains(foot, "? home: host not responding: copying db") {
+		t.Fatal("\n" + foot)
+	}
+}
+
 func TestTUIProfileWithoutPublicHosts(t *testing.T) {
 	m := press(testModel(80, 24), "tab", "a", "laptop", "tab", "jan")
 	v := testView()

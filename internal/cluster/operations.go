@@ -141,8 +141,11 @@ func (s *Server) operations(r *request) error {
 	owner := s.owners[id]
 	s.mu.Unlock()
 	loc := located(len(r.path) == 2 && r.read())
-	for _, m := range r.online() {
+	for _, m := range r.members {
 		if m.ID == owner {
+			if !m.Online { // "not found" would mean that the operation has ended
+				return offline(m)
+			}
 			s.forward(r, m, loc)
 			return nil
 		}

@@ -75,3 +75,37 @@ func TestDefaultProfileIsLeftAlone(t *testing.T) {
 		t.Errorf("the card removed by the user is back; %v", err)
 	}
 }
+
+// The networks are created one after another. When another one fails, the card must not be forgotten for ever.
+func TestCardWhenOtherNetworkFails(t *testing.T) {
+	networks := map[string]bool{}
+	cards, broken := 0, true
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/1.0/networks/")
+		switch {
+		case r.URL.Path == "/1.0/networks":
+			var in struct{ Name string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in.Name != mesh.NetMain && broken {
+				_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error_code": 400, "error": "the interface exists"})
+				return
+			}
+			networks[in.Name] = true
+		case name != r.URL.Path && !networks[name]:
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error_code": 404})
+			return
+		case r.URL.Path == "/1.0/profiles/default" && r.Method == "PATCH":
+			cards++
+		}
+		incustest.Reply(w, map[string]any{})
+	}))
+	for range 50 { // the order of the networks is random
+		if err := incus.EnsureNetworks(1, mesh.Settings{}); err == nil {
+			t.Fatal("the failure is not reported")
+		}
+	}
+	broken = false
+	if err := incus.EnsureNetworks(1, mesh.Settings{}); err != nil || cards != 1 {
+		t.Fatalf("%d cards added, want 1; %v", cards, err)
+	}
+}

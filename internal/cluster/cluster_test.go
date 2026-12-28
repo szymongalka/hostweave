@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -786,6 +787,47 @@ func TestMoveAndEvents(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// A move is reported only to those who asked for operations of its project.
+func TestMoveEventsAreFiltered(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.jobs["db"] = mesh.Job{ID: "db", Text: "done", Done: true}
+	n.moves = map[string]*move{"m": {id: "m", job: "db", host: "fra", project: "default", status: "Running", changed: time.Now()}}
+	for query, want := range map[string]string{
+		"all-projects=true":           "lifecycle operation",
+		"project=default":             "lifecycle operation",
+		"project=shop":                "",
+		"type=operation":              "operation",
+		"type=lifecycle":              "lifecycle",
+		"type=logging":                "",
+		"type=operation&project=shop": "",
+	} {
+		t.Run(query, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			c, _, err := websocket.Dial(ctx, serve(t, n)+"/1.0/events?"+query, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = c.CloseNow() }()
+			var got []string
+			for {
+				_, b, err := c.Read(ctx)
+				if err != nil {
+					break
+				}
+				var e struct{ Type string }
+				_ = json.Unmarshal(b, &e)
+				got = append(got, e.Type)
+			}
+			slices.Sort(got)
+			if strings.Join(got, " ") != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
 	}
 }
 

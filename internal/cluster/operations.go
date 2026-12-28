@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -259,6 +260,10 @@ func (s *Server) events(r *request) error {
 		defer stop()
 		return conn.Write(c, websocket.MessageText, b)
 	}
+	wants := func(kind string) bool { // like Incus, which sends all kinds when none is named
+		types := r.query.Get("type")
+		return types == "" || slices.Contains(strings.Split(types, ","), kind)
+	}
 	sent := map[string]string{}
 	tick, ping := time.NewTicker(time.Second), time.NewTicker(eventPing)
 	defer tick.Stop()
@@ -281,15 +286,15 @@ func (s *Server) events(r *request) error {
 		case <-tick.C:
 			follow()
 			for _, m := range s.allMoves() {
-				if sent[m.id] == m.status+m.text {
+				if sent[m.id] == m.status+m.text || m.project != r.project() && r.query.Get("all-projects") != "true" {
 					continue
 				}
 				sent[m.id] = m.status + m.text
 				b, _ := json.Marshal(object{"type": "operation", "timestamp": time.Now(), "project": m.project, "location": m.host, "metadata": m.operation()})
-				if send(b) != nil {
+				if wants("operation") && send(b) != nil {
 					return nil
 				}
-				if m.status == "Success" { // Incus reports only a deletion and a creation, before the instance runs again
+				if m.status == "Success" && wants("lifecycle") { // Incus reports only a deletion and a creation, before the instance runs again
 					b, _ = json.Marshal(object{"type": "lifecycle", "timestamp": time.Now(), "project": m.project, "location": m.host,
 						"metadata": object{"action": "instance-updated", "source": m.resource}})
 					if send(b) != nil {

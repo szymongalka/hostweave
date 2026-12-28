@@ -3,7 +3,9 @@
 package instances
 
 import (
+	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,6 +111,25 @@ func TestInterruptedStopStillRuns(t *testing.T) {
 	k.broken[m] = time.Now().Add(-stopSettles - time.Second)
 	if _ = k.resumeMoves(running); len(k.broken) != 0 || starts() != "" || len(k.jobs) != 0 {
 		t.Fatal("a running instance needs nothing", k.broken, starts())
+	}
+}
+
+// "Not responding" sends the user to look at the network, so it must not stand for an error of the other Incus.
+func TestWhyThereIsNoAccess(t *testing.T) {
+	k := testKeeper(t)
+	fakeCommand(t, "exit 1\n")
+	for _, c := range []struct {
+		err    error
+		silent bool
+	}{
+		{errors.New("Incus on this host: database is locked"), false},
+		{&url.Error{Op: "Post", URL: "http://100.64.0.2:7946/trust", Err: os.ErrDeadlineExceeded}, true},
+	} {
+		k.call = func(int, string, any, any) error { return c.err }
+		err := k.ensureRemote("hostweave-h2", 2)
+		if err == nil || !errors.Is(err, c.err) || strings.Contains(err.Error(), "not responding") != c.silent {
+			t.Errorf("%v: %v", c.err, err)
+		}
 	}
 }
 

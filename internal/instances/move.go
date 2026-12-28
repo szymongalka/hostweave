@@ -124,6 +124,7 @@ func (k *Keeper) doMove(in mesh.Instance, dst mesh.Host, step func(string)) erro
 		}()
 		step("stopping")
 		if _, err := system.RunIn(2*time.Minute, "", "incus", "stop", in.Name, "--project", in.Project, "--timeout", "90"); err != nil {
+			stopped = true // or it still may be: the guest got the request and can take longer
 			return fmt.Errorf("could not stop the instance: %w", err)
 		}
 	}

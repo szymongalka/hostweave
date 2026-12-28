@@ -27,6 +27,7 @@ type Agent struct {
 	started time.Time
 	told    string // what was last sent to the other hosts
 	toldAt  time.Time
+	lastSeq int64 // newest status of this host that another one has, maybe from before a restart
 	applied int64 // applied access policy version
 	netMu   sync.Mutex
 	clients map[string]mesh.ClientStat

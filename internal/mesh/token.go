@@ -69,6 +69,9 @@ func NormEndpoint(s string) (string, error) {
 		if !a.IsGlobalUnicast() || a.Zone() != "" {
 			return "", bad
 		}
+		if internal(netip.PrefixFrom(a, a.BitLen())) {
+			return "", fmt.Errorf("address %s is inside the Hostweave network; give the one at which the host can be reached without it", a)
+		}
 		return netip.AddrPortFrom(a, ap.Port()).String(), nil
 	}
 	host, port, found := strings.Cut(strings.ToLower(s), ":")

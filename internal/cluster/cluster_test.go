@@ -117,6 +117,20 @@ func TestInstances(t *testing.T) {
 	}
 }
 
+// Incus takes recursion=0 for a list of addresses, like no recursion at all.
+func TestListWithoutRecursion(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.hosts[0].instance("a", "container", "Running")
+	n.hosts[1].instance("b", "container", "Running")
+	for _, path := range []string{"instances", "cluster/members", "cluster/groups", "networks", "operations"} {
+		_, want, _ := n.ask("GET", "/1.0/"+path+"?project=default", "")
+		code, got, _ := n.ask("GET", "/1.0/"+path+"?project=default&recursion=0", "")
+		if code != http.StatusOK || text(got) != text(want) {
+			t.Errorf("%s: %d %s, want %s", path, code, text(got), text(want))
+		}
+	}
+}
+
 func TestDoubledNameOnSilentHost(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]

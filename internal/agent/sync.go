@@ -43,7 +43,7 @@ func (a *Agent) absorb(s mesh.Snapshot) {
 		if a.State.Hosts[id].Deleted {
 			continue
 		}
-		if id == a.Local.ID && a.Status[id].Seq == 0 { // after a restart: which clients were ours
+		if id == a.Local.ID && a.Status[id].Seq == 0 && st.Seq > a.lastSeq { // after a restart: which clients were ours
 			maps.Copy(a.clients, st.Clients)
 		}
 		if id == a.Local.ID {

@@ -110,6 +110,21 @@ func observe(self int, stats map[string]mesh.ClientStat, now map[string]mesh.Cli
 	return moved
 }
 
+// ownRoutes returns the clients that connect through this host now. What it has just read counts, not its last report,
+// which does not exist yet when the agent starts.
+func ownRoutes(self int, clients map[string]mesh.ClientStat, status map[int]mesh.Status) map[string]bool {
+	status = maps.Clone(status)
+	status[self] = mesh.Status{Clients: clients}
+	want := map[string]bool{}
+	for ip, c := range clients {
+		owner, _ := mesh.ClientOwner(ip, status)
+		if owner == self && time.Since(time.Unix(c.Handshake, 0)) < mesh.ClientStale {
+			want[ip] = true
+		}
+	}
+	return want
+}
+
 // trackClients announces routes for clients connected through this host.
 func (a *Agent) trackClients() {
 	for range time.Tick(time.Second) {
@@ -140,13 +155,7 @@ func (a *Agent) trackOnce() error {
 		st.Clients, st.Seq = maps.Clone(a.clients), mesh.Stamp(st.Seq)
 		a.Status[self] = st
 	}
-	want := map[string]bool{}
-	for ip, c := range a.clients {
-		owner, _ := mesh.ClientOwner(ip, a.Status)
-		if owner == self && time.Since(time.Unix(c.Handshake, 0)) < mesh.ClientStale {
-			want[ip] = true
-		}
-	}
+	want := ownRoutes(self, a.clients, a.Status)
 	a.Unlock()
 	if moved {
 		go a.gossip()

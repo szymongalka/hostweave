@@ -120,3 +120,24 @@ func TestNameNeedsUpgradedHosts(t *testing.T) {
 		t.Fatal(err, a.State.Hosts[1])
 	}
 }
+
+// The first report of the host waits for the list of instances, which may take many seconds after a restart.
+func TestClientKeepsRouteWhenAgentStarts(t *testing.T) {
+	const ip = "100.96.0.5"
+	now := time.Now().Unix()
+	for name, status := range map[string]map[int]mesh.Status{
+		"nothing published yet":            {},
+		"published before reading clients": {1: {}},
+		"was on another host before":       {2: {Clients: map[string]mesh.ClientStat{ip: {Claim: now - 500}}}},
+	} {
+		clients := map[string]mesh.ClientStat{}
+		observe(1, clients, map[string]mesh.ClientStat{ip: {Handshake: now}}, status)
+		if !ownRoutes(1, clients, status)[ip] {
+			t.Error(name, "- the route is removed")
+		}
+	}
+	moved := map[int]mesh.Status{2: {Clients: map[string]mesh.ClientStat{ip: {Claim: now + 5}}}}
+	if ownRoutes(1, map[string]mesh.ClientStat{ip: {Handshake: now, Claim: now}}, moved)[ip] {
+		t.Error("the client has moved to host 2")
+	}
+}

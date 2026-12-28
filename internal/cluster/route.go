@@ -56,6 +56,10 @@ func (s *Server) route(r *request) error {
 		}
 		s.forward(r, m, false)
 		return nil
+	case shared[kind] && r.read(): // this host may lack the definition
+		found, _ := r.search(r.itemURL(2))
+		s.forward(r, append(found, r.self())[0], false)
+		return nil
 	case r.read(): // the same on every host, or concerns only this one
 		s.forward(r, r.self(), false)
 		return nil

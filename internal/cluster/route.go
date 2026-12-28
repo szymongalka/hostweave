@@ -3,6 +3,7 @@
 package cluster
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -259,14 +260,9 @@ func (s *Server) images(r *request) error {
 	if r.at(1) == "aliases" {
 		item += "/" + url.PathEscape(r.at(2))
 	}
-	var have []Member
-	for _, a := range all(r.Context(), r.online(), get(r.Context(), item+"?project="+url.QueryEscape(r.project()))) {
-		if a.err == nil {
-			have = append(have, a.Member)
-		}
-	}
+	have, failed := r.search(item + "?project=" + url.QueryEscape(r.project()))
 	if len(have) == 0 {
-		return fail(http.StatusNotFound, "not found")
+		return cmp.Or(failed, fail(http.StatusNotFound, "not found"))
 	}
 	if r.Method == http.MethodDelete { // the list shows one entry for all copies
 		return firstError(all(r.Context(), have, func(m Member) (answer, error) {

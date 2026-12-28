@@ -108,7 +108,8 @@ func Supported() error {
 	return nil
 }
 
-// EnsureNetworks creates the same networks on every host. It leaves existing web UI settings alone.
+// EnsureNetworks creates the same networks on every host. It leaves existing web UI settings alone: the default profile
+// gets a network card only together with a new network, because later its absence is a decision of the user.
 func EnsureNetworks(id int, dns mesh.Settings) error {
 	var srv struct{ Config map[string]string }
 	if err := Call("GET", "/1.0", nil, &srv); err != nil {
@@ -129,6 +130,7 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			return err
 		}
 	}
+	created := false
 	for name, p := range mesh.Pools {
 		cfg := map[string]string{
 			"ipv4.address": p.Gateway, "ipv4.nat": "false", "ipv6.address": "none",
@@ -145,6 +147,7 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			err = Call("POST", "/1.0/networks", map[string]any{"name": name, "type": "bridge", "config": cfg}, nil)
+			created = created || name == mesh.NetMain && err == nil
 		case err == nil:
 			if d := diff(cur.Config, cfg); len(d) > 0 {
 				err = Call("PATCH", "/1.0/networks/"+name, map[string]any{"config": d}, nil)
@@ -154,6 +157,18 @@ func EnsureNetworks(id int, dns mesh.Settings) error {
 			return fmt.Errorf("network %s: %w", name, err)
 		}
 	}
+	if !created {
+		return nil
+	}
+	err := addCard()
+	if err != nil { // without the network the next attempt starts from the beginning
+		_ = Call("DELETE", "/1.0/networks/"+mesh.NetMain, nil, nil)
+	}
+	return err
+}
+
+// addCard connects the default profile to the main network, unless it already has another one.
+func addCard() error {
 	var prof struct {
 		Devices map[string]map[string]string
 	}

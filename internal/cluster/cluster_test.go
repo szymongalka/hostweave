@@ -464,6 +464,33 @@ func TestEditImageCopies(t *testing.T) {
 	}
 }
 
+// A definition has the same name everywhere, also when one of the hosts refuses the new one.
+func TestRefusedRename(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	for _, f := range n.hosts {
+		f.put("profiles/web", object{"config": object{}})
+	}
+	n.hosts[1].broken = "profiles/web"
+	code, v, _ := n.ask("POST", "/1.0/profiles/web?project=default", `{"name":"www"}`)
+	if code != http.StatusBadRequest || v != "fra: disk full" {
+		t.Error(code, v)
+	}
+	for _, f := range n.hosts {
+		if f.objects["profiles/web"] == nil || f.objects["profiles/www"] != nil {
+			t.Error("renamed on", f.name)
+		}
+	}
+	n.hosts[1].broken = ""
+	if code, v, _ := n.ask("POST", "/1.0/profiles/web?project=default", `{"name":"www"}`); code != http.StatusOK {
+		t.Error(code, v)
+	}
+	for _, f := range n.hosts {
+		if f.objects["profiles/www"] == nil {
+			t.Error("not renamed on", f.name)
+		}
+	}
+}
+
 func TestDeleteInUse(t *testing.T) {
 	n := newNetwork(t, "waw", "fra", "hel")
 	for _, f := range n.hosts {

@@ -91,6 +91,9 @@ func (s *Server) shared(r *request, target string) error {
 	if err != nil {
 		return err
 	}
+	if r.Method == http.MethodPost && len(silent) > 0 && !d.elsewhere() {
+		return offline(silent[0])
+	}
 	if r.Method == http.MethodDelete && d.kind == "certificates" {
 		for _, a := range have {
 			c, _ := decode[struct{ Name string }](strings.NewReader(string(a.Metadata)))
@@ -110,11 +113,26 @@ func (s *Server) shared(r *request, target string) error {
 			break
 		}
 	}
-	return s.finish(r, d, res, append(away, silent...), func(Member) []mesh.Edit {
-		if r.Method == http.MethodPost {
-			return nil
+	if b, ok := body.(object); ok {
+		if slices.ContainsFunc(res, func(a result) bool { return a.err != nil && !(isOffline(a.err) && d.elsewhere()) }) {
+			to, _ := b["name"].(string)
+			return failed(r.renameBack(d, to, res))
 		}
+	}
+	return s.finish(r, d, res, append(away, silent...), func(Member) []mesh.Edit {
 		return []mesh.Edit{d.edit(mesh.EditDelete, nil)}
+	})
+}
+
+// renameBack restores the name where it was changed, when another host has refused the new one. Hosts taken back do not count as done.
+func (r *request) renameBack(d ref, name string, res []result) []result {
+	done := slices.DeleteFunc(slices.Clone(res), func(a result) bool { return a.err != nil })
+	from := ref{d.kind, d.project, name}
+	back := all(r.Context(), members(done), func(m Member) (answer, error) {
+		return m.call(r.Context(), http.MethodPost, from.url(), object{"name": d.name}, "")
+	})
+	return slices.DeleteFunc(res, func(a result) bool {
+		return a.err == nil && slices.ContainsFunc(back, func(b result) bool { return b.ID == a.ID && b.err == nil })
 	})
 }
 

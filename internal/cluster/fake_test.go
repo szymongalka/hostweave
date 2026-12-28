@@ -281,7 +281,7 @@ func (f *fakeIncus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(f.objects, item)
 		reply(w, object{}, nil)
 	case http.MethodPut:
-		for _, k := range []string{"config", "description", "devices"} {
+		for _, k := range []string{"config", "description", "devices", "public"} {
 			if v, ok := body[k]; ok {
 				o[k] = v
 			}

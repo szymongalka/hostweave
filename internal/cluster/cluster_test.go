@@ -425,6 +425,31 @@ func TestSharedCreate(t *testing.T) {
 	}
 }
 
+// The list shows one entry for all copies of an image, so a change must reach all of them.
+func TestEditImageCopies(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	for _, f := range n.hosts[:2] {
+		f.objects["images/abc"] = object{"fingerprint": "abc", "public": false}
+	}
+	_, _, h := n.ask("GET", "/1.0/images/abc?project=default", "")
+	tag := h.Get("ETag")
+	if code, v, _ := n.ask("PUT", "/1.0/images/abc?project=default", `{"public":true}`, "If-Match", tag); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	for _, f := range n.hosts[:2] {
+		if f.objects["images/abc"]["public"] != true {
+			t.Error("the copy was not changed on", f.name)
+		}
+	}
+	if len(n.hosts[2].sent("PUT")) != 0 {
+		t.Error("sent to a host without the image")
+	}
+	n.hosts[1].objects["images/abc"]["public"] = false
+	if code, _, _ := n.ask("PUT", "/1.0/images/abc?project=default", `{"public":true}`, "If-Match", `"old"`); code != http.StatusPreconditionFailed || n.hosts[1].objects["images/abc"]["public"] != false {
+		t.Error("a change based on an old version was made", code)
+	}
+}
+
 func TestDeleteInUse(t *testing.T) {
 	n := newNetwork(t, "waw", "fra", "hel")
 	for _, f := range n.hosts {

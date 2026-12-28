@@ -298,8 +298,27 @@ func (s *Server) images(r *request) error {
 			return m.call(r.Context(), http.MethodDelete, r.url(), nil, "")
 		}), r.w)
 	}
+	isItem := len(r.path) == 2 || r.at(1) == "aliases" && len(r.path) == 3
+	if len(have) > 1 && isItem && !r.read() && r.isJSON() {
+		return r.changeCopies(have)
+	}
 	s.forward(r, have[0], false)
 	return nil
+}
+
+// changeCopies edits an image or alias on every host that has it. If-Match describes the first copy, the one that was read,
+// so it is changed first and the others only when that succeeds.
+func (r *request) changeCopies(have []Member) error {
+	b, err := r.body()
+	if err != nil {
+		return err
+	}
+	if _, err := have[0].call(r.Context(), r.Method, r.url(), b, r.Header.Get("If-Match")); err != nil {
+		return err
+	}
+	return firstError(all(r.Context(), have[1:], func(m Member) (answer, error) {
+		return m.call(r.Context(), r.Method, r.url(), b, "")
+	}), r.w)
 }
 
 // firstError replies with success or says on which hosts the change failed.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"hostweave/internal/agent"
 	"hostweave/internal/api"
@@ -41,17 +42,29 @@ func printWeb(c panel.Config, ip string) error {
 	if o := c.OIDC; o != nil {
 		fmt.Println(i18n.T("OIDC: %s, user %s, panel address %s", o.Issuer, o.User, o.URL))
 	}
+	v, err := api.View()
+	fmt.Print(loginText(c, v, err, time.Now()))
+	return nil
+}
+
+// loginText tells about the certificates of the whole network, which work without any setting here, and whether anybody can log in.
+func loginText(c panel.Config, v mesh.View, down error, now time.Time) string {
+	if down != nil {
+		return i18n.T("The certificates of the whole network are not known, because the agent is not responding.") + "\n"
+	}
 	shared := 0
-	if v, err := api.View(); err == nil { // they work without any setting here
-		shared = len(v.State.CertList())
-		if shared > 0 {
-			fmt.Println(i18n.T("Certificates of the whole network: %d, see hostweave cert", shared))
+	for _, k := range v.State.CertList() {
+		if !k.Deleted && !k.Expired(now) {
+			shared++
 		}
 	}
-	if shared == 0 && len(c.Certs) == 0 && c.OIDC == nil {
-		fmt.Println(i18n.T("Nobody can log in until you add a client certificate or OIDC."))
+	switch {
+	case shared > 0:
+		return i18n.T("Certificates of the whole network: %d, see hostweave cert", shared) + "\n"
+	case len(c.Certs) == 0 && c.OIDC == nil:
+		return i18n.T("Nobody can log in until you add a client certificate or OIDC.") + "\n"
 	}
-	return nil
+	return ""
 }
 
 // cmdWeb only changes a file on this host; the agent notices the change itself.

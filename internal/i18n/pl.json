@@ -559,6 +559,7 @@
   "The address stays the same.": "Adres zostaje bez zmian.",
   "The address stays the same. The instance is stopped during the copy.\nenter move  esc cancel": "Adres zostaje bez zmian. Instancja zatrzyma się na czas kopiowania.\nenter przenieś  esc anuluj",
   "The address stays the same. The instance will be stopped during the move.": "Adres zostaje bez zmian. Instancja zatrzyma się na czas przenoszenia.",
+  "The certificates of the whole network are not known, because the agent is not responding.": "Certyfikaty całej sieci nie są znane, bo agent nie odpowiada.",
   "The change is on trial for 2 minutes. Check access over a new connection and run: hostweave confirm": "Zmiana działa próbnie przez 2 minuty. Sprawdź dostęp w nowym połączeniu i wykonaj: hostweave confirm",
   "The changes are on trial and will be reverted in": "Zmiany działają na próbę, cofną się za",
   "the client exists, but not all profiles were saved: %w (fix the cause and run: hostweave client rekey %s)": "klient istnieje, ale nie zapisano wszystkich profili: %w (usuń przeszkodę i wykonaj: hostweave client rekey %s)",

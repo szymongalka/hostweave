@@ -3,10 +3,12 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"hostweave/internal/mesh"
 	"hostweave/internal/network"
@@ -89,6 +91,37 @@ func TestOIDCAddressError(t *testing.T) {
 	}
 	if err := cmdWeb([]string{"oidc"}, panel.OIDC{}, ""); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Error("without any option the usage helps the most:", err)
+	}
+}
+
+func TestWhoCanLogIn(t *testing.T) {
+	now := time.Unix(1000, 0)
+	view := func(certs ...mesh.Cert) mesh.View {
+		v := mesh.View{State: mesh.NewState()}
+		for _, c := range certs {
+			v.State.Certs[c.Fingerprint] = c
+		}
+		return v
+	}
+	good := mesh.Cert{Fingerprint: "aa", Name: "jan", Expires: 2000}
+	const nobody = "Nobody can log in"
+	for name, c := range map[string]struct {
+		view mesh.View
+		err  error
+		conf panel.Config
+		want string
+		not  string
+	}{
+		"a good one":        {view: view(good), want: "whole network: 1", not: nobody},
+		"only an expired":   {view: view(mesh.Cert{Fingerprint: "bb", Name: "old", Expires: 900}), want: nobody, not: "whole network"},
+		"only a removed":    {view: view(mesh.Cert{Fingerprint: "cc", Name: "gone", Expires: 2000, Deleted: true}), want: nobody, not: "whole network"},
+		"the agent is down": {err: errors.New("agent is down"), want: "agent is not responding", not: nobody},
+		"one of this host":  {view: view(), conf: panel.Config{Certs: []panel.Cert{{Fingerprint: "dd"}}}, not: nobody},
+	} {
+		got := loginText(c.conf, c.view, c.err, now)
+		if !strings.Contains(got, c.want) || c.not != "" && strings.Contains(got, c.not) {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
 

@@ -331,14 +331,20 @@ func (s *Server) change(r *request, only *Member, check func(was, want object) e
 	}
 	away = append(away, silent...)
 	kind := r.at(0)
-	was, err := decode[object](strings.NewReader(string(have[0].Metadata)))
+	shown := have[0]
+	if match := r.Header.Get("If-Match"); match != "" && match != "invalid-etag" && bareTag(match) != bareTag(shown.etag) {
+		// A request for one host may have read the copy of that host.
+		i := slices.IndexFunc(have, func(a result) bool { return only != nil && a.ID == only.ID && bareTag(match) == bareTag(a.etag) })
+		if i < 0 {
+			return fail(http.StatusPreconditionFailed, "somebody else has changed this in the meantime; reload the page")
+		}
+		shown = have[i]
+	}
+	was, err := decode[object](strings.NewReader(string(shown.Metadata)))
 	if err != nil {
 		return err
 	}
-	if match := r.Header.Get("If-Match"); match != "" && match != "invalid-etag" && bareTag(match) != bareTag(have[0].etag) {
-		return fail(http.StatusPreconditionFailed, "somebody else has changed this in the meantime; reload the page")
-	}
-	present(kind, was, have[0].Name)
+	present(kind, was, shown.Name)
 	want := body
 	if r.Method == http.MethodPatch {
 		want = merge(was, body)
@@ -360,7 +366,7 @@ func (s *Server) change(r *request, only *Member, check func(was, want object) e
 			return err
 		}
 	}
-	if only != nil { // compared above with the first copy, because this is the one the web UI has shown
+	if only != nil { // the web UI has shown the first copy, so the comparison above comes before this
 		have = slices.DeleteFunc(have, func(a result) bool { return a.ID != only.ID })
 		away = nil
 		if len(have) == 0 {

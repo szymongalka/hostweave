@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"hostweave/internal/api"
@@ -166,11 +167,22 @@ func cmdUser(args []string) error {
 		}
 		return w.Flush()
 	case args[0] == "set" && len(args) > 2:
-		groups := mesh.SplitList(strings.Join(args[2:], ","))
-		if len(groups) == 1 && groups[0] == "none" {
-			groups = nil
+		q, err := userChange(v, args[1], args[2:])
+		if err != nil {
+			return err
 		}
-		return change(mesh.Change{Action: "user", Name: args[1], List: groups}, i18n.T("Saved groups of user %s", args[1]))
+		return change(q, i18n.T("Saved groups of user %s", args[1]))
 	}
 	return errors.New("usage: hostweave user [set USER GROUP... | set USER none]")
+}
+
+func userChange(v mesh.View, user string, args []string) (mesh.Change, error) {
+	groups := mesh.SplitList(strings.Join(args, ","))
+	if len(groups) == 1 && groups[0] == "none" {
+		groups = nil
+		if !slices.Contains(v.UserNames(), user) { // a misspelled name would look like access taken away
+			return mesh.Change{}, fmt.Errorf("no such user: %s", user)
+		}
+	}
+	return mesh.Change{Action: "user", Name: user, List: groups}, nil
 }

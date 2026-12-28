@@ -404,6 +404,7 @@
   "no such host: %s": "nie ma hosta %s",
   "no such instance on this host": "nie ma takiej instancji na tym hoście",
   "no such rule": "nie ma takiej reguły",
+  "no such user: %s": "nie ma użytkownika %s",
   "No user has it, so nobody will lose access.": "Żaden użytkownik jej nie ma, więc nikt nie straci dostępu.",
   "No users": "Brak użytkowników",
   "No users. They appear once clients are added.": "Brak użytkowników. Pojawią się po dodaniu klientów.",

@@ -97,6 +97,21 @@ func cmdClient(args []string, user, ip, out string, external, phone, asQR bool) 
 	return nil
 }
 
+// newDNS changes only what the user gave.
+func newDNS(s mesh.Settings, args []string, search string) mesh.Settings {
+	if len(args) == 1 && args[0] == "off" {
+		s = mesh.Settings{}
+	} else if len(args) > 0 {
+		s.DNS = mesh.SplitList(strings.Join(args, ","))
+	}
+	if search == "off" {
+		s.Search = nil
+	} else if search != "" {
+		s.Search = mesh.SplitList(search)
+	}
+	return s
+}
+
 func cmdDNS(args []string, search string) error {
 	v, err := api.View()
 	if err != nil {
@@ -112,16 +127,8 @@ func cmdDNS(args []string, search string) error {
 		fmt.Println(i18n.T("Search domains:"), strings.Join(s.Search, ", "))
 		return nil
 	}
-	if len(args) == 1 && args[0] == "off" {
-		s = mesh.Settings{}
-	} else if len(args) > 0 {
-		s.DNS = mesh.SplitList(strings.Join(args, ","))
-	}
-	if search != "" {
-		s.Search = mesh.SplitList(search)
-	}
 	var ok bool
-	if err := api.Local("POST", "/dns", s, &ok); err != nil {
+	if err := api.Local("POST", "/dns", newDNS(s, args, search), &ok); err != nil {
 		return err
 	}
 	fmt.Println(i18n.T("Saved. New profiles will use the new settings; in profiles already issued, change the DNS line by hand."))

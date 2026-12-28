@@ -28,6 +28,7 @@
   "a new certificate  x remove": "a nowy certyfikat  x usuń",
   "a new group  e edit  x remove": "a nowa grupa  e edytuj  x usuń",
   "a open port": "a otwórz port",
+  "A part of the panel did not load. Reload the page and try again.": "Nie wczytała się część panelu. Odśwież stronę i spróbuj ponownie.",
   "A separate profile for each location, always with the address %s.": "Osobny profil dla każdej lokalizacji, zawsze z adresem %s.",
   "A WireGuard profile for this device, with access to the whole network. The Incus web UI is reachable only over the VPN.": "Profil WireGuard dla tego urządzenia, z dostępem do całej sieci. Webui Incusa jest dostępne tylko przez VPN.",
   "Access": "Dostęp",

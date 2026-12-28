@@ -69,7 +69,12 @@ export const Certs = () => {
   };
   // The agent gets only the certificate, without the key.
   const create = async (name: string) => {
-    const made = await import("./cert").then((m) => m.newCert(name)).catch(() => undefined); // forge is large and rarely needed
+    const code = await import("./cert").catch(() => undefined); // forge is large and rarely needed
+    if (!code) {
+      toast.failure(t("Failed"), new Error(t("A part of the panel did not load. Reload the page and try again.")));
+      return;
+    }
+    const made = await code.newCert(name).catch(() => undefined);
     if (!made) {
       toast.failure(t("Failed"), new Error(t("This browser cannot create a certificate. Update it or use the TUI.")));
       return;

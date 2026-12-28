@@ -907,6 +907,22 @@ func TestConsole(t *testing.T) {
 	}
 }
 
+func TestListOfOneHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	for _, path := range []string{"storage-volumes", "warnings", "network-allocations"} {
+		n.hosts[0].log, n.hosts[1].log = nil, nil
+		if code, v, _ := n.ask("GET", "/1.0/"+path+"?recursion=1&target=fra", ""); code != http.StatusOK {
+			t.Error(path, code, v)
+		}
+		if a, b := n.hosts[0].sent("GET"), n.hosts[1].sent("GET"); len(a) != 0 || len(b) != 1 {
+			t.Error(path, "asked", a, b)
+		}
+	}
+	if code, _, _ := n.ask("GET", "/1.0/storage-volumes?target=nowhere", ""); code != http.StatusNotFound {
+		t.Error("an unknown host:", code)
+	}
+}
+
 func TestOldAgent(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	n.hosts[1].Config.Handler = http.NotFoundHandler()

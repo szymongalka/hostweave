@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,36 @@ func TestNoMoves(t *testing.T) {
 	}
 	if err := noMoves(mesh.View{}, errors.New("agent is down")); err != nil {
 		t.Fatal("a dead agent must not block the upgrade:", err)
+	}
+}
+
+// "remove" and "endpoint none" refuse to take the only public host away from the others, and so must "leave".
+func TestLastPublic(t *testing.T) {
+	view := func(change func(v *mesh.View)) mesh.View {
+		v := mesh.View{Self: 1, State: mesh.NewState(), Age: map[int]int{1: 0, 2: 3}}
+		v.State.Hosts[1] = mesh.Host{ID: 1, Name: "waw", Endpoint: "203.0.113.5:51820"}
+		v.State.Hosts[2] = mesh.Host{ID: 2, Name: "home"}
+		change(&v)
+		return v
+	}
+	if err := lastPublic(view(func(*mesh.View) {}), nil); err == nil || !strings.Contains(err.Error(), "home") {
+		t.Fatal("home would lose the network:", err)
+	}
+	for name, change := range map[string]func(v *mesh.View){
+		"another public host": func(v *mesh.View) { v.State.Hosts[2] = mesh.Host{ID: 2, Name: "home", Endpoint: "203.0.113.6:51820"} },
+		"behind NAT itself":   func(v *mesh.View) { v.Self = 2 },
+		"the other is gone":   func(v *mesh.View) { v.Age[2] = 600 },
+		"no other host":       func(v *mesh.View) { delete(v.State.Hosts, 2) },
+		"already removed": func(v *mesh.View) {
+			v.State.Hosts[1] = mesh.Host{ID: 1, Name: "waw", Endpoint: "203.0.113.5:51820", Deleted: true}
+		},
+	} {
+		if err := lastPublic(view(change), nil); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := lastPublic(mesh.View{}, errors.New("agent is down")); err != nil {
+		t.Fatal("a dead agent must not keep the host in the network:", err)
 	}
 }
 

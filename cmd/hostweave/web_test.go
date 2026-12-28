@@ -75,25 +75,6 @@ func TestPanelConfig(t *testing.T) {
 	}
 }
 
-// The whole usage does not say which option is wrong.
-func TestOIDCAddressError(t *testing.T) {
-	stateDirForTest(t)
-	for name, v := range map[string]any{"state.json": mesh.NewState(), "local.json": network.Local{ID: 1}} {
-		if err := system.WriteJSON(name, v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, url := range []string{"http://panel.example.com", "panel.example.com", "https://panel.example.com/a"} {
-		err := cmdWeb([]string{"oidc"}, panel.OIDC{Issuer: "https://sso.example.com", ClientID: "hostweave", User: "123", URL: url}, "")
-		if err == nil || !strings.Contains(err.Error(), url) || strings.Contains(err.Error(), "usage") {
-			t.Errorf("%s: %v", url, err)
-		}
-	}
-	if err := cmdWeb([]string{"oidc"}, panel.OIDC{}, ""); err == nil || !strings.Contains(err.Error(), "usage") {
-		t.Error("without any option the usage helps the most:", err)
-	}
-}
-
 func TestWhoCanLogIn(t *testing.T) {
 	now := time.Unix(1000, 0)
 	view := func(certs ...mesh.Cert) mesh.View {
@@ -122,6 +103,25 @@ func TestWhoCanLogIn(t *testing.T) {
 		if !strings.Contains(got, c.want) || c.not != "" && strings.Contains(got, c.not) {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+}
+
+// The whole usage does not say which option is wrong.
+func TestOIDCAddressError(t *testing.T) {
+	stateDirForTest(t)
+	for name, v := range map[string]any{"state.json": mesh.NewState(), "local.json": network.Local{ID: 1}} {
+		if err := system.WriteJSON(name, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, url := range []string{"http://panel.example.com", "panel.example.com", "https://panel.example.com/a"} {
+		err := cmdWeb([]string{"oidc"}, panel.OIDC{Issuer: "https://sso.example.com", ClientID: "hostweave", User: "123", URL: url}, "")
+		if err == nil || !strings.Contains(err.Error(), url) || strings.Contains(err.Error(), "usage") {
+			t.Errorf("%s: %v", url, err)
+		}
+	}
+	if err := cmdWeb([]string{"oidc"}, panel.OIDC{}, ""); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Error("without any option the usage helps the most:", err)
 	}
 }
 

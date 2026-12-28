@@ -311,13 +311,15 @@ func (f *fakeIncus) sub(w http.ResponseWriter, r *http.Request, parts []string, 
 	switch parts[2] {
 	case "state":
 		if parts[0] == "projects" {
-			n := 0
-			for k := range f.objects {
+			n, nets := 0, 0
+			for k, o := range f.objects {
 				if strings.HasPrefix(k, "instances/") {
 					n++
+				} else if strings.HasPrefix(k, "networks/") && o["managed"] == true {
+					nets++
 				}
 			}
-			reply(w, object{"resources": object{"instances": object{"limit": -1, "usage": n}}}, nil)
+			reply(w, object{"resources": object{"instances": object{"limit": -1, "usage": n}, "networks": object{"limit": -1, "usage": nets}}}, nil)
 			return
 		}
 		if r.Method == http.MethodGet {

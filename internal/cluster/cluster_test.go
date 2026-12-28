@@ -50,6 +50,30 @@ func TestLooksLikeCluster(t *testing.T) {
 	}
 }
 
+func TestProjectUsage(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	for i, f := range n.hosts {
+		f.instance(fmt.Sprint("web", i), "container", "Running")
+	}
+	usage := func(kind string) string {
+		_, v, _ := n.ask("GET", "/1.0/projects/default/state", "")
+		o, _ := v.(object)
+		res, _ := o["resources"].(object)
+		r, _ := res[kind].(object)
+		return fmt.Sprint(r["usage"])
+	}
+	if got := usage("instances"); got != "3" {
+		t.Error("instances:", got)
+	}
+	if got := usage("networks"); got != "1" {
+		t.Error("net0 is one network on all hosts, not", got)
+	}
+	n.hosts[1].failing = "projects/default/state"
+	if code, v, _ := n.ask("GET", "/1.0/projects/default/state", ""); code != http.StatusInternalServerError || !strings.Contains(fmt.Sprint(v), "fra: database is locked") {
+		t.Error("a sum without one host looks like the whole", code, v)
+	}
+}
+
 func TestInstances(t *testing.T) {
 	n := newNetwork(t, "waw", "fra", "hel")
 	waw, fra, hel := n.hosts[0], n.hosts[1], n.hosts[2]

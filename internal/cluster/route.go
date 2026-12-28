@@ -433,8 +433,11 @@ func failed(res []result) error {
 func (s *Server) projectState(r *request) error {
 	var sum object
 	for _, a := range all(r.Context(), r.online(), get(r.Context(), r.url())) {
-		if a.err != nil {
+		if isNotFound(a.err) || isOffline(a.err) { // the host list shows the one that has gone away
 			continue
+		}
+		if a.err != nil {
+			return failed([]result{a})
 		}
 		v, err := decode[object](strings.NewReader(string(a.Metadata)))
 		if err != nil {
@@ -453,7 +456,12 @@ func (s *Server) projectState(r *request) error {
 				continue
 			}
 			for f := range b {
-				if strings.EqualFold(f, "usage") {
+				if !strings.EqualFold(f, "usage") {
+					continue
+				}
+				if k == "networks" { // the same ones on every host
+					a[f] = max(number(a[f]), number(b[f]))
+				} else {
 					a[f] = number(a[f]) + number(b[f])
 				}
 			}

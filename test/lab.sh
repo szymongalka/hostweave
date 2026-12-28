@@ -223,7 +223,7 @@ nat_moves() { # the provider gives d another address
 domain_moves() { # a is known by a name, and its address changes
 	local start h
 	hosts="a b c d" each "echo 203.0.113.10 a.example.com >>/etc/hosts"
-	on a "hostweave endpoint a.example.com"
+	on a "hostweave endpoint a.example.com | grep 'now a.example.com:51820'"
 	within 20 on d "hostweave status --json | grep -q a.example.com:51820"
 	start=$SECONDS
 	on a "ip addr add 203.0.113.11/24 dev eth0; ip addr del 203.0.113.10/24 dev eth0; ip route replace default via 203.0.113.1

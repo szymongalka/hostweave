@@ -49,7 +49,7 @@ const TrialBar = ({ until }: { until: number }) => {
 export const Page = ({ title, search, action, children }: { title: string; search?: (v: string) => void; action?: ReactNode; children: ReactNode }) => {
   const { trialUntil } = useStore();
   return (
-    <AppMain id="main-content">
+    <AppMain id="main-content" tabIndex={-1}>
       <div className="p-panel">
         <div className="notices">
           <LinkBar />

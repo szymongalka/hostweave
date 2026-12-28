@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { Application, AppStatus, Button, SideNavigationItem, SkipLink } from "@canonical/react-components";
+import { Application, AppStatus, Button, SideNavigationItem } from "@canonical/react-components";
 import { useState } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { AccessPage } from "./access";
@@ -23,6 +23,20 @@ const pages = [
   ["firewall", t("Firewall"), "security"],
   ["settings", t("Settings"), "settings"],
 ];
+
+// The part of the address after # belongs to the router, so a plain link to #main-content would open another page.
+const SkipLink = () => (
+  <a
+    className="p-link--skip"
+    href="#main-content"
+    onClick={(e) => {
+      e.preventDefault();
+      document.getElementById("main-content")?.focus();
+    }}
+  >
+    {t("Skip to main content")}
+  </a>
+);
 
 const Logo = () => {
   return (
@@ -111,7 +125,7 @@ export const App = () => {
   const { view, session, hosts, policy } = useStore();
   return (
     <Application id="l-application">
-      <SkipLink mainId="main-content" />
+      <SkipLink />
       <Navigation />
       <Routes>
         <Route path="/dashboard" element={<Dashboard />} />

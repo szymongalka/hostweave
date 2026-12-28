@@ -5,6 +5,8 @@ package main
 import (
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,5 +34,36 @@ func TestExtraArguments(t *testing.T) {
 	}
 	if !alone["leave"] {
 		t.Error("leave takes no arguments")
+	}
+	// "hostweave leave --host krk" must not disconnect this host either.
+	for _, args := range []string{"version --host krk", "status --name krk", "invite --project web"} {
+		if code := run(args); code != 2 {
+			t.Errorf("%s, an option of another command: %d", args, code)
+		}
+	}
+}
+
+// Every command accepts the options from its description, and no others.
+func TestOptions(t *testing.T) {
+	described, cmd := map[string][]string{}, ""
+	for _, l := range strings.Split(usage, "\n") {
+		if m := regexp.MustCompile(`^  (?:\./)?hostweave ([a-z]+)`).FindStringSubmatch(l); m != nil {
+			cmd = m[1]
+		}
+		for _, m := range regexp.MustCompile(`--([a-z-]+)`).FindAllStringSubmatch(l, -1) {
+			if !slices.Contains(described[cmd], m[1]) {
+				described[cmd] = append(described[cmd], m[1])
+			}
+		}
+	}
+	for cmd, want := range described {
+		if got := slices.Sorted(slices.Values(options[cmd])); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Errorf("%s accepts %v, described %v", cmd, got, want)
+		}
+	}
+	for cmd := range options {
+		if described[cmd] == nil {
+			t.Errorf("the options of %s are not described", cmd)
+		}
 	}
 }

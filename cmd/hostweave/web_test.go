@@ -92,6 +92,19 @@ func TestOIDCAddressError(t *testing.T) {
 	}
 }
 
+// "remove" is not the name of a certificate file.
+func TestRemoveWithoutFingerprint(t *testing.T) {
+	stateDirForTest(t)
+	for name, v := range map[string]any{"state.json": mesh.NewState(), "local.json": network.Local{ID: 1}} {
+		if err := system.WriteJSON(name, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cmdWeb([]string{"cert", "remove"}, panel.OIDC{}, ""); err == nil || !strings.Contains(err.Error(), "FINGERPRINT") {
+		t.Fatal(err)
+	}
+}
+
 func stateDirForTest(t *testing.T) {
 	old := system.StateDir
 	system.StateDir = t.TempDir()

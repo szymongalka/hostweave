@@ -539,29 +539,6 @@ func TestMissedChanges(t *testing.T) {
 	}
 }
 
-// refusing is an Incus that can be read, but takes no change.
-type refusing struct{}
-
-func (refusing) RoundTrip(r *http.Request) (*http.Response, error) {
-	w := httptest.NewRecorder()
-	if r.Method == http.MethodGet {
-		reply(w, object{"config": object{}}, nil)
-	} else {
-		reply(w, nil, fail(http.StatusBadRequest, "unknown key"))
-	}
-	return w.Result(), nil
-}
-
-// The settings of Incus itself have no kind and no name, so the error has to say what it is about.
-func TestCatchUpErrorNamesServerSettings(t *testing.T) {
-	e := ref{}.edit(mesh.EditSet, "x")
-	e.Path = []string{"config", "user.ui.title"}
-	_, err := CatchUp(context.Background(), Member{ID: 2, Name: "fra", Transport: refusing{}}, []mesh.Edit{e})
-	if err == nil || err.Error() != "server settings: unknown key" {
-		t.Fatal(err)
-	}
-}
-
 func TestSharedCreate(t *testing.T) {
 	n := newNetwork(t, "waw", "fra")
 	waw, fra := n.hosts[0], n.hosts[1]
@@ -955,5 +932,28 @@ func TestImageChangeWithUnknownCopy(t *testing.T) {
 	}
 	if code, v, _ := n.ask("GET", "/1.0/images/abc?project=default", ""); code != http.StatusOK {
 		t.Error("the copy of the other host can still be read:", code, v)
+	}
+}
+
+// refusing is an Incus that can be read, but takes no change.
+type refusing struct{}
+
+func (refusing) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	if r.Method == http.MethodGet {
+		reply(w, object{"config": object{}}, nil)
+	} else {
+		reply(w, nil, fail(http.StatusBadRequest, "unknown key"))
+	}
+	return w.Result(), nil
+}
+
+// The settings of Incus itself have no kind and no name, so the error has to say what it is about.
+func TestCatchUpErrorNamesServerSettings(t *testing.T) {
+	e := ref{}.edit(mesh.EditSet, "x")
+	e.Path = []string{"config", "user.ui.title"}
+	_, err := CatchUp(context.Background(), Member{ID: 2, Name: "fra", Transport: refusing{}}, []mesh.Edit{e})
+	if err == nil || err.Error() != "server settings: unknown key" {
+		t.Fatal(err)
 	}
 }

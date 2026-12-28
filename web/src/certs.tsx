@@ -6,13 +6,11 @@ import type { Cert } from "./api";
 import { message, t } from "./i18n";
 import { Icon } from "./Icon";
 import { certList, certState, certWaits, labelHelp, save, stale } from "./model";
-import { useStore } from "./store";
+import { type NewCert as Fresh, useStore } from "./store";
 import { Aside, Danger, Details, head, Page, row, State } from "./ui";
 
 const stateKind = { active: "ok", "being added": "warn", "being removed": "warn", expired: "bad" } as const;
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("sv"); // 2027-03-26
-
-type Fresh = { name: string; file: Uint8Array<ArrayBuffer>; password: string };
 
 const NewCert = ({ close, create }: { close: () => void; create: (name: string) => Promise<void> }) => {
   const { busy } = useStore();
@@ -52,18 +50,17 @@ const Saved = ({ name, file, password, close }: Fresh & { close: () => void }) =
 );
 
 export const Certs = () => {
-  const { view, now, send, busy } = useStore();
+  const { view, now, send, busy, newCert: fresh, setNewCert: setFresh } = useStore();
   const toast = useToastNotification();
   const [query, setQuery] = useState("");
   const [id, setId] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const [fresh, setFresh] = useState<Fresh>();
   const [removing, setRemoving] = useState(false);
   const certs = certList(view).map((c) => {
     const state = certState(view, c, now);
     return { ...c, state, waits: state === "expired" ? [] : certWaits(view, c) }; // no host adds an expired one
   });
-  const picked = certs.find((c) => c.Fingerprint === id);
+  const picked = fresh ? undefined : certs.find((c) => c.Fingerprint === id);
   const open = (id?: string, add = false) => {
     setId(id);
     setAdding(add);
@@ -114,7 +111,7 @@ export const Certs = () => {
           emptyStateMsg={t("No matching certificates")}
         />
       </Page>
-      {adding && <NewCert close={() => open()} create={create} />}
+      {adding && !fresh && <NewCert close={() => open()} create={create} />}
       {fresh && <Saved {...fresh} close={() => open()} />}
       {picked && (
         <Aside title={picked.Name} close={() => open()}>

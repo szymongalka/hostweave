@@ -45,8 +45,12 @@ func (s *Server) instances(r *request, target string) error {
 			return s.startMove(r, m, target, b)
 		}
 		to, _ := b["name"].(string)
-		if to != "" && to != name {
-			if err := r.nameFree(to); err != nil {
+		project, _ := b["project"].(string)
+		to, project = cmp.Or(to, name), cmp.Or(project, r.project())
+		if to != name || project != r.project() {
+			c := *r
+			c.query = url.Values{"project": {project}}
+			if err := c.nameFree(to); err != nil {
 				return err
 			}
 		}

@@ -244,10 +244,39 @@ func (r *request) volumeSource(m Member, target string) (Member, error) {
 	return m, err
 }
 
+// imageHost picks the host for a new image or alias: the one with the source instance or with the image, otherwise this one.
+func (r *request) imageHost() (Member, error) {
+	if r.Method != http.MethodPost || !r.isJSON() { // otherwise it is the file of an image
+		return r.self(), nil
+	}
+	b, err := r.body()
+	if err != nil {
+		return Member{}, err
+	}
+	if target, _ := b["target"].(string); r.at(1) == "aliases" && target != "" {
+		found, _ := r.search("/1.0/images/" + url.PathEscape(target) + "?project=" + url.QueryEscape(r.project()))
+		if len(found) > 0 {
+			return found[0], nil
+		}
+		return r.self(), nil
+	}
+	src, _ := b["source"].(object)
+	if kind, _ := src["type"].(string); kind == "instance" || kind == "snapshot" {
+		name, _ := src["name"].(string)
+		name, _, _ = strings.Cut(name, "/") // a snapshot is INSTANCE/NAME
+		return r.findInstance(name)
+	}
+	return r.self(), nil
+}
+
 func (s *Server) images(r *request) error {
 	if r.at(1) == "" || r.at(1) == "aliases" && r.at(2) == "" {
 		if !r.read() {
-			s.forward(r, r.self(), false)
+			m, err := r.imageHost()
+			if err != nil {
+				return err
+			}
+			s.forward(r, m, false)
 			return nil
 		}
 		key := "fingerprint"

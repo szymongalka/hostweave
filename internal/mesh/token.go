@@ -84,6 +84,14 @@ func NormEndpoint(s string) (string, error) {
 
 var digits = regexp.MustCompile(`\.[0-9]+$`) // a mistyped address, not a name
 
+var shared = netip.MustParsePrefix("100.64.0.0/10") // between a provider and its customers, and inside this network
+
+// IsPublic reports whether the address means the same host everywhere on the internet.
+func IsPublic(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsGlobalUnicast() && !a.IsPrivate() && !shared.Contains(a)
+}
+
 // IsName reports whether the endpoint uses a domain name instead of an address.
 func IsName(endpoint string) bool {
 	_, err := netip.ParseAddrPort(endpoint)

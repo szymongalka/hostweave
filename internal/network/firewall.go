@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -45,7 +46,7 @@ func behindNAT(nics []string) bool {
 		}
 		addrs, _ := ifc.Addrs()
 		for _, a := range addrs {
-			if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsPrivate() {
+			if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() && mesh.IsPublic(p.Addr()) {
 				return false
 			}
 		}

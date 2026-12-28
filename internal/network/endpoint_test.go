@@ -40,6 +40,8 @@ func TestEndpoints(t *testing.T) {
 		}, []string{"198.51.100.2:7"}},
 		{"hosts behind NAT report as well", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "198.51.100.2:7"}}}, []string{"198.51.100.2:7"}},
 		{"but not a private address", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "192.168.1.2:51820"}}}, nil},
+		{"nor one from inside the network of a provider", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "100.70.1.2:51820"}}}, nil},
+		{"nor one without a network", 4, 2, map[int]mesh.Status{5: {Seq: 5, Endpoints: sees{2: "169.254.7.2:51820"}}}, nil},
 	} {
 		if got := endpoints(c.self, c.id, st, c.status); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)

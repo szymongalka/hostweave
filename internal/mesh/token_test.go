@@ -3,6 +3,7 @@
 package mesh
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,18 @@ func TestNormEndpoint(t *testing.T) {
 		if ValidPeer(testKey, ep) == nil {
 			t.Errorf("%q accepted from another host", ep)
 		}
+	}
+}
+
+func TestIsPublic(t *testing.T) {
+	for ip, want := range map[string]bool{"203.0.113.5": true, "2001:db8::1": true, "::ffff:203.0.113.5": true, "100.63.0.1": true,
+		"100.64.0.1": false, "100.127.255.1": false, "::ffff:100.64.0.1": false, "10.0.0.1": false, "172.31.0.1": false, "192.168.1.1": false,
+		"169.254.1.1": false, "127.0.0.1": false, "fe80::1": false, "fd00::1": false} {
+		if IsPublic(netip.MustParseAddr(ip)) != want {
+			t.Errorf("%s: want %v", ip, want)
+		}
+	}
+	if IsPublic(netip.Addr{}) {
+		t.Error("no address is not public")
 	}
 }

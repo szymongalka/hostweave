@@ -539,6 +539,7 @@
   "Selected network (CIDR)": "Wybrana sieć (CIDR)",
   "Separated by commas. In profiles they work only together with DNS servers.": "Po przecinku. W profilach działają tylko razem z serwerami DNS.",
   "Server error (%d)": "Błąd serwera (%d)",
+  "server settings": "ustawienia serwera",
   "Services of the host will be reachable from the internet regardless of the rules.": "Usługi hosta staną się dostępne z internetu niezależnie od reguł.",
   "Set the groups of user %s: %s": "Ustawiono grupy użytkownika %s: %s",
   "Setting up…": "Konfiguruję…",

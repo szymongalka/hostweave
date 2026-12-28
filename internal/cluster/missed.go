@@ -175,7 +175,11 @@ func CatchUp(ctx context.Context, m Member, edits []mesh.Edit) (made []mesh.Edit
 	var errs []error
 	for _, d := range order {
 		if e := d.catchUp(ctx, m, of[d]); e != nil {
-			errs = append(errs, fmt.Errorf("%s %s: %w", d.kind, d.name, e))
+			what := d.kind + " " + d.name
+			if d.kind == "" {
+				what = "server settings"
+			}
+			errs = append(errs, fmt.Errorf("%s: %w", what, e))
 			continue
 		}
 		made = append(made, of[d]...)

@@ -983,3 +983,26 @@ func TestImageChangeWithUnknownCopy(t *testing.T) {
 		t.Error("the copy of the other host can still be read:", code, v)
 	}
 }
+
+// refusing is an Incus that can be read, but takes no change.
+type refusing struct{}
+
+func (refusing) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	if r.Method == http.MethodGet {
+		reply(w, object{"config": object{}}, nil)
+	} else {
+		reply(w, nil, fail(http.StatusBadRequest, "unknown key"))
+	}
+	return w.Result(), nil
+}
+
+// The settings of Incus itself have no kind and no name, so the error has to say what it is about.
+func TestCatchUpErrorNamesServerSettings(t *testing.T) {
+	e := ref{}.edit(mesh.EditSet, "x")
+	e.Path = []string{"config", "user.ui.title"}
+	_, err := CatchUp(context.Background(), Member{ID: 2, Name: "fra", Transport: refusing{}}, []mesh.Edit{e})
+	if err == nil || err.Error() != "server settings: unknown key" {
+		t.Fatal(err)
+	}
+}

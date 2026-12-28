@@ -174,6 +174,46 @@ func TestDoubledNameOnSilentHost(t *testing.T) {
 	}
 }
 
+// impatient closes the request, like a closed browser tab, as soon as one host has made a change.
+type impatient struct {
+	*fakeIncus
+	leave func()
+}
+
+func (i impatient) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := i.fakeIncus.RoundTrip(r)
+	if r.Method != http.MethodGet {
+		i.leave()
+	}
+	return resp, err
+}
+
+func TestChangeIsFinishedWithoutTheBrowser(t *testing.T) {
+	n := newNetwork(t, "waw", "fra", "krk")
+	n.offline["krk"] = true
+	for _, f := range n.hosts {
+		f.put("profiles/web", object{"config": object{}})
+	}
+	ctx, leave := context.WithCancel(context.Background())
+	members := n.Members
+	n.Members = func() []Member {
+		out := members()
+		for i := range out {
+			out[i].Transport = impatient{n.hosts[i], leave}
+		}
+		return out
+	}
+	n.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("DELETE", "/1.0/profiles/web?project=default", nil).WithContext(ctx))
+	for _, f := range n.hosts[:2] {
+		if f.objects["profiles/web"] != nil {
+			t.Error("not removed from", f.name)
+		}
+	}
+	if err := n.back(3); err != nil || n.hosts[2].objects["profiles/web"] != nil {
+		t.Error("the silent host does not know about it", err)
+	}
+}
+
 func TestRefusedChange(t *testing.T) {
 	n := newNetwork(t, "waw", "fra", "hel")
 	waw, fra, hel := n.hosts[0], n.hosts[1], n.hosts[2]

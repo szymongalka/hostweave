@@ -4,6 +4,7 @@ package cluster
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -24,6 +25,10 @@ var local = map[string]bool{"volumes": true, "buckets": true, "forwards": true, 
 // route answers the request or returns an error. Changes it does not know are refused, not sent to a random host.
 func (s *Server) route(r *request) error {
 	target := r.query.Get("target")
+	if k := r.at(0); !r.read() && (k == "" || shared[k] && len(r.path) <= 2 || k == "images" && len(r.path) > 1) {
+		// Once started, a change is made on all hosts, also when the browser goes away. Each call has its own time limit.
+		r.Request = r.WithContext(context.WithoutCancel(r.Context()))
+	}
 	switch kind := r.at(0); {
 	case kind == "":
 		return s.server(r, target)

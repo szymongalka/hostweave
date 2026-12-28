@@ -103,11 +103,26 @@ func parse(fs *flag.FlagSet, args []string) []string {
 	for {
 		_ = fs.Parse(args)
 		if fs.NArg() == 0 {
+			if name := emptyOption(fs); name != "" {
+				fmt.Fprintln(os.Stderr, i18n.T("Error:"), i18n.T("option --%s is empty", name))
+				os.Exit(2)
+			}
 			return pos
 		}
 		pos = append(pos, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
+}
+
+// emptyOption returns an option given without a value, usually an unset variable in a script. Left out, "--host" means
+// this host, so it must not mean the same when it is empty. Only a description may be empty.
+func emptyOption(fs *flag.FlagSet) (name string) {
+	fs.Visit(func(f *flag.Flag) {
+		if f.Value.String() == "" && f.Name != "note" {
+			name = f.Name
+		}
+	})
+	return name
 }
 
 func main() {

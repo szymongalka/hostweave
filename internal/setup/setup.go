@@ -92,6 +92,19 @@ func noMoves(v mesh.View, err error) error {
 	return nil
 }
 
+// InNetwork reports whether this host already belongs to a network.
+func InNetwork() bool { return system.Exists(filepath.Join(system.StateDir, "local.json")) }
+
+func prepare(name string) error {
+	if InNetwork() {
+		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
+	}
+	if !mesh.NameRE.MatchString(name) {
+		return errors.New("name may contain letters a-z, digits, dots and hyphens")
+	}
+	return preflight()
+}
+
 // noIncoming refuses to leave while another host is moving an instance here: the copy would break off.
 func noIncoming(v mesh.View, err error) error {
 	if err != nil {
@@ -108,19 +121,6 @@ func noIncoming(v mesh.View, err error) error {
 		}
 	}
 	return nil
-}
-
-// InNetwork reports whether this host already belongs to a network.
-func InNetwork() bool { return system.Exists(filepath.Join(system.StateDir, "local.json")) }
-
-func prepare(name string) error {
-	if InNetwork() {
-		return errors.New("this host is already in a network; ./hostweave upgrade finishes an interrupted installation")
-	}
-	if !mesh.NameRE.MatchString(name) {
-		return errors.New("name may contain letters a-z, digits, dots and hyphens")
-	}
-	return preflight()
 }
 
 // Check finds what would stop Create, without changing anything.

@@ -340,9 +340,11 @@ detour() { # no direct way between b and c
 	within 20 pings b i-b "$ip"
 }
 
-rejoin() { # c still trusts the certificates of the other hosts from the first time
+rejoin() {
 	on a "hostweave remove c"
+	on c "incus config trust list -f csv | grep hostweave-h" # from the moves before
 	on c "incus delete -f i-c; hostweave leave"
+	on c "! incus config trust list -f csv | grep hostweave-"
 	join c
 	within 90 path_is b c direct
 	on b "incus launch images:alpine/3.22 back"

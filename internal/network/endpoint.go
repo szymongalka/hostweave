@@ -192,6 +192,8 @@ func (e *ear) last(p Peer, now time.Time) time.Time {
 		s = sound{p.Rx, now}
 	case !known:
 		s = sound{rx: p.Rx}
+	case p.Rx == 0: // wg0 was created anew, and the peer has not answered at the address set then
+		s = sound{}
 	case p.Rx != s.rx:
 		s = sound{p.Rx, now}
 	}

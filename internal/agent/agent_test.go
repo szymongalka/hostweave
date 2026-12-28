@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,17 @@ func TestInvitesFromTwoHosts(t *testing.T) {
 	b, _ := s.FreeID(2)
 	if a != 4 || b != 5 {
 		t.Fatal(a, b)
+	}
+}
+
+// A host behind NAT asks the public ones for an invite. The user sees this error only when none of them answers.
+func TestInviteBehindNAT(t *testing.T) {
+	a := testAgent(t)
+	h := a.State.Hosts[a.Local.ID]
+	h.Endpoint = ""
+	a.State.Hosts[a.Local.ID] = h
+	if _, err := a.invite(); err == nil || !strings.Contains(err.Error(), "no public host is responding") {
+		t.Fatal(err)
 	}
 }
 

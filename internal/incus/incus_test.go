@@ -10,6 +10,7 @@ import (
 
 	"hostweave/internal/incus"
 	"hostweave/internal/incus/incustest"
+	"hostweave/internal/mesh"
 )
 
 func TestOperation(t *testing.T) {
@@ -34,5 +35,43 @@ func TestOperation(t *testing.T) {
 		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%d: got %v, want %q", c.code, err, c.want)
 		}
+	}
+}
+
+// The default profile gets a network card together with the network. Later it belongs to the user, who may remove the card.
+func TestDefaultProfileIsLeftAlone(t *testing.T) {
+	networks := map[string]bool{}
+	var nics, failures int
+	incustest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/1.0/networks/")
+		switch {
+		case r.URL.Path == "/1.0/networks":
+			var in struct{ Name string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			networks[in.Name] = true
+		case name != r.URL.Path && r.Method == "DELETE":
+			delete(networks, name)
+		case name != r.URL.Path && !networks[name]:
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error_code": 404})
+			return
+		case r.URL.Path == "/1.0/profiles/default" && r.Method == "PATCH" && failures > 0:
+			failures--
+			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error_code": 500, "error": "busy"})
+			return
+		case r.URL.Path == "/1.0/profiles/default" && r.Method == "PATCH":
+			nics++
+		}
+		incustest.Reply(w, map[string]any{})
+	}))
+	ensure := func() error { return incus.EnsureNetworks(1, mesh.Settings{}) }
+	failures = 1
+	if ensure() == nil {
+		t.Error("the failure is not reported")
+	}
+	if err := ensure(); err != nil || nics != 1 {
+		t.Errorf("new network: %d cards added, want 1; %v", nics, err)
+	}
+	if err := ensure(); err != nil || nics != 1 {
+		t.Errorf("the card removed by the user is back; %v", err)
 	}
 }

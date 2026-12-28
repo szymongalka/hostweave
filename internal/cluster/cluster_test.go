@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"hostweave/internal/mesh"
 )
 
 func text(v any) string { b, _ := json.Marshal(v); return string(b) }
@@ -523,6 +525,25 @@ func TestMoveAndEvents(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// The last report of a host that went away says that the move goes on, and it will say so forever.
+func TestMoveFromSilentHost(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	n.jobs["db"] = mesh.Job{ID: "db", Text: "copying data"}
+	n.moves = map[string]*move{"m": {id: "m", job: "db", host: "fra", status: "Running", changed: time.Now().Add(-moveLost - time.Second)}}
+	if m := n.allMoves()[0]; m.status != "Running" {
+		t.Fatal("the source host still reports the move", m)
+	}
+	n.offline["fra"] = true
+	n.moves["m"].changed = time.Now().Add(-moveLost / 2)
+	if m := n.allMoves()[0]; m.status != "Running" {
+		t.Fatal("gave up too early", m)
+	}
+	n.moves["m"].changed = time.Now().Add(-moveLost - time.Second)
+	if m := n.allMoves()[0]; m.status != "Failure" || !strings.Contains(m.err, "fra") {
+		t.Fatal("still waiting for a host that is gone", m)
 	}
 }
 

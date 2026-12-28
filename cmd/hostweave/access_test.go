@@ -25,3 +25,18 @@ func TestOpenedText(t *testing.T) {
 		}
 	}
 }
+
+// A misspelled name must not look like access taken away.
+func TestTakeAccessFromUnknownUser(t *testing.T) {
+	v := mesh.View{State: mesh.NewState()}
+	v.State.Access.Cur.Users = map[string][]string{"alice": {"admin"}}
+	v.State.Clients["100.96.0.5"] = mesh.Client{IP: "100.96.0.5", Name: "phone", User: "jan"}
+	for _, c := range []struct {
+		user, group string
+		ok          bool
+	}{{"alice", "none", true}, {"jan", "none", true}, {"alcie", "none", false}, {"", "none", false}, {"new", "admin", true}} {
+		if _, err := userChange(v, c.user, []string{c.group}); (err == nil) != c.ok {
+			t.Errorf("%q %s: %v", c.user, c.group, err)
+		}
+	}
+}

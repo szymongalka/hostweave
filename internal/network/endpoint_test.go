@@ -86,6 +86,22 @@ func TestAlive(t *testing.T) {
 	}
 }
 
+// WireGuard counts from zero again when wg0 is created anew.
+func TestAliveAfterCounterReset(t *testing.T) {
+	e := ear{heard: map[string]sound{}}
+	now := time.Now()
+	e.last(Peer{pub: "a", Rx: 5000}, now)
+	if at := e.last(Peer{pub: "a"}, now.Add(time.Minute)); !at.IsZero() {
+		t.Error("a peer that has sent nothing since the reset is taken for alive")
+	}
+	if at := e.last(Peer{pub: "a", Rx: 148}, now.Add(2*time.Minute)); !at.Equal(now.Add(2 * time.Minute)) {
+		t.Error("it spoke after the reset:", at)
+	}
+	if at := e.last(Peer{pub: "a", Rx: 100}, now.Add(3*time.Minute)); !at.Equal(now.Add(3 * time.Minute)) {
+		t.Error("it spoke after another reset:", at)
+	}
+}
+
 func TestResolve(t *testing.T) {
 	for _, ep := range []string{"", "203.0.113.5:51820", "[2001:db8::1]:51820"} {
 		if got, err := Resolve(ep); err != nil || got != ep {

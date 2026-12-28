@@ -24,7 +24,9 @@ func RunIn(d time.Duration, stdin, name string, args ...string) (string, error) 
 	c.Stdout, c.Stderr = &out, &serr
 	if err := c.Run(); err != nil {
 		msg := strings.TrimSpace(serr.String())
-		if msg == "" {
+		if ctx.Err() != nil {
+			msg = strings.TrimSuffix(fmt.Sprintf("no answer within %s: %s", d, msg), ": ")
+		} else if msg == "" {
 			msg = err.Error()
 		}
 		return out.String(), fmt.Errorf("%s: %s", name, msg)

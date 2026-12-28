@@ -2,6 +2,7 @@
 
 import { AppMain, Button, Modal, Notification, SearchBox, SidePanel } from "@canonical/react-components";
 import { type ReactNode, useEffect, useState } from "react";
+import { brand } from "./brand";
 import { language, t } from "./i18n";
 import { Icon } from "./Icon";
 import { useStore } from "./store";
@@ -48,6 +49,10 @@ const TrialBar = ({ until }: { until: number }) => {
 
 export const Page = ({ title, search, action, children }: { title: string; search?: (v: string) => void; action?: ReactNode; children: ReactNode }) => {
   const { trialUntil } = useStore();
+  useEffect(() => {
+    document.title = `${title} - ${brand.name} UI`;
+    return () => void (document.title = `${brand.name} UI`); // the login page
+  }, [title]);
   return (
     <AppMain id="main-content" tabIndex={-1}>
       <div className="p-panel">

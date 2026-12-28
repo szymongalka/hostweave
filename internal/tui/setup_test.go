@@ -114,6 +114,20 @@ func TestSetupWizard(t *testing.T) {
 	}
 }
 
+// An error of the second screen may be about the host name, which the user goes back to change.
+func TestSetupErrorAfterGoingBack(t *testing.T) {
+	t.Chdir(t.TempDir())
+	m := wizardSend(wizardPress(testWizard(80, 24), tea.KeyEnter), checkedMsg{hasPool: true})
+	m.forms[stepAccess].err = "file waw.conf already exists"
+	m = wizardPress(m, tea.KeyEsc)
+	if m.step != stepHost {
+		t.Fatal(m.step)
+	}
+	if m = wizardSend(wizardPress(m, tea.KeyEnter), checkedMsg{hasPool: true}); m.step != stepAccess || strings.Contains(m.View(), "already exists") {
+		t.Fatal("the old error is still there", m.step)
+	}
+}
+
 func TestSetupReport(t *testing.T) {
 	t.Chdir(t.TempDir())
 	m := wizardSend(wizardPress(testWizard(80, 24), tea.KeyEnter), checkedMsg{hasPool: true})

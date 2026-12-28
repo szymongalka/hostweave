@@ -528,6 +528,29 @@ func TestVolumes(t *testing.T) {
 	}
 }
 
+// Without a host in the request, the copy is made where the volume is.
+func TestVolumeCopy(t *testing.T) {
+	n := newNetwork(t, "waw", "fra")
+	waw, fra := n.hosts[0], n.hosts[1]
+	fra.objects["storage-pools/default/volumes/custom/data"] = object{"name": "data", "project": "default"}
+	const list = "/1.0/storage-pools/default/volumes/custom?project=default"
+	for _, from := range []string{"data", "data/monday"} {
+		waw.log, fra.log = nil, nil
+		if code, v, _ := n.ask("POST", list, `{"name":"copy","type":"custom","source":{"type":"copy","pool":"default","name":"`+from+`"}}`); code != http.StatusOK {
+			t.Fatal(code, v)
+		}
+		if len(waw.sent("POST")) != 0 || len(fra.sent("POST")) != 1 {
+			t.Error("sent to a host without the volume", from, waw.log, fra.log)
+		}
+	}
+	if code, v, _ := n.ask("POST", list+"&target=waw", `{"name":"other","type":"custom","source":{"type":"copy","pool":"default","name":"data"}}`); code != http.StatusNotImplemented {
+		t.Error(code, v)
+	}
+	if code, v, _ := n.ask("POST", list, `{"name":"other","type":"custom","source":{"type":"copy","pool":"default","name":"missing"}}`); code != http.StatusNotFound {
+		t.Error(code, v)
+	}
+}
+
 func serve(t *testing.T, n *network) string {
 	s := httptest.NewServer(n)
 	t.Cleanup(s.Close)

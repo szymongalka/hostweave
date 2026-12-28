@@ -229,6 +229,12 @@ func (r *request) volumeSource(m Member, target string) (Member, error) {
 	}
 	src, _ := b["source"].(object)
 	from, _ := src["location"].(string)
+	if kind, _ := src["type"].(string); from == "" && kind == "copy" {
+		if m, err = r.volumeOwner(src); err != nil {
+			return m, err
+		}
+		from = m.Name
+	}
 	if from == "" {
 		return m, nil
 	}
@@ -242,6 +248,16 @@ func (r *request) volumeSource(m Member, target string) (Member, error) {
 	out, err := json.Marshal(b)
 	r.setBody(out)
 	return m, err
+}
+
+// volumeOwner finds the host with the volume to copy when the request does not name it.
+func (r *request) volumeOwner(src object) (Member, error) {
+	pool, _ := src["pool"].(string)
+	name, _ := src["name"].(string)
+	name, _, _ = strings.Cut(name, "/") // a snapshot is VOLUME/NAME
+	project, _ := src["project"].(string)
+	return r.find("/1.0/storage-pools/" + url.PathEscape(cmp.Or(pool, r.at(1))) + "/volumes/custom/" + url.PathEscape(name) +
+		"?project=" + url.QueryEscape(cmp.Or(project, r.project())))
 }
 
 // imageHost picks the host for a new image or alias: the one with the source instance or with the image, otherwise this one.

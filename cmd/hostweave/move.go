@@ -22,27 +22,13 @@ func cmdMove(name, host, project string) error {
 	if err != nil {
 		return err
 	}
-	from := 0
-	if h, n, ok := strings.Cut(name, ":"); ok {
-		if from, err = v.HostByName(h); err != nil {
-			return err
-		}
-		name = n
+	from, err := findInstance(v, name, project)
+	if err != nil {
+		return err
 	}
-	var found []mesh.Row
-	for _, r := range v.Rows() {
-		if r.In.Name == name && r.In.Project == project && (from == 0 || r.Host == from) {
-			found = append(found, r)
-		}
-	}
-	if len(found) == 0 {
-		return fmt.Errorf("no instance %s in project %s", name, project)
-	}
-	if len(found) > 1 {
-		return fmt.Errorf("instance %s is on several hosts; use HOST:%s", name, name)
-	}
+	name, project = from.In.Name, from.In.Project
 	var job mesh.Job
-	if err := api.Local("POST", "/move", api.MoveReq{Name: name, Project: project, From: found[0].Host, To: to}, &job); err != nil {
+	if err := api.Local("POST", "/move", api.MoveReq{Name: name, Project: project, From: from.Host, To: to}, &job); err != nil {
 		return err
 	}
 	last, misses := "", 0
@@ -56,12 +42,12 @@ func cmdMove(name, host, project string) error {
 			continue
 		}
 		if misses++; misses > 45 {
-			if v.Stale(found[0].Host) {
-				return fmt.Errorf("host %s is not responding; when it is back, check hostweave status and the state of the instance", v.State.Hosts[found[0].Host].Name)
+			if v.Stale(from.Host) {
+				return fmt.Errorf("host %s is not responding; when it is back, check hostweave status and the state of the instance", v.State.Hosts[from.Host].Name)
 			}
 			return errors.New("the host stopped the move; check hostweave status and the state of the instance in Incus")
 		}
-		j, ok := moveReport(v, found[0].Host, job.ID)
+		j, ok := moveReport(v, from.Host, job.ID)
 		if !ok {
 			continue
 		}
@@ -77,6 +63,35 @@ func cmdMove(name, host, project string) error {
 			return waitVisible(to, name, project)
 		}
 	}
+}
+
+// findInstance finds the instance given as [HOST:]NAME or, the way hostweave status shows it, [HOST:]PROJECT/NAME.
+func findInstance(v mesh.View, name, project string) (mesh.Row, error) {
+	from := 0
+	if h, n, ok := strings.Cut(name, ":"); ok {
+		var err error
+		if from, err = v.HostByName(h); err != nil {
+			return mesh.Row{}, err
+		}
+		name = n
+	}
+	label := name
+	if p, n, ok := strings.Cut(name, "/"); ok { // no instance name contains it
+		project, name = p, n
+	}
+	var found []mesh.Row
+	for _, r := range v.Rows() {
+		if r.In.Name == name && r.In.Project == project && (from == 0 || r.Host == from) {
+			found = append(found, r)
+		}
+	}
+	if len(found) == 0 {
+		return mesh.Row{}, fmt.Errorf("no instance %s in project %s", name, project)
+	}
+	if len(found) > 1 {
+		return mesh.Row{}, fmt.Errorf("instance %s is on several hosts; use HOST:%s", label, label)
+	}
+	return found[0], nil
 }
 
 // moveReport finds what the source host says about the move. An old report does not count, the host may be gone.

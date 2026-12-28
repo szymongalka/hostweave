@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"hostweave/internal/incus"
 	"hostweave/internal/incus/incustest"
@@ -180,5 +181,25 @@ func TestAddressFilter(t *testing.T) {
 	k.addresses() // the list is read again only now
 	if d := eth0(list[5]); d[incus.FilterKey] != "true" {
 		t.Error("no filter after the instance got its address", d)
+	}
+}
+
+// Copying a large instance takes hours, and its result must stay for the user to see.
+func TestLongMoveKeepsResult(t *testing.T) {
+	k := testKeeper(t)
+	now := time.Now().Unix()
+	k.setJob(mesh.Job{ID: "long", Started: now - 7200, Done: true})
+	k.setJob(mesh.Job{ID: "running", Started: now - 7200})
+	k.jobs = append(k.jobs, mesh.Job{ID: "old", Started: now - 9000, Ended: now - 3700, Done: true})
+	var st mesh.Status
+	k.Report(&st)
+	if len(st.Jobs) != 2 || st.Jobs[0].ID != "long" || st.Jobs[1].ID != "running" {
+		t.Fatal(st.Jobs)
+	}
+	if end := st.Jobs[0].Finished(); end < now {
+		t.Fatal("finished", now-end, "s ago")
+	}
+	if (mesh.Job{Started: 5}).Finished() != 5 {
+		t.Fatal("a job from an older version has only its start")
 	}
 }
